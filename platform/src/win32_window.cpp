@@ -165,6 +165,8 @@ static void PostUtf8Chars(HWND h, const char* s)
     }
 }
 
+static bool g_rightMode = false;
+
 static void MouseButton(HWND h, int vk, bool down, int gx, int gy)
 {
     g_keyDown[vk] = down ? 1 : 0;
@@ -219,6 +221,12 @@ static void TranslateSdlEvent(const SDL_Event& e)
         WindowToGame(e.button.x, e.button.y, &g_mouseX, &g_mouseY);
         int vk = e.button.button == SDL_BUTTON_LEFT ? VK_LBUTTON : e.button.button == SDL_BUTTON_RIGHT ? VK_RBUTTON : VK_MBUTTON;
         bool down = e.type == SDL_MOUSEBUTTONDOWN;
+        // Skill mode of the phone controls (web/shell.html): a tap is the right button.
+        if (vk == VK_LBUTTON && (g_rightMode || (!down && g_keyDown[VK_RBUTTON] && !g_keyDown[VK_LBUTTON])))
+        {
+            MouseButton(h, VK_RBUTTON, down, g_mouseX, g_mouseY);
+            break;
+        }
         if (down && e.button.clicks == 2 && vk == VK_LBUTTON)
             PostMsg(h, WM_LBUTTONDBLCLK, MouseKeys() | MK_LBUTTON, MAKELPARAM(g_mouseX, g_mouseY));
         else
@@ -740,6 +748,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void MuWebChar(int ch)
 {
     if (g_mainWindow) PostMsg((HWND)g_mainWindow, WM_CHAR, (WPARAM)(ch & 0xFF), 1);
 }
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebRightMode(int on) { g_rightMode = on != 0; }
 extern "C" EMSCRIPTEN_KEEPALIVE void MuWebKey(int vk, int down)
 {
     if (!g_mainWindow || vk <= 0 || vk > 255) return;

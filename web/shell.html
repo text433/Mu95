@@ -43,6 +43,23 @@
                 background: linear-gradient(#f0c060, #a06818); color: #201404; }
   #lgn button.sec { flex: 0 0 auto; background: #2a2010; color: #e8d6a0; }
   #lgn label.rem { font-size: 13px; color: #b8a478; }
+  /* Phone controls in the game (touch screens only). */
+  #pad { display: none; }
+  body.touch.ingame #acc, body.touch.ingame #tab, body.touch.ingame #ent { display: none; }
+  body.touch.ingame #pad { display: block; }
+  #pad button { position: fixed; z-index: 4; border-radius: 50%; border: 2px solid rgba(200,160,80,.7);
+                background: rgba(30,20,8,.55); color: #f0d8a0; font: bold 16px sans-serif; padding: 0;
+                touch-action: none; -webkit-user-select: none; user-select: none; }
+  #pad button.on { background: rgba(200,60,20,.75); border-color: #ffb060; color: #fff; }
+  #pad button:active { background: rgba(200,150,60,.7); }
+  #pSkill { right: 2vw; bottom: 20vh; width: 19vh; height: 19vh; font-size: 15px !important; }
+  #pad .sk { width: 10vh; height: 10vh; }
+  #pad .pt { width: 9vh; height: 9vh; border-color: rgba(220,80,80,.7) !important; }
+  #pad .pt.mp { border-color: rgba(80,120,230,.8) !important; }
+  #pad .sm { width: 8vh; height: 8vh; font-size: 13px !important; border-radius: 8px !important; }
+  #turn { position: fixed; inset: 0; z-index: 8; display: none; background: #000; color: #e8d6a0;
+          font: 18px sans-serif; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  @media (orientation: portrait) { body.touch.started #turn { display: flex; } }
   #status { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; color: #c8b27a;
             font: 14px/1.4 sans-serif; pointer-events: none; }
   #bar { position: fixed; top: 6px; right: 6px; display: flex; gap: 6px; }
@@ -61,6 +78,22 @@
   <button id="fs" title="Full screen">⛶</button>
 </div>
 <div id="status"></div>
+<div id="pad">
+  <button id="pSkill">SKILL</button>
+  <button class="sk" data-k="49" style="right:23vw;bottom:21vh">1</button>
+  <button class="sk" data-k="50" style="right:21vw;bottom:33vh">2</button>
+  <button class="sk" data-k="51" style="right:15.5vw;bottom:42vh">3</button>
+  <button class="sk" data-k="52" style="right:8.5vw;bottom:46vh">4</button>
+  <button class="sk" data-k="53" style="right:2vw;bottom:44vh">5</button>
+  <button class="pt" data-k="81" style="left:2vw;bottom:20vh">Q</button>
+  <button class="pt" data-k="87" style="left:2vw;bottom:32vh">W</button>
+  <button class="pt mp" data-k="69" style="left:2vw;bottom:44vh">E</button>
+  <button class="sm" data-k="73" style="left:2vw;top:2vh">Bag</button>
+  <button class="sm" data-k="67" style="left:calc(2vw + 9vh);top:2vh">Char</button>
+  <button class="sm" data-k="27" style="left:calc(2vw + 18vh);top:2vh">Menu</button>
+  <button class="sm" id="pChat" style="left:calc(2vw + 27vh);top:2vh">Chat</button>
+</div>
+<div id="turn">Turn the phone sideways<br>to play.</div>
 <div id="load"><h1>MU 95</h1><div id="lbar"><div id="lfill"></div></div>
   <div id="lpct">0%</div><div id="ltxt">Loading…</div><div id="lver"></div></div>
 <div id="upd"></div>
@@ -206,8 +239,48 @@
     await typeText(pw);
     await press(13);
   };
+  // Phone controls: shown on touch screens once the character is in the world.
+  var isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+  // The first tap goes full screen and turns the picture sideways (Android Chrome).
+  if (isTouch) document.addEventListener('touchend', function first() {
+    document.removeEventListener('touchend', first);
+    document.body.classList.add('started');
+    var el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fs && !document.fullscreenElement) Promise.resolve(fs.call(el)).then(function () {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+    }).catch(function () {});
+  });
+  var skillOn = false, pSkill = document.getElementById('pSkill');
+  function setSkill(on) {
+    skillOn = on; pSkill.classList.toggle('on', on);
+    pSkill.textContent = on ? 'SKILL ON' : 'SKILL';
+    if (Module._MuWebRightMode) Module._MuWebRightMode(on ? 1 : 0);
+  }
+  pSkill.addEventListener('touchstart', function (e) { e.preventDefault(); e.stopPropagation(); setSkill(!skillOn); });
+  pSkill.onclick = function () { setSkill(!skillOn); };
+  document.querySelectorAll('#pad button[data-k]').forEach(function (b) {
+    var vk = +b.dataset.k;
+    // The game looks at held keys once a frame: a quick tap is held for at least 150 ms.
+    var t0 = 0;
+    function down(e) { e.preventDefault(); e.stopPropagation(); t0 = Date.now(); if (Module._MuWebKey) Module._MuWebKey(vk, 1); }
+    function up(e) {
+      e.preventDefault(); e.stopPropagation();
+      setTimeout(function () { if (Module._MuWebKey) Module._MuWebKey(vk, 0); }, Math.max(0, 150 - (Date.now() - t0)));
+    }
+    b.addEventListener('touchstart', down); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+    b.addEventListener('mousedown', down); b.addEventListener('mouseup', up);
+  });
+  document.getElementById('pChat').addEventListener('touchstart', function (e) {
+    e.preventDefault(); e.stopPropagation(); muKey(13); setTimeout(showKbd, 150);
+  });
+  document.getElementById('pChat').onclick = function () { muKey(13); setTimeout(showKbd, 150); };
   Module.print = Module.printErr = function (t) {
     t = String(t);
+    if (t.indexOf('Main Scene init success') >= 0) document.body.classList.add('ingame');
+    if (t.indexOf('Login Scene init success') >= 0 || t.indexOf('Character scene init success') >= 0) {
+      document.body.classList.remove('ingame'); setSkill(false);
+    }
     if (t.indexOf('Login Scene init success') >= 0) hideLoad();
     // The game's login window opens once a server is chosen: the phone fields open with it.
     if (t.indexOf('Server selected') >= 0 && !inGame) showLogin();
