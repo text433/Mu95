@@ -26,9 +26,9 @@ jobs:
       - name: Package (client + Docker files, without game data)
         run: |
           mkdir -p pkg/MU95-web/site
-          cp build-web/mu97d.html build-web/mu97d.js build-web/mu97d.wasm pkg/MU95-web/site/
+          cp build-web/mu97d.html build-web/mu97d.js build-web/mu97d.wasm web/mudata.js pkg/MU95-web/site/
           cp -r docker/. pkg/MU95-web/
-          cp tools/make_web_data.sh third_party/fonts/DejaVuSans.ttf pkg/MU95-web/
+          cp tools/make_web_data.sh third_party/fonts/DejaVuSans.ttf web/boot.txt pkg/MU95-web/
           cd pkg && zip -r ../MU95-web-${{ github.run_number }}.zip MU95-web
 
       - uses: actions/upload-artifact@v4

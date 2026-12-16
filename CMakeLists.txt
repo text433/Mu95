@@ -53,6 +53,9 @@ if(EMSCRIPTEN)
     -sSTACK_SIZE=4194304 -sEXIT_RUNTIME=0 -sENVIRONMENT=web -lGL
     --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
   set_target_properties(${MU_TARGET} PROPERTIES SUFFIX ".html")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_custom_command(TARGET ${MU_TARGET} POST_BUILD
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/web/highp.py $<TARGET_FILE_DIR:${MU_TARGET}>/${MU_TARGET}.js)
 elseif(ANDROID)
   # SDL2 and gl4es come from the Android project (android/), built as their own shared libraries.
   target_include_directories(${MU_TARGET} PRIVATE ${SDL2_INCLUDE_DIR} ${GL4ES_INCLUDE_DIR})

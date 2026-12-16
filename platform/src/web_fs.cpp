@@ -33,28 +33,28 @@ static std::string UrlEncode(const std::string& s)
     return o;
 }
 
-// emscripten_wget with retries: a phone on mobile data drops a request now and then.
+// The file comes from web/mudata.js: kept in IndexedDB after the first visit, prefetched 8 at a time
+// for the login screen, retried when a phone drops a request. Returns the size, or -1.
+EM_ASYNC_JS(int, mu_fetch, (const char* url, const char* path), {
+    var data = await MuData.get(UTF8ToString(url));
+    if (!data) return -1;
+    FS.writeFile(UTF8ToString(path), data);
+    return data.length;
+});
+
 static bool Download(const char* url, const char* path)
 {
-    for (int i = 0; i < 4; i++)
-    {
-        if (emscripten_wget(url, path) == 0)
-        {
-            struct stat st;
-            static int files = 0; static double bytes = 0;
-            files++; if (stat(path, &st) == 0) bytes += st.st_size;
-            EM_ASM({
-                var el = document.getElementById('status'); if (!el) return;
-                el.textContent = 'Loading files: ' + $0 + ' (' + ($1 / 1048576).toFixed(1) + ' MB)';
-                clearTimeout(window.muLoadTimer);
-                window.muLoadTimer = setTimeout(function () { el.textContent = ''; }, 2000);
-            }, files, bytes);
-            return true;
-        }
-        SDL_Log("MU web: download failed (%d): %s", i + 1, url);
-        emscripten_sleep(500 * (i + 1));
-    }
-    return false;
+    int n = mu_fetch(url, path);
+    if (n < 0) { SDL_Log("MU web: download failed: %s", url); return false; }
+    static int files = 0; static double bytes = 0;
+    files++; bytes += n;
+    EM_ASM({
+        var el = document.getElementById('status'); if (!el) return;
+        el.textContent = 'Loading files: ' + $0 + ' (' + ($1 / 1048576).toFixed(1) + ' MB)';
+        clearTimeout(window.muLoadTimer);
+        window.muLoadTimer = setTimeout(function () { el.textContent = ''; }, 2000);
+    }, files, bytes);
+    return true;
 }
 
 WINEXTERN void MuWebFsInit(const char* root)

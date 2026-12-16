@@ -17,5 +17,9 @@ if [ ! -f "$OUT/data/font.ttf" ]; then
 fi
 [ -f "$OUT/data/font.ttf" ] || echo "warning: no font.ttf, the game text will be missing"
 [ -f "$OUT/data/Settings.ini" ] || printf '[Server]\nIP=127.0.0.1\nPort=44405\n' > "$OUT/data/Settings.ini"
-( cd "$OUT/data" && find . -type f ! -name files.txt | sed 's#^\./##' | LC_ALL=C sort > files.txt )
+# Files of the login screen, downloaded 8 at a time when the page opens.
+for b in "$HERE/boot.txt" "$HERE/../web/boot.txt"; do
+  [ -f "$b" ] && { ( cd "$OUT/data" && while read -r f; do [ -f "$f" ] && echo "$f"; done < "$b" ) > "$OUT/data/boot.txt"; break; }
+done
+( cd "$OUT/data" && find . -type f ! -name files.txt ! -name boot.txt | sed 's#^\./##' | LC_ALL=C sort > files.txt )
 echo "$(wc -l < "$OUT/data/files.txt") files in $OUT/data"
