@@ -32,9 +32,17 @@ WINEXTERN void MuPlatformInit(void)
     const char* env = getenv("MU_DATA");
     if (env && *env) g_dataRoot = env;
 #ifdef __ANDROID__
-    // The client files (the Data folder, Settings.ini ...) are copied by the user to
-    // Android/data/<package>/files on the phone's storage.
-    else if (const char* ext = SDL_AndroidGetExternalStoragePath()) g_dataRoot = ext;
+    // The client files (the Data folder, Settings.ini, main.exe) are copied by the user to the MU95 folder
+    // of the phone's storage (needs "All files access", asked by MainActivity), or else to
+    // Android/data/<package>/files.
+    else
+    {
+        struct stat st;
+        const char* shared = "/storage/emulated/0/MU95";
+        std::string probe = std::string(shared) + "/Data";
+        if (stat(probe.c_str(), &st) == 0 && access(probe.c_str(), R_OK) == 0) g_dataRoot = shared;
+        else if (const char* ext = SDL_AndroidGetExternalStoragePath()) g_dataRoot = ext;
+    }
 #endif
     else
     {

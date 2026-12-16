@@ -1,0 +1,50 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch SDL2 and gl4es
+        run: |
+          git clone --depth 1 -b release-2.30.10 https://github.com/libsdl-org/SDL android/app/jni/SDL
+          git clone https://github.com/ptitSeb/gl4es android/app/jni/gl4es
+          git -C android/app/jni/gl4es checkout 806c8089e60c2a266588f2580a4a3d90452c7b6d
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk MU95-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MU95-apk
+          path: MU95-${{ github.run_number }}.apk
+
+      # A release per build: the APK can be downloaded straight from the phone (Releases page).
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: MU95 build ${{ github.run_number }}
+          files: MU95-${{ github.run_number }}.apk
+          prerelease: true

@@ -1,0 +1,44 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.mu95.client'
+    compileSdk 34
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'com.mu95.client'
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        externalNativeBuild {
+            cmake {
+                // The client needs the 32-bit Win32 struct layout: 32-bit ARM only.
+                abiFilters 'armeabi-v7a'
+                arguments '-DANDROID_STL=c++_shared', '-DANDROID_PLATFORM=android-21'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'jni/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    buildTypes {
+        debug {
+            jniDebuggable true
+        }
+        release {
+            minifyEnabled false
+            // Signed with the debug key so the APK installs straight away (private build).
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}

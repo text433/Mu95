@@ -1,0 +1,2 @@
+rootProject.name = 'mu95'
+include ':app'

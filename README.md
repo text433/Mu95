@@ -40,5 +40,24 @@ compute its checksum).
 
 - [x] Client compiles and links against the Win32 layer (Linux, 32-bit).
 - [x] Runs on Linux up to the login screen (3D scene, interface, text).
-- [ ] Android project (SDL2 + gl4es, armeabi-v7a) and APK.
+- [x] Android project (SDL2 + gl4es, armeabi-v7a), APK built by GitHub Actions (Releases).
 - [ ] Test against the server.
+
+## Android
+
+The APK is built by GitHub Actions (`.github/workflows/android.yml`) on every push and attached to a release
+(`build-N`). To play:
+
+1. Copy the client folder (`Data/`, `Settings.ini`, `main.exe`) to the phone, into a folder named `MU95`
+   at the top of the internal storage (`/storage/emulated/0/MU95`).
+2. In `MU95/Settings.ini` set the server address (the PC that runs MuServer, on the same Wi-Fi):
+   ```
+   [Server]
+   IP=192.168.1.50
+   Port=44405
+   ```
+3. Install the APK and open it. The first time it asks for "All files access" (to read `MU95`): allow it and
+   open the game again.
+
+Rebuilding `main.exe` changes its checksum: the phone reads `MU95/main.exe`, so it must be the same file the
+server's `CheckSum.dat` was made for (the one shipped in `Client/`).

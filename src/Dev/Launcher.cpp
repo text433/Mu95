@@ -25,18 +25,28 @@ static char g_szLauncherServerIp[LAUNCHER_IP_MAX] = { 0 };
 void LauncherInit(void)
 {
     lstrcpynA(g_szLauncherServerIp, LAUNCHER_SERVER_IP, LAUNCHER_IP_MAX);
+#ifdef MU_SDL
+    // MU_SDL: on a phone the server is another machine, so [Server] IP / Port of Settings.ini override
+    // the compiled-in address.
+    GetPrivateProfileStringA("Server", "IP", LAUNCHER_SERVER_IP, g_szLauncherServerIp, LAUNCHER_IP_MAX, DEV_SETTINGS_INI);
+    int iPort = (int)GetPrivateProfileIntA("Server", "Port", LAUNCHER_SERVER_PORT, DEV_SETTINGS_INI);
+#endif
 
     BOOL bServerSet = FALSE;
 
     if (g_szLauncherServerIp[0] != 0)
     {
         szServerIpAddress = g_szLauncherServerIp;
+#ifdef MU_SDL
+        g_ServerPort = (WORD)iPort;
+#else
         g_ServerPort = (WORD)LAUNCHER_SERVER_PORT;
+#endif
         bServerSet = TRUE;
     }
 
     g_ErrorReport.Write("> [DEV_NO_LAUNCHER] server %s:%d %s.\r\n",
-        LAUNCHER_SERVER_IP, LAUNCHER_SERVER_PORT, (bServerSet ? "applied" : "NOT applied"));
+        g_szLauncherServerIp, (int)g_ServerPort, (bServerSet ? "applied" : "NOT applied"));
 }
 
 
