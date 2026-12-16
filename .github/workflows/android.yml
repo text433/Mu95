@@ -24,7 +24,7 @@ jobs:
           gradle-version: '8.7'
           validate-wrappers: false
 
-      - name: Fetch SDL2 and gl4es (after setup-gradle: SDL ships a sample Gradle wrapper)
+      - name: Fetch SDL2 and gl4es (after setup-gradle, SDL ships a sample Gradle wrapper)
         run: |
           git clone --depth 1 -b release-2.30.10 https://github.com/libsdl-org/SDL android/app/jni/SDL
           git clone https://github.com/ptitSeb/gl4es android/app/jni/gl4es
