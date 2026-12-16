@@ -1,0 +1,7 @@
+REGEDIT4
+
+[HKEY_CURRENT_USER\Software\Wine\AppDefaults\DataServer.exe\DllOverrides]
+"zlib1"="native"
+
+[HKEY_CURRENT_USER\Software\Wine\AppDefaults\JoinServer.exe\DllOverrides]
+"zlib1"="native"

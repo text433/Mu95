@@ -1,20 +1,57 @@
-# MU 95 web client on Ubuntu: nginx serves the game, bridge carries its sockets to the MU server.
-#   1. Put the web build (mu97d.html/.js/.wasm) and data/ in ./site (see README).
-#   2. Set MU_HOST to the machine running ConnectServer/GameServer, MU_PORTS to their ports.
-#   3. docker compose up -d   ->  http://<ubuntu-ip>:8080
+# MU 95 on one Linux server (Ubuntu, CentOS ...): SQL Server, the 0.97d server under Wine,
+# a ConnectServer, the web client (nginx) and the WebSocket bridge for it.
+# Settings are in .env next to this file (see .env.example).
 services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${SA_PASS}
+    volumes: [mssql-data:/var/opt/mssql]
+    restart: unless-stopped
+
+  dbinit:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    entrypoint: ["/bin/bash", "/dbinit.sh"]
+    environment: { SA_PASS: "${SA_PASS}", DB_PASS: "${DB_PASS}" }
+    volumes:
+      - ./dbinit.sh:/dbinit.sh:ro,z
+      - ${MU_SERVER_DIR}/Database:/db:ro,z
+    depends_on: [mssql]
+    restart: "no"
+
+  muserver:
+    build: { context: ./muserver }
+    environment: { DB_HOST: mssql, DB_PASS: "${DB_PASS}" }
+    volumes: ["${MU_SERVER_DIR}:/srv:z"]
+    ports: ["55901:55901"]
+    depends_on:
+      dbinit: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  connect:
+    build: { context: ., dockerfile: Dockerfile.python }
+    command: ["python", "-u", "/connectserver.py"]
+    environment:
+      MU_SERVERS: "0:${PUBLIC_IP}:55901"
+      MU_WELCOME: "${MU_WELCOME:-Welcome to MU 95}"
+    ports: ["44405:44405"]
+    restart: unless-stopped
+
+  bridge:
+    build: { context: ., dockerfile: Dockerfile.python }
+    environment: { MU_TARGETS: "44405=connect,55901=muserver" }
+    restart: unless-stopped
+
   web:
     image: nginx:1.27-alpine
-    ports: ["8080:80"]
+    ports: ["${WEB_PORT:-9090}:80"]
     volumes:
       - ./site:/usr/share/nginx/html:ro,z
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro,z
     depends_on: [bridge]
     restart: unless-stopped
-  bridge:
-    build: { context: ., dockerfile: Dockerfile.bridge }
-    environment:
-      MU_HOST: host.docker.internal
-      MU_PORTS: "44405,55901,55902,55903"
-    extra_hosts: ["host.docker.internal:host-gateway"]
-    restart: unless-stopped
+
+volumes:
+  mssql-data:

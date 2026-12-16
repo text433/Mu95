@@ -27,8 +27,8 @@ jobs:
         run: |
           mkdir -p pkg/MU95-web/site
           cp build-web/mu97d.html build-web/mu97d.js build-web/mu97d.wasm pkg/MU95-web/site/
-          cp docker/* pkg/MU95-web/
-          cp tools/make_web_data.sh pkg/MU95-web/
+          cp -r docker/. pkg/MU95-web/
+          cp tools/make_web_data.sh third_party/fonts/DejaVuSans.ttf pkg/MU95-web/
           cd pkg && zip -r ../MU95-web-${{ github.run_number }}.zip MU95-web
 
       - uses: actions/upload-artifact@v4

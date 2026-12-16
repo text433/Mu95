@@ -69,16 +69,19 @@ Tā pati spēle, nokompilēta ar Emscripten (`emcmake cmake -S . -B build-web &&
 GitHub Actions katru push publicē `MU95-web-N.zip` (Releases → `web-N`): `site/` ar `mu97d.html/js/wasm`,
 Docker faili un `make_web_data.sh`.
 
-Uzstādīšana uz Ubuntu 22 (blakus MU serverim):
+Viss uz viena Linux servera (Ubuntu, CentOS ...) ar Docker: SQL Server, 0.97d serveris (GDAcode MuServer
+zem Wine, datubāzei FreeTDS), ConnectServer (`docker/connectserver.py`), web klients un WebSocket tilts.
 
 ```
 unzip MU95-web-N.zip && cd MU95-web
-sh make_web_data.sh /ceļš/uz/klientu site      # klientā jābūt Data/ un main.exe
-nano docker-compose.yml                         # MU_HOST (servera IP), MU_PORTS (ConnectServer + GameServer porti)
-docker compose up -d
+git clone --depth 1 https://github.com/GDAcode/MU-0.97d-Full.git /root/MU-0.97d-Full
+sh make_web_data.sh /root/MU-0.97d-Full/Client site
+cp .env.example .env && nano .env                # paroles, PUBLIC_IP, MU_SERVER_DIR
+docker compose up -d --build
 ```
 
-Atver `http://<ubuntu-ip>:8080`. Faili lejupielādējas tikai tad, kad spēlei tie vajadzīgi.
-Spēles savienojumi iet `ws://<site>/mu/<ports>` → `bridge` (WebSocket → TCP) → MU serveris.
-Settings.ini `[Server] IP` pārlūkā neskatās: savienojums vienmēr iet caur šo pašu lapu
-(vai `?ws=wss://cits.hosts/mu/` adresē).
+Pārlūkā `http://<servera-ip>:9090`, konts `test` / `test` (nomaini!). Telefona APK: Settings.ini `[Server] IP=<servera-ip>`,
+`Port=44405`. Ugunsmūrī jāatver 9090, 44405 un 55901.
+
+Kāpēc tā: EMU ConnectServer.exe zem Wine sabojā savienojumus (IOCP), tāpēc to aizstāj Python versija;
+Wine iebūvētā zlib1.dll lauž libxml2 (config.xml), tāpēc DataServer/JoinServer lieto savu zlib1.dll.
