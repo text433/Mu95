@@ -34,6 +34,7 @@ compute its checksum).
 
 - One finger: left mouse button (move, attack, click on the interface).
 - Second finger while the first is down: right mouse button (skills).
+- Three-finger tap: show / hide the on-screen keyboard (login, chat).
 - Android back button: Esc.
 
 ## Status

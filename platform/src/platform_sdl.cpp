@@ -23,4 +23,8 @@ extern "C" void MuPlatformGlInit(void)
 
 extern "C" void MuPlatformBeforeSwap(void)
 {
+#ifdef __ANDROID__
+    // gl4es batches the immediate-mode drawing; SDL swaps through EGL directly, so flush it first.
+    glFlush();
+#endif
 }

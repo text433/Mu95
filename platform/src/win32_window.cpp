@@ -224,6 +224,11 @@ static void TranslateSdlEvent(const SDL_Event& e)
     case SDL_FINGERDOWN:
         g_fingers++;
         if (g_fingers == 1) g_fingerDownTime = SDL_GetTicks();
+        // Three fingers: show / hide the on-screen keyboard (login, chat).
+        if (g_fingers == 3)
+        {
+            if (SDL_IsTextInputActive()) SDL_StopTextInput(); else SDL_StartTextInput();
+        }
         if (g_fingers == 2 && !g_rightFromTouch)
         {
             g_rightFromTouch = true;
@@ -354,7 +359,12 @@ WINEXTERN HWND CreateWindowExA(DWORD exStyle, LPCSTR, LPCSTR title, DWORD style,
         return NULL;
     }
     g_mainWindow = win;
+#ifdef __ANDROID__
+    // The on-screen keyboard is opened with a three-finger tap (see SDL_FINGERDOWN).
+    SDL_StopTextInput();
+#else
     SDL_StartTextInput();
+#endif
     if (win->proc) win->proc((HWND)win, WM_CREATE, 0, 0);
     return (HWND)win;
 }
