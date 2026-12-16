@@ -1,0 +1,4 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir "websockets>=13"
+COPY bridge.py /bridge.py
+CMD ["python", "-u", "/bridge.py"]

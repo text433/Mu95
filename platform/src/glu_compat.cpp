@@ -26,3 +26,19 @@ extern "C" void MuGlViewport(GLint x, GLint y, GLsizei w, GLsizei h)
     double sx = (double)vw / lw, sy = (double)vh / lh;
     glViewport((GLint)(vx + x * sx), (GLint)(vy + y * sy), (GLsizei)(w * sx + 0.5), (GLsizei)(h * sy + 0.5));
 }
+
+#ifdef __EMSCRIPTEN__
+#undef glTexImage2D
+#undef glTexParameteri
+extern "C" void MuGlTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* pixels)
+{
+    (void)internalformat;
+    glTexImage2D(target, level, (GLint)format, width, height, border, format, type, pixels);
+}
+extern "C" void MuGlTexParameteri(GLenum target, GLenum pname, GLint param)
+{
+    if ((pname == GL_TEXTURE_WRAP_S || pname == GL_TEXTURE_WRAP_T) && (param == 0x2900 /*GL_CLAMP*/ || param == 0x812D /*CLAMP_TO_BORDER*/))
+        param = 0x812F; // GL_CLAMP_TO_EDGE
+    glTexParameteri(target, pname, param);
+}
+#endif

@@ -833,5 +833,9 @@ WINEXTERN DWORD MsgWaitForMultipleObjects(DWORD n, const HANDLE* h, BOOL all, DW
 // closesocket also drops the socket from the WSAAsyncSelect table.
 #undef closesocket
 WINEXTERN void MuSocketClosed(int s);
+#ifdef __EMSCRIPTEN__
+static inline int MuCloseSocket(SOCKET s) { MuSocketClosed(s); return MuWebClose(s); }
+#else
 static inline int MuCloseSocket(SOCKET s) { MuSocketClosed(s); return close(s); }
+#endif
 #define closesocket MuCloseSocket

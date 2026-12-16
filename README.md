@@ -62,3 +62,23 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) on every pu
 
 Rebuilding `main.exe` changes its checksum: the phone reads `MU95/main.exe`, so it must be the same file the
 server's `CheckSum.dat` was made for (the one shipped in `Client/`).
+
+## Pārlūka versija (WebAssembly)
+
+Tā pati spēle, nokompilēta ar Emscripten (`emcmake cmake -S . -B build-web && cmake --build build-web`).
+GitHub Actions katru push publicē `MU95-web-N.zip` (Releases → `web-N`): `site/` ar `mu97d.html/js/wasm`,
+Docker faili un `make_web_data.sh`.
+
+Uzstādīšana uz Ubuntu 22 (blakus MU serverim):
+
+```
+unzip MU95-web-N.zip && cd MU95-web
+sh make_web_data.sh /ceļš/uz/klientu site      # klientā jābūt Data/ un main.exe
+nano docker-compose.yml                         # MU_HOST (servera IP), MU_PORTS (ConnectServer + GameServer porti)
+docker compose up -d
+```
+
+Atver `http://<ubuntu-ip>:8080`. Faili lejupielādējas tikai tad, kad spēlei tie vajadzīgi.
+Spēles savienojumi iet `ws://<site>/mu/<ports>` → `bridge` (WebSocket → TCP) → MU serveris.
+Settings.ini `[Server] IP` pārlūkā neskatās: savienojums vienmēr iet caur šo pašu lapu
+(vai `?ws=wss://cits.hosts/mu/` adresē).

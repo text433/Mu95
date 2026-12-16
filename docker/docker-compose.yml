@@ -1,0 +1,20 @@
+# MU 95 web client on Ubuntu: nginx serves the game, bridge carries its sockets to the MU server.
+#   1. Put the web build (mu97d.html/.js/.wasm) and data/ in ./site (see README).
+#   2. Set MU_HOST to the machine running ConnectServer/GameServer, MU_PORTS to their ports.
+#   3. docker compose up -d   ->  http://<ubuntu-ip>:8080
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [bridge]
+    restart: unless-stopped
+  bridge:
+    build: { context: ., dockerfile: Dockerfile.bridge }
+    environment:
+      MU_HOST: host.docker.internal
+      MU_PORTS: "44405,55901,55902,55903"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped

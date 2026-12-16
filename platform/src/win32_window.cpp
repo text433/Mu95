@@ -8,6 +8,9 @@
 #include <poll.h>
 #include <fcntl.h>
 #include "mu_platform.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 struct WinWindow
 {
@@ -260,39 +263,48 @@ static void PollSockets(void)
     {
         WinAsyncSock& a = g_socks[i];
         if (a.s == INVALID_SOCKET || a.events == 0) continue;
-        struct pollfd pfd = { a.s, POLLIN | POLLOUT, 0 };
-        if (poll(&pfd, 1, 0) <= 0) continue;
-        if ((pfd.revents & (POLLERR | POLLHUP)) && !(pfd.revents & POLLIN))
+        int readable = 0, writable = 0, closed = 0;
+        MuSockPoll(a.s, &readable, &writable, &closed);
+        if (readable && (a.events & FD_READ))
         {
+            // One FD_READ at a time, like Winsock: the next one is posted after the game has read.
+            bool pending = false;
+            for (auto& m : g_queue) if (m.message == a.msg && (SOCKET)m.wParam == a.s && WSAGETSELECTEVENT(m.lParam) == FD_READ) pending = true;
+            if (!pending) PostMsg(a.hWnd, a.msg, a.s, WSAMAKESELECTREPLY(FD_READ, 0));
+        }
+        else if (closed)
+        {
+            // FD_CLOSE only once everything received has been read.
             if (a.events & FD_CLOSE) PostMsg(a.hWnd, a.msg, a.s, WSAMAKESELECTREPLY(FD_CLOSE, 0));
             a.events = 0;
             continue;
         }
-        if (pfd.revents & POLLIN)
-        {
-            char c;
-            int n = recv(a.s, &c, 1, MSG_PEEK);
-            if (n == 0)
-            {
-                if (a.events & FD_CLOSE) PostMsg(a.hWnd, a.msg, a.s, WSAMAKESELECTREPLY(FD_CLOSE, 0));
-                a.events = 0;
-                continue;
-            }
-            if (n > 0 && (a.events & FD_READ))
-            {
-                // One FD_READ at a time, like Winsock: the next one is posted after the game has read.
-                bool pending = false;
-                for (auto& m : g_queue) if (m.message == a.msg && (SOCKET)m.wParam == a.s && WSAGETSELECTEVENT(m.lParam) == FD_READ) pending = true;
-                if (!pending) PostMsg(a.hWnd, a.msg, a.s, WSAMAKESELECTREPLY(FD_READ, 0));
-            }
-        }
-        if ((pfd.revents & POLLOUT) && !a.writeSent)
+        if (!writable) a.writeSent = false;
+        else if (!a.writeSent)
         {
             a.writeSent = true;
             if (a.events & FD_WRITE) PostMsg(a.hWnd, a.msg, a.s, WSAMAKESELECTREPLY(FD_WRITE, 0));
         }
     }
 }
+
+#ifndef __EMSCRIPTEN__
+WINEXTERN void MuSockPoll(int s, int* readable, int* writable, int* closed)
+{
+    *readable = *writable = *closed = 0;
+    struct pollfd pfd = { s, POLLIN | POLLOUT, 0 };
+    if (poll(&pfd, 1, 0) <= 0) return;
+    if (pfd.revents & POLLOUT) *writable = 1;
+    if (pfd.revents & POLLIN)
+    {
+        char c;
+        int n = (int)::recv(s, &c, 1, MSG_PEEK);
+        if (n > 0) *readable = 1;
+        else if (n == 0) *closed = 1;
+    }
+    else if (pfd.revents & (POLLERR | POLLHUP)) *closed = 1;
+}
+#endif
 
 // Called by send() wrappers when the socket would block: Winsock posts FD_WRITE again once writable.
 WINEXTERN void MuSocketWouldBlock(SOCKET s)
@@ -359,7 +371,7 @@ WINEXTERN HWND CreateWindowExA(DWORD exStyle, LPCSTR, LPCSTR title, DWORD style,
         return NULL;
     }
     g_mainWindow = win;
-#ifdef __ANDROID__
+#if defined(__ANDROID__)
     // The on-screen keyboard is opened with a three-finger tap (see SDL_FINGERDOWN).
     SDL_StopTextInput();
 #else
@@ -503,6 +515,11 @@ static bool TakeMessage(LPMSG msg, UINT remove)
 
 WINEXTERN BOOL PeekMessageA(LPMSG msg, HWND, UINT, UINT, UINT remove)
 {
+#ifdef __EMSCRIPTEN__
+    // Loops that only peek messages (loading, waiting for the server) must also let the browser run.
+    static Uint32 lastYield = 0;
+    if (SDL_GetTicks() - lastYield > 30) { lastYield = SDL_GetTicks(); emscripten_sleep(0); }
+#endif
     Pump();
     return TakeMessage(msg, remove) ? TRUE : FALSE;
 }
@@ -512,7 +529,11 @@ WINEXTERN BOOL GetMessageA(LPMSG msg, HWND, UINT, UINT)
     {
         Pump();
         if (TakeMessage(msg, PM_REMOVE)) return msg->message == WM_QUIT ? FALSE : TRUE;
+#ifdef __EMSCRIPTEN__
+        emscripten_sleep(5);
+#else
         SDL_WaitEventTimeout(NULL, 5);
+#endif
     }
 }
 WINEXTERN BOOL TranslateMessage(const MSG*) { return TRUE; }   // WM_CHAR comes from SDL_TEXTINPUT
@@ -523,6 +544,14 @@ WINEXTERN LRESULT DispatchMessageA(const MSG* msg)
     if (!w || !w->proc) return 0;
     return w->proc((HWND)w, msg->message, msg->wParam, msg->lParam);
 }
+#ifdef __EMSCRIPTEN__
+WINEXTERN BOOL WaitMessage(void) { emscripten_sleep(10); return TRUE; }
+WINEXTERN DWORD MsgWaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD ms, DWORD)
+{
+    if (g_queue.empty()) emscripten_sleep(ms == INFINITE ? 10 : (int)SDL_min(ms, 10u));
+    return 0;
+}
+#else
 WINEXTERN BOOL WaitMessage(void) { SDL_WaitEventTimeout(NULL, 10); return TRUE; }
 WINEXTERN DWORD MsgWaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD ms, DWORD)
 {
@@ -530,6 +559,7 @@ WINEXTERN DWORD MsgWaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD ms, 
     SDL_WaitEventTimeout(NULL, ms == INFINITE ? 10 : (int)SDL_min(ms, 10u));
     return 0;
 }
+#endif
 WINEXTERN UINT_PTR SetTimer(HWND h, UINT_PTR id, UINT elapse, TIMERPROC)
 {
     for (auto& t : g_timers)
@@ -650,6 +680,10 @@ WINEXTERN BOOL SwapBuffers(HDC)
     if (!g_mainWindow) return FALSE;
     MuPlatformBeforeSwap();
     SDL_GL_SwapWindow(g_mainWindow->sdl);
+#ifdef __EMSCRIPTEN__
+    // The game loop never returns to the browser: give it the frame here (ASYNCIFY).
+    emscripten_sleep(0);
+#endif
     return TRUE;
 }
 
@@ -674,8 +708,10 @@ WINEXTERN int WSACleanup(void) { return 0; }
 WINEXTERN int WSAGetLastError(void) { return errno; }
 WINEXTERN int WSAAsyncSelect(SOCKET s, HWND h, UINT msg, LONG events)
 {
+#ifndef __EMSCRIPTEN__
     int fl = fcntl(s, F_GETFL, 0);
     fcntl(s, F_SETFL, fl | O_NONBLOCK);
+#endif
     for (auto& a : g_socks)
         if (a.s == s) { a.hWnd = h; a.msg = msg; a.events = events; a.writeSent = false; return 0; }
     g_socks.push_back({ s, h, msg, events, true, false });

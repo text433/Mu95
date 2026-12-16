@@ -1,0 +1,44 @@
+name: Web client
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+
+      - name: Build WebAssembly client
+        run: |
+          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web -j4
+
+      - name: Package (client + Docker files, without game data)
+        run: |
+          mkdir -p pkg/MU95-web/site
+          cp build-web/mu97d.html build-web/mu97d.js build-web/mu97d.wasm pkg/MU95-web/site/
+          cp docker/* pkg/MU95-web/
+          cp tools/make_web_data.sh pkg/MU95-web/
+          cd pkg && zip -r ../MU95-web-${{ github.run_number }}.zip MU95-web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MU95-web
+          path: MU95-web-${{ github.run_number }}.zip
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: web-${{ github.run_number }}
+          name: MU95 web ${{ github.run_number }}
+          files: MU95-web-${{ github.run_number }}.zip
+          prerelease: true

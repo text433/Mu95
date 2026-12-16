@@ -14,6 +14,10 @@
 #undef fopen
 
 static DWORD g_lastError = 0;
+#ifdef __EMSCRIPTEN__
+WINEXTERN void MuWebFsInit(const char* root);
+WINEXTERN void MuWebResolve(const char* root, const char* rel, char* out, size_t outSize);
+#endif
 static std::string g_dataRoot;
 static bool g_sdlInit = false;
 
@@ -31,6 +35,10 @@ WINEXTERN void MuPlatformInit(void)
 
     const char* env = getenv("MU_DATA");
     if (env && *env) g_dataRoot = env;
+#ifdef __EMSCRIPTEN__
+    g_dataRoot = "/mu";
+    MuWebFsInit(g_dataRoot.c_str());
+#endif
 #ifdef __ANDROID__
     // The client files (the Data folder, Settings.ini, main.exe) are copied by the user to the MU95 folder
     // of the phone's storage (needs "All files access", asked by MainActivity), or else to
@@ -91,6 +99,15 @@ WINEXTERN const char* WinPathToHost(const char* winPath, char* out, size_t outSi
     // Drive letters of the Windows build ("C:/...") have no meaning here.
     if (p.size() > 2 && p[1] == ':' && p[2] == '/') p.erase(0, 3);
 
+#ifdef __EMSCRIPTEN__
+    // Absolute paths inside the data root (GetModuleFileName, GetCurrentDirectory) are resolved like relative ones.
+    if (p.compare(0, g_dataRoot.size() + 1, g_dataRoot + "/") == 0) p.erase(0, g_dataRoot.size() + 1);
+    if (p.empty() || p[0] != '/')
+    {
+        MuWebResolve(g_dataRoot.c_str(), p.c_str(), out, outSize);
+        return out;
+    }
+#endif
     std::string base = (!p.empty() && p[0] == '/') ? "" : g_dataRoot;
     std::string result = base;
     size_t pos = 0;
@@ -425,7 +442,12 @@ WINEXTERN DWORD GetTickCount(void) { return SDL_GetTicks(); }
 WINEXTERN DWORD timeGetTime(void) { return SDL_GetTicks(); }
 WINEXTERN UINT timeBeginPeriod(UINT) { return 0; }
 WINEXTERN UINT timeEndPeriod(UINT) { return 0; }
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+WINEXTERN void Sleep(DWORD ms) { emscripten_sleep(ms); }
+#else
 WINEXTERN void Sleep(DWORD ms) { SDL_Delay(ms); }
+#endif
 WINEXTERN BOOL QueryPerformanceCounter(LARGE_INTEGER* c) { c->QuadPart = (LONGLONG)SDL_GetPerformanceCounter(); return TRUE; }
 WINEXTERN BOOL QueryPerformanceFrequency(LARGE_INTEGER* f) { f->QuadPart = (LONGLONG)SDL_GetPerformanceFrequency(); return TRUE; }
 static void FillSystemTime(LPSYSTEMTIME st, bool local)

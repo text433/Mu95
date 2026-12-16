@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MU 95</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  /* The game draws 640x480 (or the resolution of Settings.ini): scaled to fit, sharp pixels kept. */
+  canvas { display: block; max-width: 100vw; max-height: 100vh; aspect-ratio: 4 / 3; width: 100vw; height: auto;
+           image-rendering: auto; outline: none; }
+  @media (min-aspect-ratio: 4/3) { canvas { width: auto; height: 100vh; } }
+  #status { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; color: #c8b27a;
+            font: 14px/1.4 sans-serif; pointer-events: none; }
+  #bar { position: fixed; top: 6px; right: 6px; display: flex; gap: 6px; }
+  #bar button { background: rgba(40,30,15,.7); color: #e8d6a0; border: 1px solid #6b5630; border-radius: 4px;
+                font: 13px sans-serif; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
+<div id="bar">
+  <button id="kbd" title="Keyboard">⌨</button>
+  <button id="fs" title="Full screen">⛶</button>
+</div>
+<div id="status">Loading…</div>
+<script>
+  var statusEl = document.getElementById('status');
+  // Keyboard on phones: a hidden text field takes the focus, its text goes to the game as key presses.
+  var kbdInput = document.createElement('input');
+  kbdInput.setAttribute('autocapitalize', 'off');
+  kbdInput.setAttribute('autocomplete', 'off');
+  kbdInput.style.cssText = 'position:fixed;left:-1000px;top:0;opacity:0;';
+  document.body.appendChild(kbdInput);
+  document.getElementById('kbd').onclick = function () { kbdInput.value = ''; kbdInput.focus(); };
+  document.getElementById('fs').onclick = function () {
+    var el = document.documentElement;
+    (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+  };
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    // Game socket -> WebSocket of the websockify proxy. Default: same host, path /mu/<port>.
+    // Override with ?ws=wss://host/mu/ in the address.
+    muSocketUrl: function (ip, port) {
+      var base = new URLSearchParams(location.search).get('ws');
+      if (base) return base.replace(/\/?$/, '/') + port;
+      return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/mu/' + port;
+    },
+    setStatus: function (t) { statusEl.textContent = t || ''; },
+    monitorRunDependencies: function () {},
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.log(t); },
+  };
+  window.addEventListener('error', function () { statusEl.textContent = 'Error, see the browser console.'; });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

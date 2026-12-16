@@ -38,3 +38,21 @@ WINEXTERN int WSAStartup(WORD ver, LPWSADATA data);
 WINEXTERN int WSACleanup(void);
 WINEXTERN int WSAGetLastError(void);
 WINEXTERN int WSAAsyncSelect(SOCKET s, HWND h, UINT msg, LONG events);
+
+#ifdef __EMSCRIPTEN__
+// Browser: no TCP. Each socket is a WebSocket to a proxy (websockify) that forwards to the MU server port;
+// the URL comes from Module.muSocketUrl(ip, port), by default <page host>/mu/<port> (platform/src/web_sock.cpp).
+WINEXTERN int MuWebSocket(int domain, int type, int protocol);
+WINEXTERN int MuWebConnect(int s, const struct sockaddr* addr, socklen_t len);
+WINEXTERN ssize_t MuWebSend(int s, const void* buf, size_t len, int flags);
+WINEXTERN ssize_t MuWebRecv(int s, void* buf, size_t len, int flags);
+WINEXTERN int MuWebClose(int s);
+WINEXTERN struct hostent* MuWebGetHostByName(const char* name);
+#define socket MuWebSocket
+#define connect MuWebConnect
+#define send MuWebSend
+#define recv MuWebRecv
+#define gethostbyname MuWebGetHostByName
+#endif
+// Socket state for the WSAAsyncSelect emulation: readable bytes, can write, closed.
+WINEXTERN void MuSockPoll(int s, int* readable, int* writable, int* closed);

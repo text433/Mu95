@@ -27,6 +27,9 @@ target_include_directories(jpeg PUBLIC ${JPEG_DIR})
 if(ANDROID)
   add_library(main SHARED ${GAME_SOURCES} ${PLATFORM_SOURCES})
   set(MU_TARGET main)
+elseif(EMSCRIPTEN)
+  add_executable(mu97d ${GAME_SOURCES} ${PLATFORM_SOURCES})
+  set(MU_TARGET mu97d)
 else()
   add_executable(mu097d ${GAME_SOURCES} ${PLATFORM_SOURCES})
   set(MU_TARGET mu097d)
@@ -41,7 +44,16 @@ target_compile_options(${MU_TARGET} PRIVATE ${MU_FLAGS})
 target_compile_options(jpeg PRIVATE -w -fsigned-char)
 target_link_libraries(${MU_TARGET} PRIVATE jpeg)
 
-if(ANDROID)
+if(EMSCRIPTEN)
+  # Browser: SDL2 port of Emscripten, legacy GL emulation (glBegin/glEnd on WebGL), ASYNCIFY so the
+  # game's own endless loop can give each frame back to the browser. Output: mu97d.html/.js/.wasm.
+  target_compile_options(${MU_TARGET} PRIVATE -sUSE_SDL=2)
+  target_link_options(${MU_TARGET} PRIVATE -sUSE_SDL=2 -sLEGACY_GL_EMULATION=1 -sGL_UNSAFE_OPTS=0
+    -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=262144 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456
+    -sSTACK_SIZE=4194304 -sEXIT_RUNTIME=0 -sENVIRONMENT=web -lGL
+    --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+  set_target_properties(${MU_TARGET} PROPERTIES SUFFIX ".html")
+elseif(ANDROID)
   # SDL2 and gl4es come from the Android project (android/), built as their own shared libraries.
   target_include_directories(${MU_TARGET} PRIVATE ${SDL2_INCLUDE_DIR} ${GL4ES_INCLUDE_DIR})
   target_link_libraries(${MU_TARGET} PRIVATE SDL2 GL log android)
