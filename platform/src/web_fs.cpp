@@ -38,7 +38,19 @@ static bool Download(const char* url, const char* path)
 {
     for (int i = 0; i < 4; i++)
     {
-        if (emscripten_wget(url, path) == 0) return true;
+        if (emscripten_wget(url, path) == 0)
+        {
+            struct stat st;
+            static int files = 0; static double bytes = 0;
+            files++; if (stat(path, &st) == 0) bytes += st.st_size;
+            EM_ASM({
+                var el = document.getElementById('status'); if (!el) return;
+                el.textContent = 'Loading files: ' + $0 + ' (' + ($1 / 1048576).toFixed(1) + ' MB)';
+                clearTimeout(window.muLoadTimer);
+                window.muLoadTimer = setTimeout(function () { el.textContent = ''; }, 2000);
+            }, files, bytes);
+            return true;
+        }
         SDL_Log("MU web: download failed (%d): %s", i + 1, url);
         emscripten_sleep(500 * (i + 1));
     }
