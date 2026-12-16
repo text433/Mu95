@@ -13,7 +13,12 @@ add_subdirectory(SDL)
 set(NOX11 ON CACHE BOOL "" FORCE)
 set(USE_ANDROID_LOG ON CACHE BOOL "" FORCE)
 set(DEFAULT_ES 2 CACHE STRING "" FORCE)
+# gl4es writes its library into its own lib/ folder: put it back where Gradle collects the .so files.
+set(MU_GRADLE_LIB_DIR ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
 add_subdirectory(gl4es)
+# ... and as libGL.so (gl4es names it libGL.so.1, which an APK cannot carry).
+set_target_properties(GL PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${MU_GRADLE_LIB_DIR} SUFFIX ".so")
+target_link_libraries(GL log)
 
 set(SDL2_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/SDL/include)
 set(GL4ES_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/gl4es/include)
