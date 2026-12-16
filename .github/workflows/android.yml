@@ -14,12 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch SDL2 and gl4es
-        run: |
-          git clone --depth 1 -b release-2.30.10 https://github.com/libsdl-org/SDL android/app/jni/SDL
-          git clone https://github.com/ptitSeb/gl4es android/app/jni/gl4es
-          git -C android/app/jni/gl4es checkout 806c8089e60c2a266588f2580a4a3d90452c7b6d
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,6 +22,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+          validate-wrappers: false
+
+      - name: Fetch SDL2 and gl4es (after setup-gradle: SDL ships a sample Gradle wrapper)
+        run: |
+          git clone --depth 1 -b release-2.30.10 https://github.com/libsdl-org/SDL android/app/jni/SDL
+          git clone https://github.com/ptitSeb/gl4es android/app/jni/gl4es
+          git -C android/app/jni/gl4es checkout 806c8089e60c2a266588f2580a4a3d90452c7b6d
 
       - name: Build APK
         working-directory: android
