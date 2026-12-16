@@ -33,13 +33,30 @@ static std::string UrlEncode(const std::string& s)
     return o;
 }
 
+// emscripten_wget with retries: a phone on mobile data drops a request now and then.
+static bool Download(const char* url, const char* path)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        if (emscripten_wget(url, path) == 0) return true;
+        SDL_Log("MU web: download failed (%d): %s", i + 1, url);
+        emscripten_sleep(500 * (i + 1));
+    }
+    return false;
+}
+
 WINEXTERN void MuWebFsInit(const char* root)
 {
     if (g_loaded) return;
     g_loaded = true;
     mkdir(root, 0755);
     std::string list = std::string(root) + "/.files.txt";
-    if (emscripten_wget("data/files.txt", list.c_str()) != 0) { SDL_Log("MU web: data/files.txt not found"); return; }
+    if (!Download("data/files.txt", list.c_str()))
+    {
+        SDL_Log("MU web: data/files.txt not found");
+        EM_ASM(alert('MU: data/files.txt not found on the web server. Run make_web_data.sh.'));
+        return;
+    }
     FILE* f = ::fopen(list.c_str(), "rb");
     if (!f) return;
     char line[1024];
@@ -67,6 +84,6 @@ WINEXTERN void MuWebResolve(const char* root, const char* rel, char* out, size_t
     struct stat st;
     if (stat(host.c_str(), &st) == 0) return;
     std::string url = "data/" + UrlEncode(real);
-    if (emscripten_wget(url.c_str(), host.c_str()) != 0) SDL_Log("MU web: download failed: %s", url.c_str());
+    Download(url.c_str(), host.c_str());
 }
 #endif
