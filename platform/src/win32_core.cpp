@@ -35,7 +35,7 @@ WINEXTERN void MuPlatformInit(void)
     // The client files (the Data folder, Settings.ini, main.exe) are copied by the user to the MU95 folder
     // of the phone's storage (needs "All files access", asked by MainActivity), or else to
     // Android/data/<package>/files.
-    else
+    if (g_dataRoot.empty())
     {
         struct stat st;
         const char* shared = "/storage/emulated/0/MU95";
@@ -44,7 +44,7 @@ WINEXTERN void MuPlatformInit(void)
         else if (const char* ext = SDL_AndroidGetExternalStoragePath()) g_dataRoot = ext;
     }
 #endif
-    else
+    if (g_dataRoot.empty())
     {
         char cwd[1024];
         g_dataRoot = getcwd(cwd, sizeof(cwd)) ? cwd : ".";
