@@ -17,9 +17,12 @@ if [ ! -f "$OUT/data/font.ttf" ]; then
 fi
 [ -f "$OUT/data/font.ttf" ] || echo "warning: no font.ttf, the game text will be missing"
 [ -f "$OUT/data/Settings.ini" ] || printf '[Server]\nIP=127.0.0.1\nPort=44405\n' > "$OUT/data/Settings.ini"
-# Files of the login screen, downloaded 8 at a time when the page opens.
-for b in "$HERE/boot.txt" "$HERE/../web/boot.txt"; do
-  [ -f "$b" ] && { ( cd "$OUT/data" && while read -r f; do [ -f "$f" ] && echo "$f"; done < "$b" ) > "$OUT/data/boot.txt"; break; }
+# Files of the login screen (boot.txt), then of the character screen and Lorencia (world.txt):
+# downloaded 8 at a time when the page opens.
+for name in boot world; do
+  for b in "$HERE/$name.txt" "$HERE/../web/$name.txt"; do
+    [ -f "$b" ] && { ( cd "$OUT/data" && while read -r f; do [ -f "$f" ] && echo "$f"; done < "$b" ) > "$OUT/data/$name.txt"; break; }
+  done
 done
-( cd "$OUT/data" && find . -type f ! -name files.txt ! -name boot.txt | sed 's#^\./##' | LC_ALL=C sort > files.txt )
+( cd "$OUT/data" && find . -type f ! -name files.txt ! -name boot.txt ! -name world.txt | sed 's#^\./##' | LC_ALL=C sort > files.txt )
 echo "$(wc -l < "$OUT/data/files.txt") files in $OUT/data"

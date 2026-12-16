@@ -1,6 +1,7 @@
 // Game files for the browser build (platform/src/web_fs.cpp asks for them one by one).
 // - Kept in IndexedDB: the next visit reads them from the phone instead of the network.
-// - At page load the files the login screen needs (data/boot.txt) download 8 at a time.
+// - At page load the files the login screen needs (data/boot.txt) download 8 at a time,
+//   then those of the character screen and Lorencia (data/world.txt).
 // - A new data/files.txt on the server (other Last-Modified or size) drops the stored copies.
 var MuData = (function () {
   var DB = 'mu95', ST = 'files', dbp = null, ver = '', pending = new Map();
@@ -71,17 +72,22 @@ var MuData = (function () {
         };
       } catch (e) {}
     });
-    var boot = [];
-    try { var b = await fetch('data/boot.txt'); if (b.ok) boot = (await b.text()).split('\n').filter(Boolean); } catch (e) {}
-    var i = 0;
-    prog.total = boot.length;
+    async function list(name) {
+      try { var b = await fetch('data/' + name, { cache: 'no-store' }); if (b.ok) return (await b.text()).split('\n').filter(Boolean); } catch (e) {}
+      return [];
+    }
+    // First the login screen, then the character screen and Lorencia (world.txt) in the background.
+    var boot = await list('boot.txt'), world = await list('world.txt');
+    var all = boot.concat(world), i = 0;
+    prog.total = boot.length; prog.worldTotal = world.length; prog.worldDone = 0;
     function worker() {
-      while (i < boot.length) {
-        var u = 'data/' + enc(boot[i++]);
+      while (i < all.length) {
+        var first = i < boot.length, u = 'data/' + enc(all[i++]);
         if (pending.has(u)) continue;
         var p = load(u);
         pending.set(u, p);
-        return p.then(function () { prog.done++; return worker(); }, function () { prog.done++; return worker(); });
+        var done = function () { if (first) prog.done++; else prog.worldDone++; return worker(); };
+        return p.then(done, done);
       }
     }
     for (var w = 0; w < 8; w++) worker();

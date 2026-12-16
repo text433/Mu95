@@ -49,10 +49,8 @@ static bool Download(const char* url, const char* path)
     static int files = 0; static double bytes = 0;
     files++; bytes += n;
     EM_ASM({
-        var el = document.getElementById('status'); if (!el) return;
-        el.textContent = 'Loading files: ' + $0 + ' (' + ($1 / 1048576).toFixed(1) + ' MB)';
-        clearTimeout(window.muLoadTimer);
-        window.muLoadTimer = setTimeout(function () { el.textContent = ''; }, 2000);
+        // web/shell.html shows the loading screen while files arrive after the login screen.
+        if (window.MuFileLoaded) window.MuFileLoaded($0, $1);
     }, files, bytes);
     return true;
 }

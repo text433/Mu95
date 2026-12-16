@@ -25,6 +25,24 @@
   #lver { position: absolute; bottom: 10px; font-size: 12px; color: #9a8660; }
   #upd { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); background: #3a2a10; color: #f0d090;
          border: 1px solid #8a6a30; border-radius: 6px; padding: 8px 14px; font: 14px sans-serif; z-index: 6; display: none; }
+  /* Loading after the login screen: the same screen, see-through, with the file count. */
+  #load.again { background: rgba(0,0,0,.82); }
+  #load.again #lfill { width: 100% !important; background: repeating-linear-gradient(90deg, #f0c060 0 30px, #a06818 30px 60px);
+                       background-size: 60px 100%; animation: lmove 1s linear infinite; }
+  @keyframes lmove { to { background-position: 60px 0; } }
+  /* Login with the phone's own text fields; the game's fields are filled from here. */
+  #lgn { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 7;
+         background: rgba(0,0,0,.45); }
+  #lgn form { background: #1e160a; border: 2px solid #8a6a30; border-radius: 10px; padding: 16px 18px;
+              width: min(86vw, 340px); color: #e8d6a0; font: 15px sans-serif; box-shadow: 0 0 24px #000; }
+  #lgn h2 { margin: 0 0 10px; font: bold 18px serif; color: #f0c060; letter-spacing: 2px; }
+  #lgn input[type=text], #lgn input[type=password] { width: 100%; box-sizing: border-box; font-size: 17px; padding: 9px;
+         margin: 4px 0 10px; background: #0e0a04; color: #f4e6bc; border: 1px solid #6b5630; border-radius: 5px; }
+  #lgn .row { display: flex; gap: 8px; align-items: center; }
+  #lgn button { flex: 1; font: bold 16px sans-serif; padding: 10px; border-radius: 6px; border: 1px solid #8a6a30;
+                background: linear-gradient(#f0c060, #a06818); color: #201404; }
+  #lgn button.sec { flex: 0 0 auto; background: #2a2010; color: #e8d6a0; }
+  #lgn label.rem { font-size: 13px; color: #b8a478; }
   #status { position: fixed; left: 0; right: 0; bottom: 12px; text-align: center; color: #c8b27a;
             font: 14px/1.4 sans-serif; pointer-events: none; }
   #bar { position: fixed; top: 6px; right: 6px; display: flex; gap: 6px; }
@@ -35,6 +53,7 @@
 <body>
 <div id="wrap"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
 <div id="bar">
+  <button id="acc" title="Login">👤</button>
   <button id="kbd" title="Keyboard">⌨</button>
   <button id="tab" title="Tab: next field">⇥</button>
   <button id="ent" title="Enter">⏎</button>
@@ -45,6 +64,13 @@
 <div id="load"><h1>MU 95</h1><div id="lbar"><div id="lfill"></div></div>
   <div id="lpct">0%</div><div id="ltxt">Loading…</div><div id="lver"></div></div>
 <div id="upd"></div>
+<div id="lgn"><form autocomplete="on">
+  <h2>LOGIN</h2>
+  <div>Account</div><input type="text" id="lgnId" name="username" maxlength="10" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <div>Password</div><input type="password" id="lgnPw" name="password" maxlength="10" autocomplete="current-password">
+  <div class="row"><label class="rem"><input type="checkbox" id="lgnRem" checked> Remember on this device</label></div>
+  <div class="row" style="margin-top:10px"><button type="submit">Log in</button><button type="button" class="sec" id="lgnX">✕</button></div>
+</form></div>
 <script src="mudata.js"></script>
 <script>
   var statusEl = document.getElementById('status');
@@ -133,9 +159,59 @@
       : 'Loading…';
     if (loadDone) clearInterval(loadTimer);
   }, 250);
-  var origPrint = Module.print;
+  // After the login screen: the game stops while it reads files that are not on this device yet
+  // (character screen, entering the world). The loading screen comes back while they arrive.
+  var againTimer = null, againFirst = 0;
+  window.MuFileLoaded = function (files, bytes) {
+    if (!loadDone) return;
+    if (!againFirst) againFirst = files;
+    loadEl.classList.add('again');
+    loadEl.style.display = 'flex'; loadEl.style.opacity = '1';
+    document.getElementById('lpct').textContent = 'Loading…';
+    var p = MuData.progress();
+    document.getElementById('ltxt').textContent = 'Files ' + (files - againFirst + 1) +
+      (p.worldTotal && p.worldDone < p.worldTotal ? ' · prepared ' + p.worldDone + ' / ' + p.worldTotal : '');
+    clearTimeout(againTimer);
+    againTimer = setTimeout(function () { loadEl.style.display = 'none'; againFirst = 0; }, 700);
+  };
+
+  // Login: account and password typed in normal phone fields, then sent to the game's login window
+  // as key presses (clear the field, account, Tab, clear, password, Enter).
+  var lgn = document.getElementById('lgn'), lgnId = document.getElementById('lgnId'),
+      lgnPw = document.getElementById('lgnPw'), lgnRem = document.getElementById('lgnRem'), inGame = false;
+  function showLogin() {
+    lgnId.value = localStorage.getItem('mu-acc') || '';
+    lgnPw.value = localStorage.getItem('mu-pw') || '';
+    lgn.style.display = 'flex';
+    if (!lgnId.value) setTimeout(function () { lgnId.focus(); }, 50);
+  }
+  function hideLogin() { lgn.style.display = 'none'; lgnId.blur(); lgnPw.blur(); }
+  document.getElementById('acc').onclick = showLogin;
+  document.getElementById('lgnX').onclick = hideLogin;
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function press(vk) { Module._MuWebKey(vk, 1); await sleep(40); Module._MuWebKey(vk, 0); await sleep(40); }
+  async function typeText(t) { for (var c of t) { muChar(c); await sleep(30); } }
+  lgn.querySelector('form').onsubmit = async function (e) {
+    e.preventDefault();
+    var id = lgnId.value.trim(), pw = lgnPw.value;
+    if (!id || !pw || !Module._MuWebKey) return;
+    if (lgnRem.checked) { localStorage.setItem('mu-acc', id); localStorage.setItem('mu-pw', pw); }
+    else { localStorage.removeItem('mu-acc'); localStorage.removeItem('mu-pw'); }
+    hideLogin();
+    await sleep(150);
+    for (var k = 0; k < 12; k++) await press(8);
+    await typeText(id);
+    await press(9);
+    for (var k = 0; k < 12; k++) await press(8);
+    await typeText(pw);
+    await press(13);
+  };
   Module.print = Module.printErr = function (t) {
-    if (String(t).indexOf('Login Scene init success') >= 0) hideLoad();
+    t = String(t);
+    if (t.indexOf('Login Scene init success') >= 0) hideLoad();
+    // The game's login window opens once a server is chosen: the phone fields open with it.
+    if (t.indexOf('Server selected') >= 0 && !inGame) showLogin();
+    if (t.indexOf('Character scene init success') >= 0) { inGame = true; hideLogin(); }
     console.log(t);
   };
   // Version and updates: version.txt on the server names the build. A new one shows a notice.

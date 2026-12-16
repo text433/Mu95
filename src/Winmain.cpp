@@ -541,7 +541,13 @@ DWORD GetCheckSum(WORD wKey)
     char* lpszCommandLine = GetCommandLine();
     BOOL bResult = GetFileNameOfFilePath(lpszFile, lpszCommandLine);    // stored and never read
 
+#ifdef MU_SDL
+    // MU_SDL: the running game is not mapped from main.exe here (it is only the checksum file), so
+    // opening it for writing would succeed and the server would kick the player (HackCheck 3).
+    HANDLE hFile = INVALID_HANDLE_VALUE;
+#else
     HANDLE hFile = CreateFile((char*)lpszFile, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+#endif
     if (INVALID_HANDLE_VALUE != hFile)
     {
         SendHackingChecked(0x03, 0x00);
