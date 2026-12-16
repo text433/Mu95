@@ -1,0 +1,54 @@
+// main97d.rc - resources of main.exe, copied from the original binary (original/main.exe).
+//
+// The original has three resources, all in Korean (LANG 0x0412):
+//   RT_ICON 1..4 + RT_GROUP_ICON 101 - the icon (src/main.ico, rebuilt byte by byte from the RT_ICON:
+//                                      32x32 4 bits, 48x48 8 bits, 32x32 8 bits, 16x16 4 bits);
+//   RT_VERSION 1                     - the version block below, field by field (read with pefile).
+//                                      Exception: LegalCopyright is "Copyright ⓒ 2026 ZoneDev" (user request,
+//                                      2026-11-26); the original string is kept in the comment next to it.
+// The RT_MANIFEST the port also carries is not the original's: it comes from the VS linker (toolchain).
+//
+// File in UTF-8 because of the "ⓒ" (U+24D2) of LegalCopyright.
+
+#pragma code_page(65001)
+
+#include <winres.h>
+
+LANGUAGE LANG_KOREAN, SUBLANG_DEFAULT
+
+101 ICON "main.ico"
+
+1 VERSIONINFO
+ FILEVERSION 0,97,2,0
+ PRODUCTVERSION 1,0,0,1
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041204b0"
+        BEGIN
+            VALUE "Comments", "\0"
+            VALUE "CompanyName", "WebZen\0"
+            VALUE "FileDescription", "main\0"
+            VALUE "FileVersion", "0, 97, 2, 0\0"
+            VALUE "InternalName", "main\0"
+            // The original says "Copyright ⓒ 2002"; changed at the user's request (2026-11-26). The only string of
+            // this block that is not the binary's.
+            VALUE "LegalCopyright", "Copyright ⓒ 2026 ZoneDev\0"
+            VALUE "LegalTrademarks", "\0"
+            VALUE "OriginalFilename", "main.exe\0"
+            VALUE "PrivateBuild", "\0"
+            VALUE "ProductName", "WebZen mu main\0"
+            VALUE "ProductVersion", "1, 0, 0, 1\0"
+            VALUE "SpecialBuild", "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x412, 1200
+    END
+END
