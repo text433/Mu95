@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <GL/gl.h>
 #include <math.h>
+#include <SDL.h>
 #include "mu_platform.h"
 
 extern "C" void gluPerspective(GLdouble fovy, GLdouble aspect, GLdouble zNear, GLdouble zFar)
@@ -28,6 +29,25 @@ extern "C" void MuGlViewport(GLint x, GLint y, GLsizei w, GLsizei h)
 }
 
 #ifdef __EMSCRIPTEN__
+#undef glVertex3f
+#undef glVertex3fv
+#undef glVertex2f
+static GLfloat g_lastVertex[3];
+static inline bool Finite3(GLfloat x, GLfloat y, GLfloat z)
+{
+    return isfinite(x) && isfinite(y) && isfinite(z) && fabsf(x) < 1e7f && fabsf(y) < 1e7f && fabsf(z) < 1e7f;
+}
+extern "C" void MuGlVertex3f(GLfloat x, GLfloat y, GLfloat z)
+{
+    if (!Finite3(x, y, z)) {
+        static int logged = 0;
+        if (logged < 3) { logged++; SDL_Log("MU web: bad vertex (%g, %g, %g) replaced", x, y, z); }
+        x = g_lastVertex[0]; y = g_lastVertex[1]; z = g_lastVertex[2]; }
+    else { g_lastVertex[0] = x; g_lastVertex[1] = y; g_lastVertex[2] = z; }
+    glVertex3f(x, y, z);
+}
+extern "C" void MuGlVertex3fv(const GLfloat* v) { MuGlVertex3f(v[0], v[1], v[2]); }
+extern "C" void MuGlVertex2f(GLfloat x, GLfloat y) { MuGlVertex3f(x, y, 0.0f); }
 #undef glTexImage2D
 #undef glTexParameteri
 extern "C" void MuGlTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* pixels)

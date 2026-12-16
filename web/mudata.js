@@ -4,6 +4,7 @@
 // - A new data/files.txt on the server (other Last-Modified or size) drops the stored copies.
 var MuData = (function () {
   var DB = 'mu95', ST = 'files', dbp = null, ver = '', pending = new Map();
+  var prog = { done: 0, total: 0, bytes: 0, cached: 0 };
   function enc(p) {   // same escaping as UrlEncode in web_fs.cpp
     return p.replace(/[^A-Za-z0-9\/._\-()]/g, function (c) {
       return Array.from(new TextEncoder().encode(c)).map(function (b) {
@@ -47,8 +48,9 @@ var MuData = (function () {
   async function load(url) {
     var key = ver + '|' + url;
     var v = await idb('readonly', function (s) { return s.get(key); });
-    if (v) return new Uint8Array(v);
+    if (v) { prog.cached++; return new Uint8Array(v); }
     v = await net(url);
+    if (v) prog.bytes += v.length;
     if (v) idb('readwrite', function (s) { return s.put(v.buffer, key); });
     return v;
   }
@@ -72,13 +74,14 @@ var MuData = (function () {
     var boot = [];
     try { var b = await fetch('data/boot.txt'); if (b.ok) boot = (await b.text()).split('\n').filter(Boolean); } catch (e) {}
     var i = 0;
+    prog.total = boot.length;
     function worker() {
       while (i < boot.length) {
         var u = 'data/' + enc(boot[i++]);
         if (pending.has(u)) continue;
         var p = load(u);
         pending.set(u, p);
-        return p.then(worker, worker);
+        return p.then(function () { prog.done++; return worker(); }, function () { prog.done++; return worker(); });
       }
     }
     for (var w = 0; w < 8; w++) worker();
@@ -86,6 +89,8 @@ var MuData = (function () {
   }
   var ready = start();
   return {
+    progress: function () { return prog; },
+    ready: ready,
     get: function (url) {
       if (url === 'data/files.txt') return ready;
       var p = pending.get(url);

@@ -70,6 +70,12 @@ void MuPlatformGetViewportRect(int* x, int* y, int* w, int* h)
     int dw, dh, lw, lh;
     MuPlatformGetDrawableSize(&dw, &dh);
     MuPlatformGetLogicalSize(&lw, &lh);
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    // Phones and the browser: the game fills the whole screen (stretched). In the browser the page
+    // can keep 4:3 by sizing the canvas itself (the ⇔ button).
+    *x = 0; *y = 0; *w = dw; *h = dh;
+    return;
+#endif
     double s = SDL_min((double)dw / lw, (double)dh / lh);
     *w = (int)(lw * s);
     *h = (int)(lh * s);
@@ -726,3 +732,21 @@ WINEXTERN void MuSocketClosed(SOCKET s)
     for (size_t i = 0; i < g_socks.size(); i++)
         if (g_socks[i].s == s) { g_socks.erase(g_socks.begin() + i); return; }
 }
+
+#ifdef __EMSCRIPTEN__
+// Phone keyboards in the browser send no usable key events: web/shell.html reads its hidden text field
+// and passes the typed characters and the Enter / Tab / Backspace keys here.
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebChar(int ch)
+{
+    if (g_mainWindow) PostMsg((HWND)g_mainWindow, WM_CHAR, (WPARAM)(ch & 0xFF), 1);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebKey(int vk, int down)
+{
+    if (!g_mainWindow || vk <= 0 || vk > 255) return;
+    HWND h = (HWND)g_mainWindow;
+    g_keyDown[vk] = down ? 1 : 0;
+    PostMsg(h, down ? WM_KEYDOWN : WM_KEYUP, vk, down ? 1 : (1 | (3u << 30)));
+    if (down && (vk == VK_RETURN || vk == VK_BACK || vk == VK_TAB))
+        PostMsg(h, WM_CHAR, vk == VK_RETURN ? '\r' : vk == VK_BACK ? '\b' : '\t', 1);
+}
+#endif
