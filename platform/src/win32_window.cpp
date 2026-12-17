@@ -749,6 +749,28 @@ extern "C" EMSCRIPTEN_KEEPALIVE void MuWebChar(int ch)
     if (g_mainWindow) PostMsg((HWND)g_mainWindow, WM_CHAR, (WPARAM)(ch & 0xFF), 1);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void MuWebRightMode(int on) { g_rightMode = on != 0; }
+// Joystick of the phone controls: dx, dy in -1..1. The game walks where the mouse is held, so the
+// cursor is put at that direction from the hero (near the middle of the screen) with the left button down.
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebStick(int active, float dx, float dy)
+{
+    if (!g_mainWindow) return;
+    HWND h = (HWND)g_mainWindow;
+    static bool held = false;
+    int lw, lh;
+    MuPlatformGetLogicalSize(&lw, &lh);
+    if (active)
+    {
+        int x = (int)(lw * 0.5f + dx * lh * 0.30f), y = (int)(lh * 0.40f + dy * lh * 0.30f);
+        g_mouseX = SDL_clamp(x, 0, lw - 1); g_mouseY = SDL_clamp(y, 0, lh - 1);
+        PostMsg(h, WM_MOUSEMOVE, MouseKeys(), MAKELPARAM(g_mouseX, g_mouseY));
+        if (!held) { held = true; MouseButton(h, VK_LBUTTON, true, g_mouseX, g_mouseY); }
+    }
+    else if (held)
+    {
+        held = false;
+        MouseButton(h, VK_LBUTTON, false, g_mouseX, g_mouseY);
+    }
+}
 extern "C" EMSCRIPTEN_KEEPALIVE void MuWebKey(int vk, int down)
 {
     if (!g_mainWindow || vk <= 0 || vk > 255) return;

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
 <title>MU 95</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
@@ -57,6 +57,17 @@
   #pad .pt { width: 9vh; height: 9vh; border-color: rgba(220,80,80,.7) !important; }
   #pad .pt.mp { border-color: rgba(80,120,230,.8) !important; }
   #pad .sm { width: 8vh; height: 8vh; font-size: 13px !important; border-radius: 8px !important; }
+  #stick { position: fixed; left: 4vw; bottom: 18vh; width: 32vh; height: 32vh; border-radius: 50%; z-index: 4;
+           border: 2px solid rgba(200,160,80,.5); background: rgba(30,20,8,.35); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 13vh; height: 13vh; margin: -6.5vh 0 0 -6.5vh; border-radius: 50%;
+          background: rgba(220,170,80,.55); border: 2px solid rgba(255,210,130,.8); pointer-events: none; }
+  #chatbar { position: fixed; left: 50%; top: 4px; transform: translateX(-50%); width: min(92vw, 560px); z-index: 9;
+             display: none; gap: 6px; }
+  #chatbar input { flex: 1; font-size: 17px; padding: 8px; background: #0e0a04; color: #f4e6bc;
+                   border: 1px solid #8a6a30; border-radius: 6px; }
+  #chatbar button { font: bold 15px sans-serif; padding: 0 14px; border-radius: 6px; border: 1px solid #8a6a30;
+                    background: linear-gradient(#f0c060, #a06818); color: #201404; }
+  #chatbar button.x { background: #2a2010; color: #e8d6a0; }
   #turn { position: fixed; inset: 0; z-index: 8; display: none; background: #000; color: #e8d6a0;
           font: 18px sans-serif; align-items: center; justify-content: center; text-align: center; padding: 20px; }
   @media (orientation: portrait) { body.touch.started #turn { display: flex; } }
@@ -85,14 +96,17 @@
   <button class="sk" data-k="51" style="right:15.5vw;bottom:42vh">3</button>
   <button class="sk" data-k="52" style="right:8.5vw;bottom:46vh">4</button>
   <button class="sk" data-k="53" style="right:2vw;bottom:44vh">5</button>
-  <button class="pt" data-k="81" style="left:2vw;bottom:20vh">Q</button>
-  <button class="pt" data-k="87" style="left:2vw;bottom:32vh">W</button>
-  <button class="pt mp" data-k="69" style="left:2vw;bottom:44vh">E</button>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="pt" data-k="81" style="left:4vw;bottom:54vh">Q</button>
+  <button class="pt" data-k="87" style="left:calc(4vw + 11vh);bottom:54vh">W</button>
+  <button class="pt mp" data-k="69" style="left:calc(4vw + 22vh);bottom:54vh">E</button>
   <button class="sm" data-k="73" style="left:2vw;top:2vh">Bag</button>
   <button class="sm" data-k="67" style="left:calc(2vw + 9vh);top:2vh">Char</button>
   <button class="sm" data-k="27" style="left:calc(2vw + 18vh);top:2vh">Menu</button>
   <button class="sm" id="pChat" style="left:calc(2vw + 27vh);top:2vh">Chat</button>
 </div>
+<form id="chatbar"><input id="chatIn" type="text" maxlength="60" enterkeyhint="send" autocomplete="off"
+  autocapitalize="off" spellcheck="false" placeholder="Message"><button type="submit">Send</button><button type="button" class="x" id="chatX">✕</button></form>
 <div id="turn">Turn the phone sideways<br>to play.</div>
 <div id="load"><h1>MU 95</h1><div id="lbar"><div id="lfill"></div></div>
   <div id="lpct">0%</div><div id="ltxt">Loading…</div><div id="lver"></div></div>
@@ -271,10 +285,47 @@
     b.addEventListener('touchstart', down); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
     b.addEventListener('mousedown', down); b.addEventListener('mouseup', up);
   });
-  document.getElementById('pChat').addEventListener('touchstart', function (e) {
-    e.preventDefault(); e.stopPropagation(); muKey(13); setTimeout(showKbd, 150);
+  // Chat: typed in a normal field with a Send button (phone keyboards may have no Enter), then sent to
+  // the game as Enter (open the chat line), the text, Enter.
+  var chatbar = document.getElementById('chatbar'), chatIn = document.getElementById('chatIn');
+  function openChat() { chatbar.style.display = 'flex'; chatIn.value = ''; chatIn.focus(); }
+  function closeChat() { chatbar.style.display = 'none'; chatIn.blur(); }
+  document.getElementById('pChat').addEventListener('touchstart', function (e) { e.preventDefault(); e.stopPropagation(); openChat(); });
+  document.getElementById('pChat').onclick = openChat;
+  document.getElementById('chatX').onclick = closeChat;
+  ['keydown', 'keypress', 'keyup'].forEach(function (t) { chatIn.addEventListener(t, function (e) { e.stopPropagation(); }); });
+  chatbar.onsubmit = async function (e) {
+    e.preventDefault();
+    var t = chatIn.value; closeChat();
+    if (!t.trim() || !Module._MuWebKey) return;
+    await press(13); await sleep(150);
+    await typeText(t);
+    await sleep(100); await press(13);
+  };
+  // Joystick: the hero walks toward the side the knob is pushed.
+  var stick = document.getElementById('stick'), knob = document.getElementById('knob'), stickId = null;
+  function stickMove(t) {
+    var r = stick.getBoundingClientRect(), R = r.width / 2;
+    var dx = t.clientX - (r.left + R), dy = t.clientY - (r.top + R), d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    if (Module._MuWebStick) Module._MuWebStick(d > R * 0.15 ? 1 : 0, dx / R, dy / R);
+  }
+  function stickTouch(e) { for (var t of e.changedTouches) if (t.identifier === stickId) return t; return null; }
+  stick.addEventListener('touchstart', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (stickId === null) { stickId = e.changedTouches[0].identifier; stickMove(e.changedTouches[0]); }
   });
-  document.getElementById('pChat').onclick = function () { muKey(13); setTimeout(showKbd, 150); };
+  stick.addEventListener('touchmove', function (e) {
+    e.preventDefault(); e.stopPropagation(); var t = stickTouch(e); if (t) stickMove(t);
+  });
+  function stickEnd(e) {
+    e.preventDefault(); e.stopPropagation();
+    if (!stickTouch(e)) return;
+    stickId = null; knob.style.transform = '';
+    if (Module._MuWebStick) Module._MuWebStick(0, 0, 0);
+  }
+  stick.addEventListener('touchend', stickEnd); stick.addEventListener('touchcancel', stickEnd);
   Module.print = Module.printErr = function (t) {
     t = String(t);
     if (t.indexOf('Main Scene init success') >= 0) document.body.classList.add('ingame');
