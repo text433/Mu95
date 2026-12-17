@@ -5314,6 +5314,9 @@ bool RenderMainScene(void)
     RenderPoints();
     EndSprite();
     SelectObjects();
+#ifdef MU_SDL
+    MuTouchAttackAssist();
+#endif
     ResetViewportAndProjection();
     RenderObjectDescription();
     if (!CameraTopViewEnable)

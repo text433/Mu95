@@ -13,6 +13,8 @@ void MuPlatformGetViewportRect(int* x, int* y, int* w, int* h);
 void MuSocketWouldBlock(int s);
 void MuSocketClosed(int s);
 void MuPlatformSetCommandLine(const char* s);
+int MuPlatformTouchUi(void);
+int MuPlatformAttackHeld(int* skill);           // phone ATTACK button held (skill: right button)                     // 1 on a touch screen: no mouse cursor drawn
 #ifdef __cplusplus
 }
 #endif

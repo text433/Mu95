@@ -630,6 +630,9 @@
 // Names: ZzzInterface.cpp of 5.2 and Ghidra. Body: 0.97d binary.
 
 #include "stdafx.h"
+#ifdef MU_SDL
+#include "mu_platform.h"
+#endif
 #include <imm.h>        // ImmGetDefaultIMEWnd, IMC_SETCOMPOSITIONWINDOW (RenderInputText)
 #include <mbstring.h>   // _mbclen (CutText; 0x0053D9AB in the CRT of the original)
 #include "UIControls.h"
@@ -7532,6 +7535,42 @@ int SelectOperate(void)
 // with rand() % 256 and calls rand() 0x584 times (0x004AC38B, rand 0x0053D633); the port does not call them,
 // as in the other functions with the protection: the rand() sequence advances less on each frame in which the
 // hero of base class 0 / 2 passes through here.
+#ifdef MU_SDL
+// MU_SDL: ATTACK button of the phone controls. While it is held, the nearest living monster (within
+// about 7 tiles) becomes the target and the button is held for the game, as if that monster were clicked
+// and held (right button in skill mode). Runs after SelectObjects, which picks from the mouse.
+void MuTouchAttackAssist(void)
+{
+    static bool pressing = false;
+    int skill = 0;
+    if (!Hero || !MuPlatformAttackHeld(&skill))
+    {
+        if (pressing) { MouseLButton = 0; MouseRButton = 0; pressing = false; }
+        return;
+    }
+    int best = -1;
+    float bestD = 700.f * 700.f;
+    for (int i = 0; i < MAX_CHARACTERS_CLIENT; i++)
+    {
+        CHARACTER* c = &CharactersClient[i];
+        if (!c->Object.Live || c->Object.Kind != 2 || c->Dead > 0) continue;
+        float dx = c->Object.Position[0] - Hero->Object.Position[0];
+        float dy = c->Object.Position[1] - Hero->Object.Position[1];
+        float d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best == -1)
+    {
+        if (pressing) { MouseLButton = 0; MouseRButton = 0; pressing = false; }
+        return;
+    }
+    SelectedCharacter = best;
+    if (skill) { MouseRButton = 1; MouseLButton = 0; }
+    else { MouseLButton = 1; MouseRButton = 0; }
+    pressing = true;
+}
+#endif
+
 void SelectObjects(void)
 {
     vec3_t Light;
@@ -10317,6 +10356,9 @@ void RenderInterface3D(void)
 // No Hero NULL test, as in the original: the byte +0x34E is read before SelectedCharacter.
 void RenderCursor(void)
 {
+#ifdef MU_SDL
+    if (MuPlatformTouchUi()) return;   // MU_SDL: a touch screen has no pointer to show
+#endif
     EnableAlphaTest(true);
     glColor3f(1.f, 1.f, 1.f);
 

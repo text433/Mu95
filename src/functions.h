@@ -724,6 +724,9 @@ void ProjectWorldToScreen(vec3_t Position, int* x, int* y);
 // @ 0x004ABBF0 - picks the character / object under the mouse (SelectObjects in 5.2 and in the 97d table).
 // No arguments.
 void SelectObjects(void);
+#ifdef MU_SDL
+void MuTouchAttackAssist(void);
+#endif
 // @ 0x00471EA0 - effect circle with texture Type (RenderCircle in 5.2: BindTexture(Type) at the start).
 // 8 arguments (`add esp, 0x20`); names from 5.2.
 void RenderCircle(int Type, vec3_t ObjectPosition, float ScaleBottom, float ScaleTop, float Height, float Rotation, float LightTop, float TextureV);

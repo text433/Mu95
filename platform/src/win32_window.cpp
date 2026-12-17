@@ -166,6 +166,21 @@ static void PostUtf8Chars(HWND h, const char* s)
 }
 
 static bool g_rightMode = false;
+#if defined(__ANDROID__)
+static int g_touchUi = 1;
+#else
+static int g_touchUi = 0;
+#endif
+extern "C" int MuPlatformTouchUi(void) { return g_touchUi; }
+static int g_attackHeld = 0;
+extern "C" int MuPlatformAttackHeld(int* skill) { if (skill) *skill = g_rightMode; return g_attackHeld; }
+
+// A tap moves the cursor and presses the button at the same moment. The game picks the monster under the
+// cursor once a frame, so the press would land before the monster is picked and the hero would walk
+// instead of attacking. Presses from touch wait a little (and the releases after them keep their order).
+struct DeferredButton { int vk; bool down; int x, y; Uint32 at; };
+static std::vector<DeferredButton> g_deferred;
+static const Uint32 kTouchPressDelay = 70;
 
 static void MouseButton(HWND h, int vk, bool down, int gx, int gy)
 {
@@ -175,6 +190,24 @@ static void MouseButton(HWND h, int vk, bool down, int gx, int gy)
     else if (vk == VK_RBUTTON) m = down ? WM_RBUTTONDOWN : WM_RBUTTONUP;
     else m = down ? WM_MBUTTONDOWN : WM_MBUTTONUP;
     PostMsg(h, m, MouseKeys(), MAKELPARAM(gx, gy));
+}
+
+static void FlushDeferredButtons(HWND h)
+{
+    Uint32 now = SDL_GetTicks();
+    while (!g_deferred.empty() && (Sint32)(now - g_deferred.front().at) >= 0)
+    {
+        DeferredButton d = g_deferred.front();
+        g_deferred.erase(g_deferred.begin());
+        MouseButton(h, d.vk, d.down, d.x, d.y);
+    }
+}
+
+static void TouchButton(HWND h, int vk, bool down)
+{
+    Uint32 at = SDL_GetTicks() + (down ? kTouchPressDelay : 0);
+    if (!g_deferred.empty() && (Sint32)(g_deferred.back().at - at) > 0) at = g_deferred.back().at;
+    g_deferred.push_back({ vk, down, g_mouseX, g_mouseY, at });
 }
 
 static void TranslateSdlEvent(const SDL_Event& e)
@@ -222,7 +255,12 @@ static void TranslateSdlEvent(const SDL_Event& e)
         int vk = e.button.button == SDL_BUTTON_LEFT ? VK_LBUTTON : e.button.button == SDL_BUTTON_RIGHT ? VK_RBUTTON : VK_MBUTTON;
         bool down = e.type == SDL_MOUSEBUTTONDOWN;
         // Skill mode of the phone controls (web/shell.html): a tap is the right button.
-        if (vk == VK_LBUTTON && (g_rightMode || (!down && g_keyDown[VK_RBUTTON] && !g_keyDown[VK_LBUTTON])))
+        bool touch = e.button.which == SDL_TOUCH_MOUSEID;
+        if (touch && !g_touchUi) g_touchUi = 1;
+        if (touch) PostMsg(h, WM_MOUSEMOVE, MouseKeys(), MAKELPARAM(g_mouseX, g_mouseY));
+        if (vk == VK_LBUTTON && g_rightMode) vk = VK_RBUTTON;
+        if (touch && vk != VK_MBUTTON) { TouchButton(h, vk, down); break; }
+        if (vk == VK_LBUTTON && !down && g_keyDown[VK_RBUTTON] && !g_keyDown[VK_LBUTTON])
         {
             MouseButton(h, VK_RBUTTON, down, g_mouseX, g_mouseY);
             break;
@@ -345,6 +383,7 @@ static void Pump(void)
 {
     SDL_Event e;
     while (SDL_PollEvent(&e)) TranslateSdlEvent(e);
+    if (g_mainWindow && !g_deferred.empty()) FlushDeferredButtons((HWND)g_mainWindow);
     PollSockets();
     FireTimers();
 }
@@ -749,6 +788,24 @@ extern "C" EMSCRIPTEN_KEEPALIVE void MuWebChar(int ch)
     if (g_mainWindow) PostMsg((HWND)g_mainWindow, WM_CHAR, (WPARAM)(ch & 0xFF), 1);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void MuWebRightMode(int on) { g_rightMode = on != 0; }
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebTouchUi(int on) { g_touchUi = on; }
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebAttack(int down) { g_attackHeld = down; }
+// Touch on the game while web/shell.html shows it turned on its side: u, v are 0..1 across the picture.
+// kind: 0 move, 1 / 2 left down / up, 3 / 4 right down / up.
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebPointer(float u, float v, int kind)
+{
+    if (!g_mainWindow) return;
+    HWND h = (HWND)g_mainWindow;
+    int lw, lh;
+    MuPlatformGetLogicalSize(&lw, &lh);
+    g_mouseX = SDL_clamp((int)(u * lw), 0, lw - 1);
+    g_mouseY = SDL_clamp((int)(v * lh), 0, lh - 1);
+    PostMsg(h, WM_MOUSEMOVE, MouseKeys(), MAKELPARAM(g_mouseX, g_mouseY));
+    if (kind == 0) return;
+    int vk = kind <= 2 ? VK_LBUTTON : VK_RBUTTON;
+    if (vk == VK_LBUTTON && g_rightMode) vk = VK_RBUTTON;
+    TouchButton(h, vk, kind == 1 || kind == 3);
+}
 // Joystick of the phone controls: dx, dy in -1..1. The game walks where the mouse is held, so the
 // cursor is put at that direction from the hero (near the middle of the screen) with the left button down.
 extern "C" EMSCRIPTEN_KEEPALIVE void MuWebStick(int active, float dx, float dy)
