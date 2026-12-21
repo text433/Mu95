@@ -7539,10 +7539,20 @@ int SelectOperate(void)
 // MU_SDL: ATTACK button of the phone controls. While it is held, the nearest living monster (within
 // about 7 tiles) becomes the target and the button is held for the game, as if that monster were clicked
 // and held (right button in skill mode). Runs after SelectObjects, which picks from the mouse.
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// Hero tile (x << 8 | y) for the browser page, -1 outside the world. Used by tests and the page.
+extern "C" EMSCRIPTEN_KEEPALIVE int MuWebHeroTile(void) { return (Hero && SceneFlag == 5) ? ((Hero->PositionX & 0xFF) << 8 | (Hero->PositionY & 0xFF)) : -1; }
+#endif
 void MuTouchAttackAssist(void)
 {
     static bool pressing = false;
     int skill = 0;
+    if (MuPlatformStickHeld())
+    {
+        // Joystick: plain walking, nothing under the cursor is picked (no shops opened by accident).
+        SelectedCharacter = -1; SelectedNpc = -1; SelectedOperate = -1; MouseTargetItem = -1;
+    }
     if (!Hero || !MuPlatformAttackHeld(&skill))
     {
         if (pressing) { MouseLButton = 0; MouseRButton = 0; pressing = false; }

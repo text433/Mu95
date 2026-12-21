@@ -10,6 +10,7 @@
 #include "mu_platform.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <emscripten/html5.h>
 #endif
 
 struct WinWindow
@@ -55,6 +56,13 @@ void MuPlatformGetDrawableSize(int* w, int* h)
     *w = 640; *h = 480;
     if (g_mainWindow && g_mainWindow->sdl)
         SDL_GL_GetDrawableSize(g_mainWindow->sdl, w, h);
+#ifdef __EMSCRIPTEN__
+    // The page may set the drawing buffer itself (picture turned on its side for an upright phone):
+    // the real size of the canvas wins over SDL's idea of the window.
+    int cw = 0, ch = 0;
+    if (emscripten_get_canvas_element_size("#canvas", &cw, &ch) == EMSCRIPTEN_RESULT_SUCCESS && cw > 0 && ch > 0)
+    { *w = cw; *h = ch; }
+#endif
 }
 
 void MuPlatformGetLogicalSize(int* w, int* h)
@@ -173,6 +181,8 @@ static int g_touchUi = 0;
 #endif
 extern "C" int MuPlatformTouchUi(void) { return g_touchUi; }
 static int g_attackHeld = 0;
+static bool g_stickHeld = false;
+extern "C" int MuPlatformStickHeld(void) { return g_stickHeld; }
 extern "C" int MuPlatformAttackHeld(int* skill) { if (skill) *skill = g_rightMode; return g_attackHeld; }
 
 // A tap moves the cursor and presses the button at the same moment. The game picks the monster under the
@@ -821,10 +831,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void MuWebStick(int active, float dx, float dy)
         g_mouseX = SDL_clamp(x, 0, lw - 1); g_mouseY = SDL_clamp(y, 0, lh - 1);
         PostMsg(h, WM_MOUSEMOVE, MouseKeys(), MAKELPARAM(g_mouseX, g_mouseY));
         if (!held) { held = true; MouseButton(h, VK_LBUTTON, true, g_mouseX, g_mouseY); }
+        g_stickHeld = true;
     }
     else if (held)
     {
         held = false;
+        g_stickHeld = false;
         MouseButton(h, VK_LBUTTON, false, g_mouseX, g_mouseY);
     }
 }

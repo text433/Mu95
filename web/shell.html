@@ -9,7 +9,7 @@
   /* Phone held upright with auto-rotate off: the game area is turned on its side (see setRot). */
   body.rot { --W: 100vh; --H: 100vw; }
   #stage { position: fixed; left: 0; top: 0; width: var(--W); height: var(--H); }
-  body.rot #stage { transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+  body.rot #stage { transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); }   /* phone top to the left */
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
   #wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   /* The game draws 640x480 (or the resolution of Settings.ini): scaled to fit, sharp pixels kept. */
@@ -278,15 +278,25 @@
   function setRot() {
     var on = isTouch && innerHeight > innerWidth;
     document.body.classList.toggle('rot', on);
+    // SDL sizes the canvas from its on-screen box, which is upright while the picture is turned:
+    // the drawing buffer is set again from the canvas's own (unturned) size.
+    setTimeout(fixCanvas, 60); setTimeout(fixCanvas, 400);
+  }
+  function fixCanvas() {
+    if (!document.body.classList.contains('rot')) return;
+    var c = document.getElementById('canvas'), d = devicePixelRatio || 1;
+    var w = Math.round(c.offsetWidth * d), h = Math.round(c.offsetHeight * d);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
   setRot(); addEventListener('resize', setRot);
+  setInterval(fixCanvas, 1000);
   var cv = document.getElementById('canvas'), rotTouches = 0;
-  function rotUV(t) {   // screen point -> place on the picture turned 90 degrees clockwise
+  function rotUV(t) {   // screen point -> place on the picture turned 90 degrees anticlockwise
     var r = cv.getBoundingClientRect();
-    return [(t.clientY - r.top) / r.height, (r.right - t.clientX) / r.width];
+    return [(r.bottom - t.clientY) / r.height, (t.clientX - r.left) / r.width];
   }
   function rotTouch(e) {
-    if (!document.body.classList.contains('rot') || !Module._MuWebPointer) return;
+    if (e.target !== cv || !document.body.classList.contains('rot') || !Module._MuWebPointer) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var t = e.changedTouches[0], uv = rotUV(t);
     if (e.type === 'touchstart') {
@@ -302,7 +312,7 @@
     }
   }
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (t) {
-    cv.addEventListener(t, rotTouch, { capture: true, passive: false });
+    window.addEventListener(t, rotTouch, { capture: true, passive: false });   // before SDL's own on the canvas
   });
   window.addEventListener('mousedown', function (e) {   // touch-made mouse events while turned
     if (e.target === cv && document.body.classList.contains('rot')) { e.stopImmediatePropagation(); e.preventDefault(); }
@@ -356,7 +366,7 @@
     var r = stick.getBoundingClientRect(), R = r.width / 2;
     var dx = t.clientX - (r.left + R), dy = t.clientY - (r.top + R), d = Math.hypot(dx, dy);
     if (d > R) { dx *= R / d; dy *= R / d; }
-    if (document.body.classList.contains('rot')) { var k = dx; dx = dy; dy = -k; }   // picture on its side
+    if (document.body.classList.contains('rot')) { var k = dx; dx = -dy; dy = k; }   // picture on its side
     knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     if (Module._MuWebStick) Module._MuWebStick(d > R * 0.15 ? 1 : 0, dx / R, dy / R);
   }
