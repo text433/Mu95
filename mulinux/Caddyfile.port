@@ -1,3 +1,13 @@
+{
+	servers {
+		# http:// on this port goes to https://
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
 {$ADDRESS} {
 	tls {
 		dns duckdns {$DUCKDNS_TOKEN}
