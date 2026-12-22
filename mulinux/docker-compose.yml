@@ -1,0 +1,82 @@
+# Mu-Linux 0.97k test: server, database, web page with the browser client, and a
+# temporary public HTTPS address. Publishes no ports, so it can run next to
+# anything else on the machine.
+name: mulinux-test
+
+services:
+  mysql:
+    image: emapupi/mu-linux-97k-mysql:0.97.57
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: MuOnline97
+      MYSQL_USER: mu_admin
+      MYSQL_PASSWORD: ${DB_PASS}
+      SEED_TEST_DATA: "0"
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  mu-server:
+    image: emapupi/mu-linux-97k:0.97.57
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: mu_admin
+      DB_PASS: ${DB_PASS}
+      DB_NAME: MuOnline97
+      # The browser client only uses the port of this address; the web page
+      # carries the connection.
+      PUBLIC_IP: 127.0.0.1
+      MU_WEB_GATEWAY_KEY: ${MU_WEB_GATEWAY_KEY}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - data:/opt/mu/Data
+      - gameserver-data:/opt/mu/GameServer/Data
+      - gameserver-log:/opt/mu/GameServer/LOG
+
+  mu-web:
+    image: emapupi/mu-linux-97k-web:0.97.57
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: mu_admin
+      DB_PASS: ${DB_PASS}
+      DB_NAME: MuOnline97
+      WEB_PORT: "8080"
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_USER: admin
+      ADMIN_PASS: ${ADMIN_PASS}
+      TRUST_PROXY: "1"
+      MU_WEB_GATEWAY_KEY: ${MU_WEB_GATEWAY_KEY}
+      MU_WEB_SERVER_HOST: mu-server
+      MU_WEB_CLIENT_DIR: /app/jugar
+      EDITOR_ENABLED: "0"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./web-client:/app/jugar:ro,z
+
+  # Free temporary address https://<random words>.trycloudflare.com. It changes
+  # each time this container restarts.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://mu-web:8080
+    depends_on:
+      - mu-web
+
+volumes:
+  mysql:
+  data:
+  gameserver-data:
+  gameserver-log:
