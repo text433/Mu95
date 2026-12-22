@@ -5,7 +5,8 @@
 #   bash install.sh          install or update, then print the address
 #   bash install.sh url      print the current address
 #   bash install.sh address  give it a permanent address (needs ports 80 and 443)
-#   bash install.sh address name.duckdns.org [DuckDNS token]
+#   bash install.sh address name.duckdns.org 9090
+#                            the same on another port (asks for the DuckDNS token)
 #   bash install.sh stop     stop it (accounts and characters are kept)
 #   bash install.sh remove   delete it, with its accounts and characters
 set -euo pipefail
@@ -24,7 +25,8 @@ die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 setting() { sed -n "s/^$1=//p" "$DIR/.env" 2>/dev/null | tail -1; }
 compose() {
   local files=(-f "$DIR/docker-compose.yml")
-  [ -z "$(setting ADDRESS)" ] || files+=(-f "$DIR/docker-compose.address.yml")
+  if [ -n "$(setting PORT)" ]; then files+=(-f "$DIR/docker-compose.port.yml")
+  elif [ -n "$(setting ADDRESS)" ]; then files+=(-f "$DIR/docker-compose.address.yml"); fi
   docker compose --project-directory "$DIR" "${files[@]}" "$@"
 }
 start() {
@@ -34,40 +36,73 @@ start() {
   else compose up -d; fi
 }
 
+# Who listens on the given TCP ports, if anyone.
+users_of() {
+  local p
+  for p in "$@"; do
+    docker ps --filter "publish=$p" --format "  port $p: container {{.Names}}"
+    ss -ltnp 2>/dev/null | grep -E ":$p " | grep -v docker-proxy | sed "s/^/  /" || true
+  done
+}
+
 # A permanent address: a name that points at this server, and Caddy for HTTPS.
 set_address() {
-  local name=${1:-} token=${2:-} ip busy
-  [ -f "$DIR/docker-compose.address.yml" ] || die "Update first: run the newest install.sh"
+  local name=${1:-} port=${2:-} token="" ip busy
+  local ports=(80 443)
+  [ -f "$DIR/docker-compose.port.yml" ] || die "Update first: run the newest install.sh"
   if [ -z "$name" ]; then
     ip=$(python3 -c 'import ipaddress,socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 53)); a = s.getsockname()[0]
 print(a if ipaddress.ip_address(a).is_global else "")')
-    [ -n "$ip" ] || die "This server does not know its public address. Give a name: install.sh address name.duckdns.org TOKEN"
+    [ -n "$ip" ] || die "This server does not know its public address. Give a name: install.sh address name.duckdns.org 9090"
     name="${ip//./-}.sslip.io"
   fi
   [[ "$name" == *.* ]] || name="$name.duckdns.org"
-  if [ -n "$token" ]; then
-    [ "$(curl -fsS "https://www.duckdns.org/update?domains=${name%.duckdns.org}&token=$token&ip=")" = OK ] || die "DuckDNS did not accept the name or the token"
+  [[ "$name" =~ ^[A-Za-z0-9.-]+$ ]] || die "Give only the name, such as mymu.duckdns.org"
+  if [ -n "$port" ]; then
+    [[ "$port" =~ ^[0-9]+$ ]] || die "The port must be a number"
+    [[ "$name" == *.duckdns.org ]] || die "Another port needs a duckdns.org name"
+    ports=("$port")
   fi
-  if [ -z "$(setting ADDRESS)" ]; then
-    busy=$(ss -ltnp 2>/dev/null | grep -E ':(80|443) ' || true)
-    [ -z "$busy" ] || die "Ports 80 and 443 must be free, but something uses them:
+
+  # Our own Caddy may hold the ports already; it is put back if this fails.
+  busy=$(users_of "${ports[@]}" | grep -v ' mulinux-test-caddy-1$' || true)
+  [ -z "$busy" ] || die "Nothing was changed: port ${ports[*]} must be free, but this uses it:
 $busy"
+
+  if [[ "$name" == *.duckdns.org ]]; then
+    token=${DUCKDNS_TOKEN:-$(setting DUCKDNS_TOKEN)}
+    [ -n "$token" ] || { read -rsp "Paste the token from duckdns.org (it stays hidden) and press Enter: " token; echo; }
+    token=${token//[[:space:]]/}
+    [[ "$token" =~ ^[0-9a-fA-F-]{36}$ ]] || die "That is not a DuckDNS token (36 characters, like 1234abcd-12ab-...)"
+    # Through stdin, so that the token is not in the process list.
+    [ "$(printf 'url = "https://www.duckdns.org/update?domains=%s&token=%s&ip="\n' "${name%.duckdns.org}" "$token" | curl -fsS -K -)" = OK ] \
+      || die "DuckDNS did not accept the name or the token"
   fi
-  sed -i '/^ADDRESS=/d' "$DIR/.env"; echo "ADDRESS=$name" >> "$DIR/.env"
-  say "Getting a certificate for $name"
+  if [ -n "$port" ] && [ ! -x "$DIR/caddy" ]; then
+    curl -fsSL "$FILES/caddy.gz" | gunzip > "$DIR/caddy.new"; chmod 755 "$DIR/caddy.new"; mv "$DIR/caddy.new" "$DIR/caddy"
+  fi
+
+  cp -p "$DIR/.env" "$DIR/.env.old"
+  sed -i '/^\(ADDRESS\|PORT\|DUCKDNS_TOKEN\)=/d' "$DIR/.env"
+  echo "ADDRESS=$name${port:+:$port}" >> "$DIR/.env"
+  [ -z "$port" ] || echo "PORT=$port" >> "$DIR/.env"
+  [ -z "$token" ] || echo "DUCKDNS_TOKEN=$token" >> "$DIR/.env"
+  name=$(setting ADDRESS)
+  say "Getting a certificate for $name (up to 5 minutes)"
   # The temporary address keeps working until the new one does.
   compose up -d caddy && compose restart caddy >/dev/null 2>&1 || true
-  for _ in $(seq 1 45); do
+  for _ in $(seq 1 100); do
     [ -n "$(compose ps -q --status running caddy)" ] || break
     if curl -fsS -m 10 -o /dev/null "https://$name/jugar/" 2>/dev/null; then
+      rm -f "$DIR/.env.old"
       compose stop tunnel >/dev/null 2>&1; show_url; return
     fi
     sleep 3
   done
   compose logs --no-log-prefix --tail 15 caddy | grep -iE 'error|problem' | tail -4 >&2 || true
-  compose rm -sf caddy >/dev/null 2>&1; sed -i '/^ADDRESS=/d' "$DIR/.env"
-  die "https://$name did not start, so the temporary address stays. Are ports 80 and 443 open from the internet?"
+  compose rm -sf caddy >/dev/null 2>&1; mv "$DIR/.env.old" "$DIR/.env"; start >/dev/null 2>&1 || true
+  die "https://$name did not start, so the old address stays. Is port ${ports[*]} open from the internet?"
 }
 
 show_url() {
@@ -108,7 +143,8 @@ case "${1:-install}" in
   address) set_address "${2:-}" "${3:-}"; exit ;;
   stop) compose stop; exit ;;
   remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
-            "$DIR/docker-compose.address.yml" "$DIR/Caddyfile"
+            "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
+            "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy"
           echo "Removed."; exit ;;
   *) die "Unknown command: $1 (install, url, address, stop, remove)" ;;
 esac
@@ -121,7 +157,7 @@ free=$(df -Pm "$DIR" | awk 'NR==2{print $4}')
 say "Downloading the client"
 rm -rf "$DIR/build"; mkdir -p "$DIR/build"
 curl -fsSL "$FILES/mulinux-web.tar.gz" | tar -xz -C "$DIR/build"
-cp "$DIR/build/docker-compose.yml" "$DIR/build/docker-compose.address.yml" "$DIR/build/Caddyfile" "$DIR/"
+cp "$DIR/build/docker-compose.yml" "$DIR/build/docker-compose."{address,port}.yml "$DIR/build/"Caddyfile{,.port} "$DIR/"
 mv "$DIR/build/install.sh" "$DIR/install.sh"   # not cp: this may be the script that is running
 
 if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then

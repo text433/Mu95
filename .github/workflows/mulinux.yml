@@ -43,6 +43,12 @@ jobs:
             cmake --build --preset $preset
           done
 
+      - name: Build Caddy with DuckDNS (HTTPS on any port)
+        run: |
+          go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
+          CGO_ENABLED=0 "$(go env GOPATH)/bin/xcaddy" build v2.11.9 --with github.com/caddy-dns/duckdns@v0.5.0 --output "$RUNNER_TEMP/caddy"
+          mkdir -p dist && gzip -9c "$RUNNER_TEMP/caddy" > dist/caddy.gz
+
       - name: Package (without game data)
         run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist
 

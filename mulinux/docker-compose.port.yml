@@ -1,0 +1,19 @@
+# Added when .env has PORT (install.sh address name.duckdns.org 9090): HTTPS on
+# that port only. The certificate is checked through DuckDNS, so ports 80 and
+# 443 stay with whatever uses them. ./caddy is Caddy with its DuckDNS module.
+services:
+  caddy:
+    image: mirror.gcr.io/library/caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${PORT}:${PORT}"]
+    environment:
+      ADDRESS: ${ADDRESS}
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN}
+    volumes:
+      - ./caddy:/usr/bin/caddy:ro,z
+      - ./Caddyfile.port:/etc/caddy/Caddyfile:ro,z
+      - caddy:/data
+    depends_on: [mu-web]
+
+volumes:
+  caddy:
