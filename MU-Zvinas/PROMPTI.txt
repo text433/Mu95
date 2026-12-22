@@ -1,0 +1,974 @@
+﻿===== 01-josla-ar-pukiem.png  (Apakšējā josla ar pūķiem)
+Satur: hud-main
+
+Improve the quality of this old game interface texture. It shows the bottom HUD bar: two black steel dragon heads with amber eyes, two empty gray crystal sockets, three empty item slots and a thin empty bar in the middle.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep the sockets, the three slots and the thin bar empty. The game draws its own content there.
+
+
+===== 02-kristali.png  (Dzīvības un manas kristāli, AG josla)
+Satur: hud-hp, hud-mp, hud-ag
+
+Improve the quality of this old game interface texture. It shows a red life crystal, a blue mana crystal, and below them a thin glowing violet energy strip.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The outline of each crystal must not change, because it sits exactly inside a socket.
+
+
+===== 03-prasmju-aplis.png  (Prasmju aplis)
+Satur: ring
+
+Improve the quality of this old game interface texture. It shows a round skill pad: one large dark circle with a thin gold rim and five smaller dark circles around its upper left side, joined by faint lines.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The picture is meant to be very dark, almost black. Do not brighten it.
+- Keep every circle empty and in exactly the same place. The game draws skill icons inside them.
+
+
+===== 04-svira.png  (Kustību svira: neaktīva un aktīva)
+Satur: joy-base, joy-active
+
+Improve the quality of this old game interface texture. It shows two states of a round translucent joystick base with four thin gold arrows and a thin inner ring.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+- The picture is meant to be very dark, almost black. Do not brighten it.
+
+
+===== 05-sviras-poga.png  (Kustību sviras poga)
+Satur: joy-knob
+
+Improve the quality of this old game interface texture. It shows a round dark red joystick knob with a double gold ring.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+
+
+===== 06-roka.png  (Pacelt mantas un pirkt)
+Satur: loot, Buy_01, Buy_02
+
+Improve the quality of this old game interface texture. It shows three square metal buttons with corner rivets and a golden open hand.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 07-izvelnes-poga.png  (Izvēlnes pogas fons)
+Satur: button
+
+Improve the quality of this old game interface texture. It shows an empty dark stone button with a thin gold frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep the button empty. The game writes the text.
+
+
+===== 08-panelis.png  (Inventāra paneļa fons)
+Satur: Item_back01, Item_Back02
+
+Improve the quality of this old game interface texture. It shows a tall panel of dark gray cracked stone with a black and gold ornamental frame and a black title field at the top.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- Keep the stone calm and dark, without new cracks or symbols. Item slots are drawn on top of it.
+
+
+===== 09-brunas.png  (Vietas: ķivere, krūšu bruņas, bikses)
+Satur: Item_cap, Item_upper, Item_lower
+
+Improve the quality of this old game interface texture. It shows three empty equipment slots with dark steel reliefs: a helmet, a breastplate and leg armour.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 10-cimdi-zabaki.png  (Vietas: cimdi, zābaki)
+Satur: Item_gloves, Item_boots
+
+Improve the quality of this old game interface texture. It shows two empty equipment slots with dark steel reliefs: a pair of gauntlets and a pair of boots.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 11-ieroci.png  (Vietas: ieroči)
+Satur: Item_weapon01, Item_weapon02
+
+Improve the quality of this old game interface texture. It shows two tall empty equipment slots with dark steel reliefs of crossed weapons.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 12-sparni-paligs.png  (Vietas: spārni, palīgs)
+Satur: Item_wing, Item_fairy
+
+Improve the quality of this old game interface texture. It shows two empty equipment slots with dark steel reliefs: a wing and a small winged fairy.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 13-rotas.png  (Vietas: kaklarota, gredzens)
+Satur: Item_necklace, Item_ring
+
+Improve the quality of this old game interface texture. It shows two small empty equipment slots with dark steel reliefs: a pendant and a ring.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 14-rutinas.png  (Inventāra rūtiņas)
+Satur: Item_box, Inventorybox2
+
+Improve the quality of this old game interface texture. It shows two empty square inventory cells of dark gray stone, one raised and one flat.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The cells are repeated side by side in a grid, so keep the edges straight, the borders the same width, and the middle even, without a pattern that would show when repeated.
+
+
+===== 15-nauda-lauks.png  (Naudas lauks)
+Satur: Item_money
+
+Improve the quality of this old game interface texture. It shows a long narrow sunken dark stone field with a light lower edge.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty. The game writes a number there.
+
+
+===== 16-linija.png  (Atdalošā līnija)
+Satur: Trading_line
+
+Improve the quality of this old game interface texture. It shows a long thin horizontal ornamental divider in black and gold.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+
+
+===== 17-aizvert.png  (Poga: aizvērt)
+Satur: Exit_01, Exit_02
+
+Improve the quality of this old game interface texture. It shows a square metal button with corner rivets and a golden X, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 18-pardot.png  (Poga: pārdot)
+Satur: Sell_01, Sell_02
+
+Improve the quality of this old game interface texture. It shows a square metal button with corner rivets and a golden hand reaching down, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 19-labot.png  (Poga: labot)
+Satur: Repair_01, Repair_02
+
+Improve the quality of this old game interface texture. It shows a square metal button with corner rivets and a golden hand holding a hammer, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 20-nauda.png  (Poga: likt naudu)
+Satur: Money_01, Money_02
+
+Improve the quality of this old game interface texture. It shows a square metal button with corner rivets and golden coins, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 21-apstiprinat.png  (Poga: apstiprināt maiņu)
+Satur: Accept_box01, Accept_box02
+
+Improve the quality of this old game interface texture. It shows a square metal button with corner rivets and a thick golden ring, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 22-punkts.png  (Poga: pielikt punktu)
+Satur: Level_01, Level_02
+
+Improve the quality of this old game interface texture. It shows a square red button with corner rivets and a gray stone plus sign, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 23-sajaukt.png  (Poga: Chaos Machine sajaukt)
+Satur: Mix_button1, Mix_button2
+
+Improve the quality of this old game interface texture. It shows a wide metal button with corner rivets, two curved golden arrows around a golden ball, normal and pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 24-sledzene.png  (Slēdzenes pogas)
+Satur: Lock_01, Lock_02, Lock_03, Lock_04
+
+Improve the quality of this old game interface texture. It shows four states of a square metal button with corner rivets and a padlock.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 25-prasmes.png  (Visas prasmju ikonas)
+Satur: Skill
+
+Improve the quality of this old game interface texture. It shows a sheet of small skill icons: dark symbols pressed into gray stone tiles, in a grid of 8 columns, with thin gold ornaments between them; one row has some orange tiles.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The game cuts icons out of this sheet by a fixed grid. Every tile must stay in its own cell, in the same order, with the same symbol. Keep empty cells black. Do not redraw or replace any symbol.
+
+
+===== 26-pazinojums.png  (Paziņojuma logs)
+Satur: Message_box
+
+Improve the quality of this old game interface texture. It shows a wide message box: black scratched slate with a thin gold ornamental frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty. The game writes text on it.
+
+
+===== 27-loga-vidus.png  (Liela loga vidusdaļa)
+Satur: Message_box1
+
+Improve the quality of this old game interface texture. It shows the middle section of a window: black scratched slate with a thin gold ornament on the left and right edge only.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- This section is stacked vertically many times. The top edge must continue seamlessly from the bottom edge. Do not add a frame at the top or bottom.
+
+
+===== 28-ok-cancel.png  (Pogas OK un CANCEL)
+Satur: Ok, Ok2, Cancel, Cancel2
+
+Improve the quality of this old game interface texture. It shows two worn stone buttons, each in a normal state with dark carved text and a highlighted state with golden text.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+- The text must stay exactly "OK" and "CANCEL", in the same letter shapes and places.
+
+
+===== 29-akmens-poga.png  (Akmens poga bez teksta)
+Satur: text_button
+
+Improve the quality of this old game interface texture. It shows an empty gray stone button with a rivet in each corner.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty. The game writes the text.
+
+
+===== 30-ramis.png  (Neliels rāmis)
+Satur: Level_box
+
+Improve the quality of this old game interface texture. It shows a small empty black field with a thin worn gold frame, closed on the right and shaped on the left.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep the inside plain black.
+
+
+===== 31-cata-lauks.png  (Čata ievades lauks)
+Satur: Dialogue1, Dialogue2, Dialogue2_1
+
+Improve the quality of this old game interface texture. It shows a wide chat input field: black inside, silver and gold metal frame, a small ear icon on the right; below it the same ear button alone.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- The inside stays plain black. The separate ear button must look the same as the one in the frame.
+
+
+===== 32-cata-pogas.png  (Čata pogas)
+Satur: Nis_btnchat, Nis_btnsize, Nis_btnalpha, Nis_btndance, Nis_btngesture
+
+Improve the quality of this old game interface texture. It shows five tiny square buttons with a thin gold frame and gold symbols: an ear, stacked lines, a light bulb, the letter F, and an open hand.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 33-bultina.png  (Ritināšanas bultiņa un rokturis)
+Satur: Nis_btnarrow, Nis_rsframe
+
+Improve the quality of this old game interface texture. It shows a tiny square button with a golden up arrow, and a small golden resize handle.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+
+
+===== 34-pin-lauks.png  (PIN koda lauks)
+Satur: Bar
+
+Improve the quality of this old game interface texture. It shows an empty sunken gray stone field.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty. The game writes there.
+
+
+===== 35-pin-dzest.png  (PIN dzēšanas poga)
+Satur: Back1, Back2, Back3
+
+Improve the quality of this old game interface texture. It shows three states of a square gray stone button with a left arrow: gray, golden, and golden pressed.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- These are states of the same control. Shape, size and drawing must be identical in all of them; only the colour or glow differs, exactly as in the original.
+
+
+===== 36-logo.png  (MU logo)
+Satur: Logo, Logo2
+
+Improve the quality of this old game interface texture. It shows the "MU" game logo in polished chrome, and below it an orange soft glow of exactly the same letter shapes.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The glow is laid behind the chrome letters, so both must keep exactly the same letter shapes and places. Keep the glow soft and blurred.
+
+
+===== 37-ieejas-logs.png  (Ieejas logs)
+Satur: 0account_new
+
+Improve the quality of this old game interface texture. It shows a login window of dark stone in a black horned metal frame, with two empty input fields and empty stone buttons.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- All fields and buttons stay empty and in the same place. The game writes text on them. Keep the letters MU at the top.
+
+
+===== 38-konta-logs.png  (Konta logs)
+Satur: 0new_account01, 0new_account02
+
+Improve the quality of this old game interface texture. It shows a tall window of dark stone in a black horned metal frame, with an empty title plate at the top and two empty buttons at the bottom.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- Keep the title plate, the middle and the buttons empty.
+
+
+===== 39-teksta-lauks.png  (Teksta lauks)
+Satur: 0text_box
+
+Improve the quality of this old game interface texture. It shows a long narrow sunken dark stone text field.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty.
+
+
+===== 40-pogu-izgaismojums.png  (Pogu izgaismojums)
+Satur: 0on_botton, 0on_botton2
+
+Improve the quality of this old game interface texture. It shows two empty light gray stone buttons, one with straight corners and one with rounded worn corners.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep both empty. They are laid over buttons in a window, so the size and edges must not change.
+
+
+===== 41-servera-rinda.png  (Serveru saraksta rinda)
+Satur: 0box
+
+Improve the quality of this old game interface texture. It shows a wide empty dark stone row in a black and silver frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Keep it empty. The game writes the server name.
+
+
+===== 42-gaidisana.png  (Gaidīšanas josla)
+Satur: Progress_back, Progress
+
+Improve the quality of this old game interface texture. It shows an empty bronze progress bar, and below it the thin golden line that fills it.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Both have the same size and are laid on top of each other, so nothing may move.
+
+
+===== 43-ramis-1.png  (Ekrāna rāmis, 1. daļa)
+Satur: Interface01
+
+Improve the quality of this old game interface texture. It shows the upper left part of a black bone-like screen frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The part continues outside the picture, so what is cut at an edge must stay cut at the same point.
+
+
+===== 44-ramis-2.png  (Ekrāna rāmis, 2. daļa)
+Satur: Interface02
+
+Improve the quality of this old game interface texture. It shows a left side part of a black bone-like screen frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The part continues outside the picture, so what is cut at an edge must stay cut at the same point.
+
+
+===== 45-ramis-3.png  (Ekrāna rāmis, 3. daļa)
+Satur: Interface03
+
+Improve the quality of this old game interface texture. It shows a right side part of a black bone-like screen frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The part continues outside the picture, so what is cut at an edge must stay cut at the same point.
+
+
+===== 46-ramis-4.png  (Ekrāna rāmis, 4. daļa)
+Satur: Interface04
+
+Improve the quality of this old game interface texture. It shows a low bottom part of a black bone-like screen frame.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The part continues outside the picture, so what is cut at an edge must stay cut at the same point.
+
+
+===== 47-new-character.png  (Poga NEW CHARACTER)
+Satur: New_character201, New_character202
+
+Improve the quality of this old game interface texture. It shows a stone sign held by two dark clawed hands, with the carved text NEW CHARACTER; below it the highlighted button face alone with golden text.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The highlighted face is laid over the button in the sign. The text must stay exactly "NEW CHARACTER", in the same letter shapes and places.
+
+
+===== 48-ok-pukis.png  (Poga OK ar pūķi)
+Satur: Ok01, Ok02
+
+Improve the quality of this old game interface texture. It shows a black dragon holding a stone OK button in its jaws; below it the highlighted button face alone with golden text.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The highlighted face is laid over the button in the picture. The text must stay exactly "OK".
+
+
+===== 49-delete-pukis.png  (Poga DELETE ar pūķi)
+Satur: Delete01, Delete02
+
+Improve the quality of this old game interface texture. It shows a black dragon holding a stone DELETE button in its jaws; below it the highlighted button face alone with golden text.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The highlighted face is laid over the button in the picture. The text must stay exactly "DELETE".
+
+
+===== 50-jauns-varonis.png  (Jauna varoņa logs)
+Satur: New_character01, New_character02
+
+Improve the quality of this old game interface texture. It shows a tall dark stone window held by two clawed hands from above, titled NEW CHARACTER, with an empty black portrait field, empty text fields, four small arrow buttons and the buttons CANCEL and OK.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1536 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- The portrait and the text fields stay empty. The texts stay exactly "NEW CHARACTER", "CANCEL" and "OK".
+
+
+===== 51-jauns-pogas.png  (Jauna varoņa OK un CANCEL)
+Satur: New_character_ok, New_character_cancel
+
+Improve the quality of this old game interface texture. It shows two highlighted stone buttons with golden text.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+- The text must stay exactly "OK" and "CANCEL".
+
+
+===== 52-jauns-bultinas.png  (Jauna varoņa bultiņas)
+Satur: New_character001, New_character002, New_character003, New_character004
+
+Improve the quality of this old game interface texture. It shows four tiny light stone buttons with dark triangles pointing left, right, left, right.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 53-ielade.png  (Ielādes attēls)
+Satur: Loading01, Loading02, Loading03
+
+Improve the quality of this old game interface texture. It shows a loading screen: an ornate bronze engraved emblem fading into black, with the small text "Loading..." at the bottom.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- The outer areas stay almost black.
+
+
+===== 54-webzen.png  (Webzen logo)
+Satur: Webzenlogo
+
+Improve the quality of this old game interface texture. It shows a red metallic company logo on black.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Do not change the shape or the text of the logo.
+
+
+===== 55-josla.png  (Datora apakšējā josla)
+Satur: Menu01_new, Menu02, Menu03_new, Menu_red, Menu_green, Menu_blue
+
+Improve the quality of this old game interface texture. It shows a wide bottom game bar in black metal and gold with dragon claws, two empty crystal sockets and empty item slots; below it the red, green and blue crystals that fit the sockets.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The pieces that touch each other form one continuous picture. Lines, stone texture and lighting must run across them without any visible seam.
+- The crystals are laid exactly over the sockets, so their outline must not change. Keep the slots empty and the letters Q, W, E in place.
+
+
+===== 56-joslas-pogas.png  (Datora joslas pogas)
+Satur: Menu_party, Menu_character, Menu_inventory, Guild
+
+Improve the quality of this old game interface texture. It shows four small dark buttons with golden symbols: a banner, a magnifying glass, a backpack, and crossed swords on a wide button.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 57-ag.png  (AG stabiņš)
+Satur: Menu03_new_ag
+
+Improve the quality of this old game interface texture. It shows a narrow vertical strip of violet energy.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+
+
+===== 58-pukis-1.png  (Pūķa galva virs joslas)
+Satur: Menu04
+
+Improve the quality of this old game interface texture. It shows a black steel dragon head seen from the side with a golden horn.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The neck is cut at the edges of the picture and must stay cut at the same points.
+
+
+===== 59-pukis-2.png  (Pūķa galva platajam ekrānam)
+Satur: WDecorOld
+
+Improve the quality of this old game interface texture. It shows a black steel dragon head with golden horn, eye and jaw.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- The neck is cut at the bottom edge and must stay cut at the same points.
+
+
+===== 60-kursors-roka.png  (Kursori: rokas)
+Satur: Cursor, Cursorpush, Cursorget
+
+Improve the quality of this old game interface texture. It shows three poses of the same steel gauntlet used as a mouse cursor: pointing, pressing and grabbing.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+- The fingertip must stay at the same pixel.
+
+
+===== 61-kursors-uzbrukt.png  (Kursori: uzbrukt, labot)
+Satur: Cursorattack, Cursorrepair
+
+Improve the quality of this old game interface texture. It shows two mouse cursors: a golden metal cone and a hammer.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+
+===== 62-kursors-runat.png  (Kursors: runāt)
+Satur: Cursortalk
+
+Improve the quality of this old game interface texture. It shows four animation frames of a chattering set of teeth.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1024 x 1024 pixels, the same format as the input.
+- Keep the element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the element flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- Each frame must stay in its own quarter of the picture.
+
+
+===== 63-kursors-citi.png  (Kursori: atspiesties, apsēsties, nedrīkst)
+Satur: Cursorleanagainst, Cursorsitdown, Cursordontmove
+
+Improve the quality of this old game interface texture. It shows three metal symbols: a wall with two arrows, a ball over a triangle, and a red-tipped steel X.
+
+Repaint the same art in high definition: sharp clean edges, fine metal, stone and gold detail, no blur, no pixel steps, no compression noise. Keep the dark medieval fantasy style, the same colours, the same brightness and the same light direction.
+
+This image is cut up by exact pixel coordinates and put back into the game next to other parts, so:
+- Output one image of 1536 x 1024 pixels, the same format as the input.
+- Keep every element at exactly the same position, size, angle and outline. Do not zoom, crop, rotate, centre or rearrange.
+- Keep the area around the elements flat plain gray (#808080). No shadow, glow or decoration on it.
+- Black background inside the element areas stays pure black. Do not fill it.
+- Do not add, remove or replace anything. No new text, symbols, ornaments or borders.
+- They belong to one set: use the same material, lighting direction and level of detail for all of them.
+
+

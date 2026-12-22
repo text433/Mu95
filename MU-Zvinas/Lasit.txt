@@ -1,0 +1,9 @@
+MU | Pūķi ar tērauda zvīņām
+PNG — 125 elementi ar avota PROMPTI.txt nosaukumiem. Saglabāts melnais fons.
+MU-Zvinas — visas 63 nesadalītās lapas sākotnējos izmēros.
+Prasmes — 8 × 7 režģa šūnas. Nosaukumā vispirms rinda, tad kolonna. Piecas tukšās vietas saglabātas. Pilnā lapa ir PNG/Skill.png.
+Kursors — četri Cursortalk kadri lasīšanas secībā.
+Atlasi — sešas zvīņainā pūķa versijas darba lapas pirms pielāgošanas oriģinālajiem izmēriem.
+Kopskati — pogas, pūķi, visu lapu kopskats un kristālu aizpildījuma pārbaude.
+Koordinates.csv — griezumi pikseļos no attēla kreisā augšējā stūra. Lapās 08, 31, 38, 50, 53 un 55 savienoto daļu robežas noteiktas pēc PDF proporcijām. Tās un prasmju režģis nav pārbaudīti spēles kodā.
+PDF pozīcijas 64, 70, 81–84, 90 un 109 nav iekļautas avota 125 elementu sarakstā.
