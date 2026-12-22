@@ -2,8 +2,8 @@ name: Mu-Linux test
 
 on:
   push:
-    branches: [main, claude/project-thread-eziqbb]
-    paths: ['mulinux/**', '.github/workflows/mulinux.yml']
+    branches: [main, claude/project-thread-eziqbb, claude/project-thread-0iwr59]
+    paths: ['mulinux/**', 'MU-Zvinas/PNG/**', '.github/workflows/mulinux.yml']
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           git remote add origin https://github.com/EmanuelCatania/Mu-Linux
           git fetch -q --depth 1 origin "$MULINUX_COMMIT"
           git checkout -q FETCH_HEAD
-          git apply ../mulinux/keyboard.patch
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch
           python3 ../mulinux/translate.py client/src/platform/Web/shell.html
 
       - name: Build the browser client
@@ -49,8 +49,13 @@ jobs:
           CGO_ENABLED=0 "$(go env GOPATH)/bin/xcaddy" build v2.11.9 --with github.com/caddy-dns/duckdns@v0.5.0 --output "$RUNNER_TEMP/caddy"
           mkdir -p dist && gzip -9c "$RUNNER_TEMP/caddy" > dist/caddy.gz
 
+      - name: Make the dragon interface files
+        run: |
+          pip install --break-system-packages pillow==13.0.0 numpy==2.5.5 scipy==1.18.1
+          python3 mulinux/ui-art.py MU-Zvinas/PNG mu-linux/client ui
+
       - name: Package (without game data)
-        run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist
+        run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist ui
 
       - uses: softprops/action-gh-release@v2
         with:

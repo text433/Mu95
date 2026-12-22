@@ -172,8 +172,9 @@ if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
   rm -rf "$DIR/source"
   echo "$COMMIT" > "$DIR/web-client/.commit"
 fi
-# The client build and the phone icon.
+# The client build, the dragon interface and the phone icon.
 python3 "$DIR/build/stage-build.py" "$DIR/build/web" "$DIR/web-client"
+python3 "$DIR/build/stage-ui.py" "$DIR/build/ui" "$DIR/web-client"
 mkdir -p "$DIR/web-client/app"; cp "$DIR/build/app/"* "$DIR/web-client/app/"
 
 if [ ! -f "$DIR/.env" ]; then
