@@ -1,0 +1,16 @@
+# Added when .env has ADDRESS (install.sh address): HTTPS on a permanent name,
+# with a certificate Caddy gets and renews by itself. Uses ports 80 and 443.
+services:
+  caddy:
+    image: mirror.gcr.io/library/caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      ADDRESS: ${ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy:/data
+    depends_on: [mu-web]
+
+volumes:
+  caddy:

@@ -8,6 +8,9 @@ import sys
 
 TEXTS = [
     ('<html lang="es">', '<html lang="en">'),
+    # "Add to Home screen" makes an icon that opens the game full screen.
+    ('<title>Mu Online</title>', '<title>MU Online</title>\n'
+     '<link rel="manifest" href="app/app.webmanifest">\n<link rel="icon" href="app/icon-192.png">'),
     ('title="Pantalla completa: el juego recibe todas las teclas (Ctrl+número, Ctrl+W...)">Pantalla completa<', 'title="Full screen">Full screen<'),
     ('Elegí las opciones mientras se prepara el juego', 'Choose your options while the game loads'),
     ('id="note">Cargando…<', 'id="note">Loading…<'),

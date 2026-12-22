@@ -4,6 +4,8 @@
 #
 #   bash install.sh          install or update, then print the address
 #   bash install.sh url      print the current address
+#   bash install.sh address  give it a permanent address (needs ports 80 and 443)
+#   bash install.sh address name.duckdns.org [DuckDNS token]
 #   bash install.sh stop     stop it (accounts and characters are kept)
 #   bash install.sh remove   delete it, with its accounts and characters
 set -euo pipefail
@@ -19,10 +21,61 @@ else DIR=${MULINUX_DIR:-$HOME/mulinux-test}; fi
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
-compose() { docker compose --project-directory "$DIR" -f "$DIR/docker-compose.yml" "$@"; }
+setting() { sed -n "s/^$1=//p" "$DIR/.env" 2>/dev/null | tail -1; }
+compose() {
+  local files=(-f "$DIR/docker-compose.yml")
+  [ -z "$(setting ADDRESS)" ] || files+=(-f "$DIR/docker-compose.address.yml")
+  docker compose --project-directory "$DIR" "${files[@]}" "$@"
+}
+start() {
+  if [ -n "$(setting ADDRESS)" ]; then
+    compose up -d --scale tunnel=0
+    compose restart caddy >/dev/null 2>&1   # reads a changed Caddyfile
+  else compose up -d; fi
+}
+
+# A permanent address: a name that points at this server, and Caddy for HTTPS.
+set_address() {
+  local name=${1:-} token=${2:-} ip busy
+  [ -f "$DIR/docker-compose.address.yml" ] || die "Update first: run the newest install.sh"
+  if [ -z "$name" ]; then
+    ip=$(python3 -c 'import ipaddress,socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 53)); a = s.getsockname()[0]
+print(a if ipaddress.ip_address(a).is_global else "")')
+    [ -n "$ip" ] || die "This server does not know its public address. Give a name: install.sh address name.duckdns.org TOKEN"
+    name="${ip//./-}.sslip.io"
+  fi
+  [[ "$name" == *.* ]] || name="$name.duckdns.org"
+  if [ -n "$token" ]; then
+    [ "$(curl -fsS "https://www.duckdns.org/update?domains=${name%.duckdns.org}&token=$token&ip=")" = OK ] || die "DuckDNS did not accept the name or the token"
+  fi
+  if [ -z "$(setting ADDRESS)" ]; then
+    busy=$(ss -ltnp 2>/dev/null | grep -E ':(80|443) ' || true)
+    [ -z "$busy" ] || die "Ports 80 and 443 must be free, but something uses them:
+$busy"
+  fi
+  sed -i '/^ADDRESS=/d' "$DIR/.env"; echo "ADDRESS=$name" >> "$DIR/.env"
+  say "Getting a certificate for $name"
+  # The temporary address keeps working until the new one does.
+  compose up -d caddy && compose restart caddy >/dev/null 2>&1 || true
+  for _ in $(seq 1 45); do
+    [ -n "$(compose ps -q --status running caddy)" ] || break
+    if curl -fsS -m 10 -o /dev/null "https://$name/jugar/" 2>/dev/null; then
+      compose stop tunnel >/dev/null 2>&1; show_url; return
+    fi
+    sleep 3
+  done
+  compose logs --no-log-prefix --tail 15 caddy | grep -iE 'error|problem' | tail -4 >&2 || true
+  compose rm -sf caddy >/dev/null 2>&1; sed -i '/^ADDRESS=/d' "$DIR/.env"
+  die "https://$name did not start, so the temporary address stays. Are ports 80 and 443 open from the internet?"
+}
 
 show_url() {
   local url="" since
+  if [ -n "$(setting ADDRESS)" ]; then
+    print_url "https://$(setting ADDRESS)" "This address is permanent."
+    return
+  fi
   since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -aq tunnel)")
   for _ in $(seq 1 30); do
     url=$(compose logs --no-log-prefix --since "$since" tunnel 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | grep -v '//api\.' | tail -1 || true)
@@ -30,13 +83,18 @@ show_url() {
     sleep 2
   done
   [ -n "$url" ] || die "No address yet. See: docker compose -p mulinux-test logs tunnel"
+  print_url "$url" "The address changes when the tunnel restarts; \"bash $DIR/install.sh url\" shows the new one."
+}
+
+print_url() {
+  local url=$1
   cat <<TXT
 
 Open on the phone (Chrome):  $url
   1. Create an account:      $url/register
   2. Play:                   $url/jugar/
-Admin page:                  $url/admin   (admin / $(sed -n 's/^ADMIN_PASS=//p' "$DIR/.env"))
-The address changes when the tunnel restarts; "bash $DIR/install.sh url" shows the new one.
+Admin page:                  $url/admin   (admin / $(setting ADMIN_PASS))
+$2
 TXT
 }
 
@@ -45,12 +103,14 @@ docker compose version >/dev/null 2>&1 || die "The docker compose plugin is miss
 
 case "${1:-install}" in
   install) ;;
-  url|stop|remove) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
+  url|stop|remove|address) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
   url) show_url; exit ;;
+  address) set_address "${2:-}" "${3:-}"; exit ;;
   stop) compose stop; exit ;;
-  remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml"
+  remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
+            "$DIR/docker-compose.address.yml" "$DIR/Caddyfile"
           echo "Removed."; exit ;;
-  *) die "Unknown command: $1 (install, url, stop, remove)" ;;
+  *) die "Unknown command: $1 (install, url, address, stop, remove)" ;;
 esac
 
 for tool in git curl tar python3 openssl; do command -v "$tool" >/dev/null || die "Missing tool: $tool"; done
@@ -61,8 +121,8 @@ free=$(df -Pm "$DIR" | awk 'NR==2{print $4}')
 say "Downloading the client"
 rm -rf "$DIR/build"; mkdir -p "$DIR/build"
 curl -fsSL "$FILES/mulinux-web.tar.gz" | tar -xz -C "$DIR/build"
-cp "$DIR/build/docker-compose.yml" "$DIR/docker-compose.yml"
-cp "$DIR/build/install.sh" "$DIR/install.sh"
+cp "$DIR/build/docker-compose.yml" "$DIR/build/docker-compose.address.yml" "$DIR/build/Caddyfile" "$DIR/"
+mv "$DIR/build/install.sh" "$DIR/install.sh"   # not cp: this may be the script that is running
 
 if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
   say "Downloading the game files (about 400 MB)"
@@ -75,10 +135,10 @@ if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
   python3 "$DIR/source/client/tools/web/stage-site.py" "$DIR/build/web" "$DIR/source/client/bin/Client" "$DIR/web-client"
   rm -rf "$DIR/source"
   echo "$COMMIT" > "$DIR/web-client/.commit"
-else
-  # Same game files: only the client itself changed.
-  python3 "$DIR/build/stage-build.py" "$DIR/build/web" "$DIR/web-client"
 fi
+# The client build and the phone icon.
+python3 "$DIR/build/stage-build.py" "$DIR/build/web" "$DIR/web-client"
+mkdir -p "$DIR/web-client/app"; cp "$DIR/build/app/"* "$DIR/web-client/app/"
 
 if [ ! -f "$DIR/.env" ]; then
   ! docker volume inspect mulinux-test_mysql >/dev/null 2>&1 \
@@ -92,7 +152,7 @@ if [ ! -f "$DIR/.env" ]; then
 fi
 
 say "Starting"
-compose up -d
+start
 for _ in $(seq 1 60); do
   compose exec -T mu-web wget -q -O /dev/null http://127.0.0.1:8080/jugar/ 2>/dev/null && ok=1 && break
   sleep 2
