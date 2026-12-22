@@ -58,13 +58,26 @@
                 touch-action: none; -webkit-user-select: none; user-select: none; }
   #pad button.on { background: rgba(200,60,20,.75); border-color: #ffb060; color: #fff; }
   #pad button:active { background: rgba(200,150,60,.7); }
-  #pAtk { right: calc(var(--W) * 2 / 100); bottom: calc(var(--H) * 18 / 100); width: calc(var(--H) * 22 / 100); height: calc(var(--H) * 22 / 100); font-size: 16px !important; }
-  #pSkill { right: calc(var(--W) * 2 / 100); bottom: calc(var(--H) * 58 / 100); width: calc(var(--H) * 12 / 100); height: calc(var(--H) * 12 / 100); font-size: 11px !important; }
+  #pAtk { right: calc(var(--W) * 2 / 100); bottom: calc(var(--H) * 6 / 100); width: calc(var(--H) * 22 / 100); height: calc(var(--H) * 22 / 100); font-size: 16px !important; }
+  #pSkill { right: calc(var(--W) * 2 / 100); bottom: calc(var(--H) * 46 / 100); width: calc(var(--H) * 12 / 100); height: calc(var(--H) * 12 / 100); font-size: 11px !important; }
   #pad .sk { width: calc(var(--H) * 10 / 100); height: calc(var(--H) * 10 / 100); }
   #pad .pt { width: calc(var(--H) * 9 / 100); height: calc(var(--H) * 9 / 100); border-color: rgba(220,80,80,.7) !important; }
   #pad .pt.mp { border-color: rgba(80,120,230,.8) !important; }
   #pad .sm { width: calc(var(--H) * 8 / 100); height: calc(var(--H) * 8 / 100); font-size: 13px !important; border-radius: 8px !important; }
-  #stick { position: fixed; left: calc(var(--W) * 4 / 100); bottom: calc(var(--H) * 18 / 100); width: calc(var(--H) * 32 / 100); height: calc(var(--H) * 32 / 100); border-radius: 50%; z-index: 4;
+  /* Small life / mana / experience bars: on a touch screen the game's bottom bar is not drawn. */
+  #hud { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(var(--H) * 2 / 100);
+         width: calc(var(--W) * 34 / 100); pointer-events: none; font: bold 11px sans-serif; color: #fff;
+         text-shadow: 0 0 3px #000; }
+  #hud .hb { position: relative; height: 13px; margin-bottom: 3px; background: rgba(20,0,0,.6);
+             border: 1px solid rgba(200,160,80,.6); border-radius: 7px; overflow: hidden; }
+  #hud .hb.mp { background: rgba(0,0,30,.6); }
+  #hud .hb span { position: absolute; inset: 0; text-align: center; line-height: 13px; }
+  #hHp { height: 100%; width: 0; background: linear-gradient(#ff5040, #a01010); }
+  #hMp { height: 100%; width: 0; background: linear-gradient(#5090ff, #1030a0); }
+  #hExpW { height: 4px; background: rgba(0,0,0,.6); border-radius: 2px; overflow: hidden; }
+  #hExp { height: 100%; width: 0; background: #f0c060; }
+  #tLv { display: block; text-align: center; font-size: 10px; margin-top: 1px; }
+  #stick { position: fixed; left: calc(var(--W) * 4 / 100); bottom: calc(var(--H) * 6 / 100); width: calc(var(--H) * 32 / 100); height: calc(var(--H) * 32 / 100); border-radius: 50%; z-index: 4;
            border: 2px solid rgba(200,160,80,.5); background: rgba(30,20,8,.35); touch-action: none; }
   #knob { position: absolute; left: 50%; top: 50%; width: calc(var(--H) * 13 / 100); height: calc(var(--H) * 13 / 100); margin: calc(var(--H) * -6.5 / 100) 0 0 calc(var(--H) * -6.5 / 100); border-radius: 50%;
           background: rgba(220,170,80,.55); border: 2px solid rgba(255,210,130,.8); pointer-events: none; }
@@ -99,19 +112,22 @@
 <div id="pad">
   <button id="pAtk">ATTACK</button>
   <button id="pSkill">SKILL</button>
-  <button class="sk" data-k="49" style="right:calc(var(--W) * 22 / 100);bottom:calc(var(--H) * 18 / 100)">1</button>
-  <button class="sk" data-k="50" style="right:calc(var(--W) * 21 / 100);bottom:calc(var(--H) * 31 / 100)">2</button>
-  <button class="sk" data-k="51" style="right:calc(var(--W) * 16 / 100);bottom:calc(var(--H) * 41 / 100)">3</button>
-  <button class="sk" data-k="52" style="right:calc(var(--W) * 9 / 100);bottom:calc(var(--H) * 46 / 100)">4</button>
-  <button class="sk" data-k="53" style="right:calc(var(--W) * 2 / 100);bottom:calc(var(--H) * 45 / 100)">5</button>
+  <button class="sk" data-k="49" style="right:calc(var(--W) * 22 / 100);bottom:calc(var(--H) * 6 / 100)">1</button>
+  <button class="sk" data-k="50" style="right:calc(var(--W) * 21 / 100);bottom:calc(var(--H) * 19 / 100)">2</button>
+  <button class="sk" data-k="51" style="right:calc(var(--W) * 16 / 100);bottom:calc(var(--H) * 29 / 100)">3</button>
+  <button class="sk" data-k="52" style="right:calc(var(--W) * 9 / 100);bottom:calc(var(--H) * 34 / 100)">4</button>
+  <button class="sk" data-k="53" style="right:calc(var(--W) * 2 / 100);bottom:calc(var(--H) * 33 / 100)">5</button>
   <div id="stick"><div id="knob"></div></div>
-  <button class="pt" data-k="81" style="left:calc(var(--W) * 4 / 100);bottom:calc(var(--H) * 54 / 100)">Q</button>
-  <button class="pt" data-k="87" style="left:calc((var(--W) * 4 / 100) + (var(--H) * 11 / 100));bottom:calc(var(--H) * 54 / 100)">W</button>
-  <button class="pt mp" data-k="69" style="left:calc((var(--W) * 4 / 100) + (var(--H) * 22 / 100));bottom:calc(var(--H) * 54 / 100)">E</button>
+  <button class="pt" data-k="81" style="left:calc(var(--W) * 4 / 100);bottom:calc(var(--H) * 42 / 100)">Q</button>
+  <button class="pt" data-k="87" style="left:calc((var(--W) * 4 / 100) + (var(--H) * 11 / 100));bottom:calc(var(--H) * 42 / 100)">W</button>
+  <button class="pt mp" data-k="69" style="left:calc((var(--W) * 4 / 100) + (var(--H) * 22 / 100));bottom:calc(var(--H) * 42 / 100)">E</button>
   <button class="sm" data-k="73" style="left:calc(var(--W) * 2 / 100);top:calc(var(--H) * 2 / 100)">Bag</button>
   <button class="sm" data-k="67" style="left:calc((var(--W) * 2 / 100) + (var(--H) * 9 / 100));top:calc(var(--H) * 2 / 100)">Char</button>
   <button class="sm" data-k="27" style="left:calc((var(--W) * 2 / 100) + (var(--H) * 18 / 100));top:calc(var(--H) * 2 / 100)">Menu</button>
   <button class="sm" id="pChat" style="left:calc((var(--W) * 2 / 100) + (var(--H) * 27 / 100));top:calc(var(--H) * 2 / 100)">Chat</button>
+  <button class="sm" id="pSkills" style="left:calc((var(--W) * 2 / 100) + (var(--H) * 36 / 100));top:calc(var(--H) * 2 / 100)">Skills</button>
+  <div id="hud"><div class="hb"><div id="hHp"></div><span id="tHp"></span></div><div class="hb mp"><div id="hMp"></div><span id="tMp"></span></div>
+    <div id="hExpW"><div id="hExp"></div></div><span id="tLv"></span></div>
 </div>
 </div>
 <form id="chatbar"><input id="chatIn" type="text" maxlength="60" enterkeyhint="send" autocomplete="off"
@@ -351,6 +367,21 @@
   document.getElementById('pChat').addEventListener('touchstart', function (e) { e.preventDefault(); e.stopPropagation(); openChat(); });
   document.getElementById('pChat').onclick = openChat;
   document.getElementById('chatX').onclick = closeChat;
+  var pSkills = document.getElementById('pSkills');
+  pSkills.addEventListener('touchstart', function (e) { e.preventDefault(); e.stopPropagation(); if (Module._MuWebToggleSkills) Module._MuWebToggleSkills(); });
+  pSkills.onclick = function () { if (Module._MuWebToggleSkills) Module._MuWebToggleSkills(); };
+  // Life / mana / experience from the game, 4 times a second while the controls are shown.
+  setInterval(function () {
+    if (!document.body.classList.contains('ingame') || !document.body.classList.contains('touch') || !Module._MuWebHud) return;
+    var v = [0, 1, 2, 3, 4, 5].map(function (i) { return Module._MuWebHud(i); });
+    if (v[0] < 0) return;
+    document.getElementById('hHp').style.width = (v[1] ? 100 * v[0] / v[1] : 0) + '%';
+    document.getElementById('hMp').style.width = (v[3] ? 100 * v[2] / v[3] : 0) + '%';
+    document.getElementById('tHp').textContent = v[0] + ' / ' + v[1];
+    document.getElementById('tMp').textContent = v[2] + ' / ' + v[3];
+    document.getElementById('hExp').style.width = (v[4] / 10) + '%';
+    document.getElementById('tLv').textContent = 'Lv ' + v[5] + ' · ' + (v[4] / 10).toFixed(1) + '%';
+  }, 250);
   ['keydown', 'keypress', 'keyup'].forEach(function (t) { chatIn.addEventListener(t, function (e) { e.stopPropagation(); }); });
   chatbar.onsubmit = async function (e) {
     e.preventDefault();

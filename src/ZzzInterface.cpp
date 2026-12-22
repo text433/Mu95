@@ -7536,14 +7536,44 @@ int SelectOperate(void)
 // as in the other functions with the protection: the rand() sequence advances less on each frame in which the
 // hero of base class 0 / 2 passes through here.
 #ifdef MU_SDL
-// MU_SDL: ATTACK button of the phone controls. While it is held, the nearest living monster (within
-// about 7 tiles) becomes the target and the button is held for the game, as if that monster were clicked
-// and held (right button in skill mode). Runs after SelectObjects, which picks from the mouse.
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 // Hero tile (x << 8 | y) for the browser page, -1 outside the world. Used by tests and the page.
 extern "C" EMSCRIPTEN_KEEPALIVE int MuWebHeroTile(void) { return (Hero && SceneFlag == 5) ? ((Hero->PositionX & 0xFF) << 8 | (Hero->PositionY & 0xFF)) : -1; }
 #endif
+int MuHideBottomBar(void) { return MuPlatformTouchUi() && SceneFlag == 5; }
+#ifdef __EMSCRIPTEN__
+// Values for the small bars of web/shell.html: 0 life, 1 life max, 2 mana, 3 mana max, 4 experience in
+// thousandths of the level, 5 level; -1 outside the world. Same sums as RenderInterfaceLifeMana / RenderExperience.
+extern "C" EMSCRIPTEN_KEEPALIVE int MuWebHud(int i)
+{
+    if (!Hero || SceneFlag != 5 || !CharacterAttribute) return -1;
+    switch (i)
+    {
+    case 0: return (int)(HeroLife < HeroLifeMax ? HeroLife : HeroLifeMax);
+    case 1: return (int)HeroLifeMax;
+    case 2: return (int)(HeroMana < HeroManaMax ? HeroMana : HeroManaMax);
+    case 3: return (int)HeroManaMax;
+    case 4:
+    {
+        int n = CharacterAttribute->Level - 1, Prior = 0;
+        if (n > 0) { Prior = (n + 9) * n * n * 10; if (n > 255) { int m = n - 255; Prior += (m + 9) * m * m * 1000; } }
+        int span = (int)(CharacterAttribute->NextExperince - Prior);
+        if (span <= 0) return 0;
+        double r = (double)(int)(CharacterAttribute->Experience - Prior) / span;
+        return r < 0 ? 0 : r > 1 ? 1000 : (int)(r * 1000.0);
+    }
+    case 5: return CharacterAttribute->Level;
+    }
+    return -1;
+}
+// Opens / closes the skill row (the bar's skill icon is not shown on a touch screen).
+extern "C" EMSCRIPTEN_KEEPALIVE void MuWebToggleSkills(void) { if (CharacterAttribute && CharacterAttribute->SkillNumber) gShowSkills = !gShowSkills; }
+#endif
+
+// MU_SDL: ATTACK button of the phone controls. While it is held, the nearest living monster (within
+// about 7 tiles) becomes the target and the button is held for the game, as if that monster were clicked
+// and held (right button in skill mode). Runs after SelectObjects, which picks from the mouse.
 void MuTouchAttackAssist(void)
 {
     static bool pressing = false;
@@ -8026,7 +8056,7 @@ void ControlInterfaceInGame(void)
     }
 
     // ---- Bottom bar buttons (mouse) ----
-    if (!gTradeWindow && !gCreateGuild && !GuildInputEnable && ErrorMessage != 0x7E && ErrorMessage != 0x98 &&
+    if (!MuHideBottomBar() && !gTradeWindow && !gCreateGuild && !GuildInputEnable && ErrorMessage != 0x7E && ErrorMessage != 0x98 &&
         g_bEventChipDialogEnable == 0 && !g_csQuest.m_byViewQuest && !gShowServerDivision)
     {
         // Guild: [582, 634) x [459, 477).
@@ -8252,7 +8282,7 @@ void ControlInterfaceInGame(void)
     if (CharacterAttribute->SkillNumber != 0)
     {
         // Current skill icon: [304, 336) x [444, 480); the click opens / closes the row.
-        if (MouseX >= 304 && MouseX < 336 && MouseY >= 444 && MouseY < 480)
+        if (!MuHideBottomBar() && MouseX >= 304 && MouseX < 336 && MouseY >= 444 && MouseY < 480)
         {
             iTargetX = 320;
             CheckSkill = Hero->CurrentSkill;
@@ -8522,7 +8552,7 @@ void ControlInterfaceInGame(void)
     }
 
     // ---- Right click on the 3 HUD potion slots: x = 208 + 31 * k, 20 x 20, y 452..471 ----
-    if (Hero->Dead == 0)
+    if (!MuHideBottomBar() && Hero->Dead == 0)
     {
         int x = 208;
         int k = 0;
@@ -9213,11 +9243,20 @@ void RenderInterfaceInGame(int Flag)
     RenderChatBoxes();
     RenderRightSideWindows();
     g_pChatListBox->Render();
+#ifdef MU_SDL
+    // MU_SDL: on a touch screen the bottom bar, orbs and experience are not drawn (web/shell.html shows
+    // small bars at the top instead). A PC keeps the original interface.
+    if (!MuPlatformTouchUi())
+    {
+#endif
     RenderInterfaceBottomBar();
     DrawChatInput();
     RenderExperience();
     RenderInterfaceLifeMana();
     RenderGuageAG();
+#ifdef MU_SDL
+    }
+#endif
     RenderInterface3D();
     RenderWindowItems();
     RenderKeyPad();
@@ -10329,9 +10368,10 @@ void RenderInterface3D(void)
 
         // 3 iterations (x = 208, 239, 270), test at the end.
         int i = 0;
-        int x = 208;
+        int x = MuHideBottomBar() ? 301 : 208;   // MU_SDL: no potion slots without the bar
         do
         {
+            if (x >= 301) break;
             int Slot = FindPotionSlotByCategory(i);
             if (Slot != -1)
             {

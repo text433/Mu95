@@ -727,6 +727,11 @@ void SelectObjects(void);
 #ifdef MU_SDL
 void MuTouchAttackAssist(void);
 #endif
+#ifdef MU_SDL
+int MuHideBottomBar(void);   // touch screen in the world: no bottom bar
+#else
+inline int MuHideBottomBar(void) { return 0; }
+#endif
 // @ 0x00471EA0 - effect circle with texture Type (RenderCircle in 5.2: BindTexture(Type) at the start).
 // 8 arguments (`add esp, 0x20`); names from 5.2.
 void RenderCircle(int Type, vec3_t ObjectPosition, float ScaleBottom, float ScaleTop, float Height, float Rotation, float LightTop, float TextureV);

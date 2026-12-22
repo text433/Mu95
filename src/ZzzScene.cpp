@@ -5086,7 +5086,7 @@ void MoveMainScene(void)
 
     if (!CameraTopViewEnable)
     {
-        if (MouseY >= 432)
+        if (MouseY >= 432 && !MuHideBottomBar())
         {
             MouseOnWindow = true;
         }
@@ -5244,7 +5244,7 @@ bool RenderMainScene(void)
     CreateFrustrum((float)Width * 0.0015625f, pos);     // 1 / 640; the product goes as float
     EndOpengl();
 
-    int Height = CameraTopViewEnable ? 480 : 432;
+    int Height = (CameraTopViewEnable || MuHideBottomBar()) ? 480 : 432;   // MU_SDL: no bottom bar on touch screens
     Width = GetScreenWidth();
 
     // A single CALL (0x005206FC); the four cases only push different arguments.
