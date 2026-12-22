@@ -92,7 +92,6 @@ if [ ! -f "$DIR/.env" ]; then
 fi
 
 say "Starting"
-compose pull -q
 compose up -d
 for _ in $(seq 1 60); do
   compose exec -T mu-web wget -q -O /dev/null http://127.0.0.1:8080/jugar/ 2>/dev/null && ok=1 && break
