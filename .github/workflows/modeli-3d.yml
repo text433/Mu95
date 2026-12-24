@@ -1,0 +1,81 @@
+name: MU textures
+
+# Redraws every texture of the game sharper (about half an hour) and commits
+# the result to modeli-3d/teksturas. Runs only when the tool itself changes.
+on:
+  push:
+    branches: [claude/project-thread-bcscdp]
+    paths: [modeli-3d/riki/viss/sr.py, modeli-3d/riki/viss/redraw.py, .github/workflows/modeli-3d.yml]
+
+permissions:
+  contents: write
+
+concurrency: modeli-3d
+
+env:
+  MULINUX_COMMIT: 2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06
+
+jobs:
+  redraw:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: modeli-3d/riki
+
+      - name: Get the original textures
+        run: |
+          git init -q mu-linux
+          cd mu-linux
+          git remote add origin https://github.com/EmanuelCatania/Mu-Linux
+          git sparse-checkout set client/bin/Client/Content
+          git fetch -q --depth 1 --filter=blob:none origin "$MULINUX_COMMIT"
+          git checkout -q FETCH_HEAD
+
+      - name: Get the upscaler
+        run: |
+          pip install --break-system-packages ncnn==1.0.20261020 pillow==13.0.0 numpy==2.5.5
+          echo 'realesrgan-ncnn-py==2.0.0 --hash=sha256:166e9cc5893a4623a3542d22f71c085e663f85e12a4d4bd993533deb7a96f667' > model.txt
+          pip download --no-deps --only-binary=:all: --require-hashes -r model.txt -d wheel
+          unzip -q wheel/*.whl 'realesrgan_ncnn_py/models/*' -d upscaler
+
+      - name: Redraw
+        env:
+          MU_SR: upscaler/realesrgan_ncnn_py/models
+          MU_SHARD: ${{ matrix.shard }}/16
+        run: python3 modeli-3d/riki/viss/redraw.py mu-linux/client/bin/Client/Content teksturas item set player skin npc monster effect map
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teksturas-${{ matrix.shard }}
+          path: teksturas
+          retention-days: 3
+
+  commit:
+    needs: redraw
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: new
+          pattern: teksturas-*
+          merge-multiple: true
+
+      - name: Commit the textures
+        run: |
+          rm -rf modeli-3d/teksturas
+          mv new modeli-3d/teksturas
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add modeli-3d/teksturas
+          git diff --cached --quiet && exit 0
+          git commit -q -m 'MU: visas tekstūras pārzīmētas asākas' -m 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push -q origin "HEAD:$GITHUB_REF_NAME"
