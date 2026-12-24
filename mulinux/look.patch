@@ -1,0 +1,151 @@
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 2592a20..5df81d5 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -42,6 +42,8 @@ constexpr IntOption kWorldWater{ "Window", "WorldWater", 0, 1, 1 };
+ // Monturas (Uniria, Dinorant y las del catálogo) como pet chico en zona segura.
+ constexpr IntOption kMountAsPet{ "Window", "MountAsPet", 0, 1, 1 };
+ constexpr IntOption kDrawDistance{ "Window", "DrawDistance", 0, 3, 0 };
++// Field of view of the fixed camera in degrees: 35 is the 0.97k game's own, 50 shows more from farther away.
++constexpr IntOption kCameraFov{ "Window", "CameraFov", 25, 60, 35 };
+ // 0: sin límite.
+ constexpr IntOption kFpsLimit{ "Window", "FpsLimit", 0, 2147483647, 60 };
+ 
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index e20125a..3c4bb2a 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -121,6 +121,7 @@ void CUserSettings::Load(const char* iniPath)
+     m_ControlMode = ReadOption(Opt::kControlMode, iniPath);
+     Platform::GetInput().SetGamepadEnabled(GetEffectiveControlMode() != CONTROL_CLASSIC);
+     m_DrawDistance = ReadOption(Opt::kDrawDistance, iniPath);
++    m_CameraFov = ReadOption(Opt::kCameraFov, iniPath);
+     if (m_Resolution < -1 || m_Resolution >= MAX_USER_RESOLUTION) {
+         char line[96];
+         Platform::TextFormat(line, "Config.ini: Resolution=%d IGNORADO (fuera de 0..%d)",
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index f8ceed5..0beb258 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -189,6 +189,7 @@ public:
+     // 3D (F10) multiplica su alcance (y con él el terreno que se dibuja); con
+     // la cámara normal no se aplica.
+     int GetDrawDistance() const { return m_DrawDistance; }
++    float CameraFov() const { return static_cast<float>(m_CameraFov); }
+     float DrawDistanceScale() const { static const float scale[4] = { 1.0f, 1.5f, 2.0f, 3.0f }; return scale[m_DrawDistance]; }
+     void SetDrawDistance(int level);
+     // true si alguna opción guardada se aplica recién al reiniciar.
+@@ -266,6 +267,7 @@ private:
+     int m_Underwater = 2;
+     bool m_WorldWater = true;
+     int m_DrawDistance = 0;
++    int m_CameraFov = 35;
+     int  m_EnableSound = -1;
+     int  m_EnableMusic = -1;
+     int  m_SoundLevel  = -1;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 4d190ee..ddb034c 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -345,16 +345,18 @@ const OPTIONS = [
+   { label: 'Límite de FPS', section: 'Window', key: 'FpsLimit', def: 60, touchLow: 30, choices: [
+     [30, '30'], [60, '60'], [120, '120'], [144, '144'], [0, 'Sin límite']] },
+   { title: 'Gráficos' },
+-  { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 1, min: 1, choices: [
++  { label: 'Camera', section: 'Window', key: 'CameraFov', def: 35, choices: [
++    [30, 'Closest'], [35, 'Close (as in MU 0.97)'], [42, 'Medium'], [50, 'Far']] },
++  { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 2, min: 1, touchLow: 1, look: true, choices: [
+     [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+-  { label: 'Antialiasing', section: 'Window', key: 'Antialiasing', def: 0, choices: [
++  { label: 'Antialiasing', section: 'Window', key: 'Antialiasing', def: 2, touchLow: 1, look: true, choices: [
+     [0, 'No'], [1, 'FXAA'], [2, 'MSAA 4x'], [3, 'MSAA 4x + FXAA']] },
+-  { label: 'Sombras', section: 'Window', key: 'Shadows', def: 0, choices: [
++  { label: 'Sombras', section: 'Window', key: 'Shadows', def: 2, touchLow: 0, look: true, choices: [
+     [0, 'No'], [1, '1'], [2, '2']] },
+   { label: 'Luces dinámicas', section: 'Window', key: 'DynamicLights', def: 1, touchLow: 0, choices: [
+     [0, 'No'], [1, 'Normales'], [2, 'Altas']] },
+-  { label: 'Brillo (bloom)', section: 'Window', key: 'Bloom', def: 1, touch: 0, choices: [
++  { label: 'Brillo (bloom)', section: 'Window', key: 'Bloom', def: 1, touchLow: 0, look: true, choices: [
+     [0, 'No'], [1, 'Normal'], [2, 'Alto']] },
+   { label: 'Distancia de dibujado', section: 'Window', key: 'DrawDistance', def: 0, choices: [
+     [0, 'Normal'], [1, 'x1.5'], [2, 'x2'], [3, 'x3']] },
+@@ -413,7 +415,12 @@ function iniSet(text, section, key, value) {
+ function storageGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+ function storageSet(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+ 
++// Options marked "look" take our new defaults once, over what an earlier version
++// saved; after that the player's own choice stays.
++const LOOK = '13';
++
+ function buildMenu(configText) {
++  const newLook = storageGet('mu-look') !== LOOK;
+   const box = document.getElementById('options');
+   box.textContent = '';
+   for (const option of OPTIONS) {
+@@ -436,7 +443,7 @@ function buildMenu(configText) {
+     let def = option.def;
+     if (isTouchClient() && option.touch !== undefined) def = option.touch;
+     if (isLowEndTouch() && option.touchLow !== undefined) def = option.touchLow;
+-    let value = saved === null || saved === '' || isNaN(Number(saved)) || Number(saved) < option.min ? def : Number(saved);
++    let value = saved === null || saved === '' || isNaN(Number(saved)) || Number(saved) < option.min || (option.look && newLook) ? def : Number(saved);
+     const row = document.createElement('label'); row.className = 'row';
+     const name = document.createElement('span'); name.textContent = option.label; row.appendChild(name);
+     let input;
+@@ -458,6 +465,7 @@ function buildMenu(configText) {
+ }
+ 
+ function readMenu(configText) {
++  storageSet('mu-look', LOOK);
+   for (const option of OPTIONS) {
+     if (!option.input) continue;
+     const value = option.text ? option.input.value.trim()
+diff --git a/client/src/render/Camera3D.cpp b/client/src/render/Camera3D.cpp
+index ce47626..543437e 100644
+--- a/client/src/render/Camera3D.cpp
++++ b/client/src/render/Camera3D.cpp
+@@ -2,6 +2,7 @@
+ #include "render/Camera3D.h"
+ #include "globals.h"
+ #include "functions.h"
++#include "app/config/UserSettings.h"
+ 
+ CCamera3D gCamera3D;
+ 
+@@ -12,10 +13,14 @@ namespace {
+     const float kDefaultYaw    = -45.0f;   // Game_CharSelectTick
+ }
+ 
++// The fixed camera keeps the distance chosen in the options; the orbital one starts from it.
++float CCamera3D::GetFov() const { return m_Enabled ? m_Fov : gUserSettings.CameraFov(); }
++
+ void CCamera3D::Toggle()
+ {
+     if (SceneFlag != 5) return;
+     m_Enabled = !m_Enabled;
++    m_Fov = gUserSettings.CameraFov();
+     m_Dragging = false;
+     UI_AddNotice((char*)(m_Enabled ? "Camara 3D activada" : "Camara 3D desactivada"), 1);
+ }
+@@ -23,7 +28,7 @@ void CCamera3D::Toggle()
+ void CCamera3D::Restore()
+ {
+     if (!m_Enabled || SceneFlag != 5) return;
+-    m_Fov = kDefaultFov;
++    m_Fov = gUserSettings.CameraFov();
+     m_Pitch = kDefaultPitch;
+     m_Height = kDefaultHeight;
+     CameraAngle[2] = kDefaultYaw;
+diff --git a/client/src/render/Camera3D.h b/client/src/render/Camera3D.h
+index 53c6e5c..7c49d4b 100644
+--- a/client/src/render/Camera3D.h
++++ b/client/src/render/Camera3D.h
+@@ -19,7 +19,7 @@ public:
+     // true si la rueda se usó para el zoom (y no tiene que llegar al chat).
+     bool Wheel(int delta);
+ 
+-    float GetFov() const { return m_Fov; }
++    float GetFov() const;
+     float GetPitch() const { return m_Pitch; }
+     float GetHeight() const { return m_Height; }
+     // Alcance del plano lejano; crece al alejar la cámara del suelo.
