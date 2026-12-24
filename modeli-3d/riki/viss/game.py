@@ -33,7 +33,7 @@ if __name__ == '__main__':
     redrawn = os.path.join(models, 'teksturas')
     for folder, _, names in sorted(os.walk(redrawn)):
         rel = os.path.relpath(folder, redrawn)
-        if rel in done:         # a hand-made model has its own pictures
+        if rel in done or 'unused' in rel.split(os.sep):        # hand-made models have their own pictures; the game never shows the rest
             continue
         for n in sorted(names):
             root, ext = os.path.splitext(n[:-len('.webp')])
