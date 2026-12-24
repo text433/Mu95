@@ -3,7 +3,7 @@
 Mu-Linux 0.97k spēles modeļi savā formātā: formas, detaļas un krāsas tieši kā oriģinālā, tikai asāki.
 
 - `teksturas/` – visas spēles modeļu tekstūras (priekšmeti, bruņas, spārni, monstri, NPC, efekti, kartes), pārzīmētas līdz 8 reizēm lielākas. Samazinot atpakaļ, sanāk tā pati oriģinālā bilde. Tās uztaisa `.github/workflows/modeli-3d.yml` ar `riki/viss/redraw.py`.
-- `spele/` – 6 ar roku no nulles pārmodelēti priekšmeti (Lightning Sword, Larkan Axe, Gorgon Staff, Dragon Slayer Shield, Large Healing Potion, Jewel of Bless) mapēs kā spēles `Content`. Spēlē tie stājas oriģinālu vietā.
+- `spele/` – 6 ar roku no nulles pārmodelēti priekšmeti (Lightning Sword, Larkan Axe, Gorgon Staff, Dragon Slayer Shield, Large Healing Potion, Jewel of Bless) mapēs kā spēles `Content`; zobena zibens ir oriģinālais tīkls ar pārzīmēto tekstūru. Spēlē tie stājas oriģinālu vietā.
 - `glb/`, `spelei/`, `salidzinajums.png` – tie paši 6 ar pilna izmēra tekstūrām un salīdzinājums ar oriģināliem.
 
 `mulinux.yml` visu ieliek spēles izlaidumā (`riki/viss/game.py`, spēlē tekstūras ir 256 px, lai pietiek telefona atmiņas).
