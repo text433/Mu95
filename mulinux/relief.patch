@@ -136,7 +136,7 @@ index ed0884b..1d58a8e 100644
      // Mismo contrato que la ruta CPU: el color y la UV actuales quedan en los
      // de la última esquina emitida.
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 08bfc05..e05891f 100644
+index 08bfc05..e64cee1 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -70,7 +70,7 @@ struct VertexOut {
@@ -223,15 +223,20 @@ index 08bfc05..e05891f 100644
      let glint = max(dot(n, normalize(l + v)), 0.0);
      let r = reflect(-v, n);
      let sky = smoothstep(0.0, 0.4, r.y) * (1.0 - 0.6 * smoothstep(0.5, 0.95, r.y));
-@@ -358,6 +373,7 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+@@ -358,6 +373,12 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
          else if (f == 7) { passed = a >= r; }
          if (!passed) { discard; }
      }
-+    if (in.viewLight.w > 0.0) { c = vec4f(c.rgb * modelRelief(in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
++    if (in.viewLight.w > 0.0) {
++        let k = modelRelief(in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size);
++        // What is already light gets less of it: steel stays steel and does not turn white.
++        let bright = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
++        c = vec4f(c.rgb * select(k, 1.0 + (k - 1.0) * (1.0 - bright), k > 1.0), c.a);
++    }
      if (in.viewPosition.w != 0.0) { c = vec4f(c.rgb + itemShine(t.rgb, in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
      // DESVIACION: sombras proyectadas (opción), antes de la niebla.
      if (u.extra.y != 0 && shadow.params.x > 0.5) {
-@@ -395,7 +411,7 @@ struct Uniforms {
+@@ -395,7 +416,7 @@ struct Uniforms {
      int32_t extra[4];
  };
  struct Skin {
@@ -240,7 +245,7 @@ index 08bfc05..e05891f 100644
      float scales[4], origin[4], direction[4], coefficients[4], bodyLight[4], uvOffset[4], shadowOrigin[4], color[4], uv[4];
      float chromeU[4], chromeV[4];
  };
-@@ -1356,7 +1372,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+@@ -1356,7 +1377,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
      std::memcpy(skin.direction, Skinning::Pose::Direction(), 3 * sizeof(float));
      std::memcpy(skin.coefficients, Skinning::Pose::Coefficients(), 3 * sizeof(float));
      if (d.bodyLight) std::memcpy(skin.bodyLight, d.bodyLight, 3 * sizeof(float));
