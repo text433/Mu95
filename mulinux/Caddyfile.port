@@ -1,0 +1,22 @@
+{
+	servers {
+		# http:// on this port goes to https://
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
+{$ADDRESS} {
+	tls {
+		dns duckdns {$DUCKDNS_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+		# DuckDNS often answers Caddy's own check wrongly: wait instead.
+		propagation_delay 30s
+		propagation_timeout -1
+	}
+	@client path /jugar/ /jugar/main* /jugar/game/files.txt
+	encode @client gzip
+	reverse_proxy mu-web:8080
+}
