@@ -56,7 +56,7 @@ jobs:
 
       - name: Add our models and textures
         run: |
-          python3 modeli-3d/riki/viss/detail.py mu-linux/client/bin/Client/Content ui/game/Content item set player skin npc monster
+          python3 modeli-3d/riki/viss/detail.py mu-linux/client/bin/Client/Content ui/game/Content item set player skin npc monster map
           # After that, so that the models remade by hand win.
           python3 modeli-3d/riki/viss/game.py mu-linux/client/bin/Client/Content modeli-3d ui/game
 
