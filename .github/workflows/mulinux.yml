@@ -30,7 +30,7 @@ jobs:
           git remote add origin https://github.com/EmanuelCatania/Mu-Linux
           git fetch -q --depth 1 origin "$MULINUX_COMMIT"
           git checkout -q FETCH_HEAD
-          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch
           python3 ../mulinux/translate.py client/src/platform/Web/shell.html
 
       - name: Build the browser client
