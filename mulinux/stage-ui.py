@@ -27,7 +27,7 @@ def main():
     with open(index, encoding='utf-8') as f:
         lines = [line for line in f.read().split('\n') if line]
     # Files of an earlier version go first, in case one is no longer made.
-    ours = re.compile(r'(-ui\.oz[jt]|/own[^/]*\.ozj)$')
+    ours = re.compile(r'(-ui\.oz[jt]|/own[^/]*\.ozj)$', re.I)
     for line in lines:
         path = line.split('\t')[0]
         if ours.search(path) and os.path.exists(os.path.join(site, 'game', path)):
