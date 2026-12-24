@@ -220,7 +220,7 @@ index 4c9f644..f5b1f07 100644
      return out;
  }
  // Pase de sombras: los mismos dibujos vistos desde la luz, sólo profundidad.
-@@ -273,6 +283,40 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+@@ -273,6 +283,42 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
      }
      return result;
  }
@@ -239,7 +239,9 @@ index 4c9f644..f5b1f07 100644
 +        let glint = max(dot(f, normalize(l + v)), 0.0);
 +        let r = reflect(-v, f);
 +        let rim = pow(1.0 - clamp(dot(f, v), 0.0, 1.0), 2.0);
-+        return min(-in.viewPosition.w, 1.0) * (mix(albedo * 1.4, vec3f(1.0), 0.12) * (pow(glint, 24.0) * 0.9 + rim * 0.25) + albedo * (smoothstep(-0.2, 0.7, r.y) * 1.1 - 0.15));
++        // The stone keeps its own color: white light would make Bless and Soul look alike.
++        let hue = albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 0.05);
++        return min(-in.viewPosition.w, 1.0) * (hue * hue * (pow(glint, 24.0) * 0.45 + rim * 0.15) + albedo * (smoothstep(-0.2, 0.7, r.y) * 0.6 - 0.35));
 +    }
 +    // The light parts of the texture stand out: the painted edges and scales catch the light.
 +    let along = textureLevel(uv + vec2f(texel.x, 0.0), uvDx, uvDy) - textureLevel(uv - vec2f(texel.x, 0.0), uvDx, uvDy);
