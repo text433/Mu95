@@ -6,6 +6,7 @@ files get a line in files.txt (path, size, flag, version), the list from which
 the page knows the game's files:
   name-ui.ozj   shown in place of name.ozj (ui.patch)
   own*.ozj      pictures of our own models
+  set/puki/     the dragon sets, which dragon-items.py adds to the server
   the rest      replaces the game's file; that one is kept in <web-client>/originals
 """
 import hashlib
@@ -27,7 +28,7 @@ def main():
     with open(index, encoding='utf-8') as f:
         lines = [line for line in f.read().split('\n') if line]
     # Files of an earlier version go first, in case one is no longer made.
-    ours = re.compile(r'(-ui\.oz[jt]|/own[^/]*\.ozj)$', re.I)
+    ours = re.compile(r'(-ui\.oz[jt]|/own[^/]*\.ozj)$|^Content/set/puki/', re.I)
     for line in lines:
         path = line.split('\t')[0]
         if ours.search(path) and os.path.exists(os.path.join(site, 'game', path)):

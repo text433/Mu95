@@ -7,6 +7,8 @@
 #   bash install.sh address  give it a permanent address (needs ports 80 and 443)
 #   bash install.sh address name.duckdns.org 9090
 #                            the same on another port (asks for the DuckDNS token)
+#   bash install.sh dragons off
+#                            take away the trader with the dragon sets ("on" brings it back)
 #   bash install.sh stop     stop it (accounts and characters are kept)
 #   bash install.sh remove   delete it, with its accounts and characters
 set -euo pipefail
@@ -133,20 +135,69 @@ $2
 TXT
 }
 
+# 55901 (DA5D): the game; 55990 and 55980 (DAB6, DAAC): accounts and characters,
+# which open only when the database works.
+server_ready() {
+  local open
+  for _ in $(seq 1 45); do
+    open=$(compose exec -T mu-server sh -c 'grep " 0A " /proc/net/tcp' 2>/dev/null || true)
+    case $open in *:DAB6*) case $open in *:DAAC*) case $open in *:DA5D*) return 0 ;; esac ;; esac ;; esac
+    sleep 2
+  done
+  return 1
+}
+
+# The dragon sets are new rows in the data of the server, beside the game's own.
+# "on" or "off" is about the trader who sells them; sets already bought stay.
+# The files as they were before the first time are kept in dragons-before.tar.
+# Restarts the server only when something changed. Without -e here (it runs in
+# an "if"), so each step says what happens when it fails.
+dragons() {
+  local work="$DIR/build/data" data=/opt/mu/Data changed file
+  local files=(Item/Item.txt Monster/Monster.txt Maps/00-Lorencia/Spawns.toml ShopManager.txt)
+  local shop="Shop/040 - Dragon Trader.txt"
+  rm -rf "$work"; mkdir -p "$work/Shop" || return 1
+  compose exec -T mu-server tar -c -C $data "${files[@]}" > "$work.tar" && tar -x -C "$work" -f "$work.tar" || return 1
+  compose exec -T mu-server cat "$data/$shop" > "$work/$shop" 2>/dev/null || rm -f "$work/$shop"
+  python3 "$DIR/build/dragon-items.py" "$work" "$1" > "$work.changed" || return 1
+  [ -s "$work.changed" ] || return 0
+  [ -f "$DIR/dragons-before.tar" ] || cp "$work.tar" "$DIR/dragons-before.tar" || return 1
+  changed=("${files[@]}")
+  if [ -f "$work/$shop" ]; then changed+=("$shop")
+  else compose exec -T mu-server rm -f "$data/$shop" || return 1; fi
+  if ! tar -c --owner=0 --group=0 -C "$work" "${changed[@]}" | compose exec -T mu-server tar -x -C $data \
+    || ! compose exec -T mu-server mu-data validate $data > "$work.log" 2>&1; then
+    compose exec -T mu-server tar -x -C $data < "$work.tar"
+    compose exec -T mu-server rm -f "$data/$shop"
+    grep -vE '^ *(OK|mapa) ' "$work.log" 2>/dev/null | tail -5 >&2
+    return 1
+  fi
+  compose restart mu-server >/dev/null 2>&1 && server_ready
+}
+
 command -v docker >/dev/null || die "Docker is not installed"
 docker compose version >/dev/null 2>&1 || die "The docker compose plugin is missing"
 
 case "${1:-install}" in
   install) ;;
-  url|stop|remove|address) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
+  url|stop|remove|address|dragons) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
   url) show_url; exit ;;
   address) set_address "${2:-}" "${3:-}"; exit ;;
+  dragons)
+    case "${2:-}" in on|off) ;; *) die "Say: install.sh dragons on, or: install.sh dragons off" ;; esac
+    [ -f "$DIR/build/dragon-items.py" ] || die "Update first: run the newest install.sh"
+    if dragons "$2"; then
+      sed -i '/^DRAGONS=/d' "$DIR/.env"; echo "DRAGONS=$2" >> "$DIR/.env"
+      echo "The dragon trader is $2."
+    else die "The dragon trader was not changed"; fi
+    exit ;;
   stop) compose stop; exit ;;
   remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
             "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
-            "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy"
+            "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy" \
+            "$DIR/dragons-before.tar"
           echo "Removed."; exit ;;
-  *) die "Unknown command: $1 (install, url, address, stop, remove)" ;;
+  *) die "Unknown command: $1 (install, url, address, dragons, stop, remove)" ;;
 esac
 
 for tool in git curl tar python3 openssl; do command -v "$tool" >/dev/null || die "Missing tool: $tool"; done
@@ -195,13 +246,9 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 [ "${ok:-}" = 1 ] || die "The web page did not start. See: docker compose -p mulinux-test logs mu-web"
-# 55901 (DA5D): the game; 55990 and 55980 (DAB6, DAAC): accounts and characters,
-# which open only when the database works.
-ok=
-for _ in $(seq 1 45); do
-  open=$(compose exec -T mu-server sh -c 'grep " 0A " /proc/net/tcp' 2>/dev/null || true)
-  case $open in *:DAB6*) case $open in *:DAAC*) case $open in *:DA5D*) ok=1; break ;; esac ;; esac ;; esac
-  sleep 2
-done
-[ "$ok" = 1 ] || die "The game server did not start. See: docker compose -p mulinux-test exec mu-server sh -c 'tail /opt/mu/GameServer/LOG/*/*.txt'"
+server_ready || die "The game server did not start. See: docker compose -p mulinux-test exec mu-server sh -c 'tail /opt/mu/GameServer/LOG/*/*.txt'"
+say "The dragon sets"
+dragons=$(setting DRAGONS)
+if dragons "${dragons:-on}"; then echo "Ready. The trader in Lorencia is ${dragons:-on}."
+else echo "They were not added; the game itself works without them." >&2; fi
 show_url

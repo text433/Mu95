@@ -8,6 +8,18 @@ Mu-Linux 0.97k spēles modeļi savā formātā: formas, detaļas un krāsas tie�
 
 `mulinux.yml` visu ieliek spēles izlaidumā: `riki/viss/detail.py` priekšmetiem, bruņām, spēlētājam, NPC, monstriem un karšu lietām (mājas, tilti, koki, akmeņi) uztaisa smalkākus modeļus (oriģinālie punkti paliek vietā, garās malas uz apaļām formām sadalītas un izliektas, ap 2 reizes vairāk plakņu), un `riki/viss/game.py` ieliek ar roku taisītos modeļus un tekstūras (spēlē 256 px, lai pietiek telefona atmiņas). Reljefu pēc tekstūras zīmē `mulinux/relief.patch`, tuvināšanu ar diviem pirkstiem vai peles ritenīti dod `mulinux/zoom.patch`. `mulinux/winter.patch` izvēlnē pieliek "Winter in Lorencia" (noklusēti izslēgts): sniegs uz zemes, jumtiem un kokiem, snieg kā Devias; kartes faili nemainās.
 
+## Pūķu komplekti (papildu mantas)
+
+`spele/Content/set/puki/` – jauni priekšmeti blakus oriģinālajiem: Dragonlord (karavīrs), Dragon Mage (burvis), Dragon Huntress (elfa), Dragonfang Sword, Dragonhead Shield, Dragonfire Staff, Twin Dragon Bow un tirgotājs "Dragon Trader". Zvīņas, pūķa galvas, ragi un asmens ņemti no `MU-Zvinas` zīmējumiem. Oriģinālie priekšmeti nav mainīti.
+
+Serverim tos pievieno `mulinux/dragon-items.py` (jaunas rindas ar numuriem no 100, tirgotājs Lorencijā 131, 131, veikals 40); `install.sh` to izdara pats. Tirgotāju noņem `install.sh dragons off`, atliek `install.sh dragons on`. Jau nopirktās mantas paliek.
+
+Failus no jauna uztaisa šādi:
+
+    python3 riki/puki/viss.py <Mu-Linux>/client/bin/Client/Content <MU-Zvinas mape> spele/Content/set/puki
+
+`lapa.py` taisa tekstūru lapu no zīmējumiem, `forma.py` pamatformas, `komplekti.py` un `veidi.py` bruņas, `ieroci.py` ieročus.
+
 ## Rīki
 
     pip install pillow numpy
