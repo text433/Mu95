@@ -1,0 +1,251 @@
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 3cfefc8..63c03d4 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -42,9 +42,11 @@ constexpr IntOption kWorldWater{ "Window", "WorldWater", 0, 1, 1 };
+ // Monturas (Uniria, Dinorant y las del catálogo) como pet chico en zona segura.
+ constexpr IntOption kMountAsPet{ "Window", "MountAsPet", 0, 1, 1 };
+ constexpr IntOption kDrawDistance{ "Window", "DrawDistance", 0, 3, 0 };
+-// Field of view of the fixed camera in degrees: 35 is the 0.97k game's own, 50 shows more from farther away.
+ // Shine of weapons, armor, wings and jewels: 0 off, 1 normal, 2 strong.
+ constexpr IntOption kItemShine{ "Window", "ItemShine", 0, 2, 1 };
++// Relief of models, lit from their pictures: 0 off, 1 normal, 2 strong.
++constexpr IntOption kModelRelief{ "Window", "ModelRelief", 0, 2, 1 };
++// Field of view of the fixed camera in degrees: 35 is the 0.97k game's own, 50 shows more from farther away.
+ constexpr IntOption kCameraFov{ "Window", "CameraFov", 25, 60, 35 };
+ // 0: sin límite.
+ constexpr IntOption kFpsLimit{ "Window", "FpsLimit", 0, 2147483647, 60 };
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index dbcddba..e61cf68 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -123,6 +123,7 @@ void CUserSettings::Load(const char* iniPath)
+     m_DrawDistance = ReadOption(Opt::kDrawDistance, iniPath);
+     m_CameraFov = ReadOption(Opt::kCameraFov, iniPath);
+     m_ItemShine = ReadOption(Opt::kItemShine, iniPath);
++    m_ModelRelief = ReadOption(Opt::kModelRelief, iniPath);
+     if (m_Resolution < -1 || m_Resolution >= MAX_USER_RESOLUTION) {
+         char line[96];
+         Platform::TextFormat(line, "Config.ini: Resolution=%d IGNORADO (fuera de 0..%d)",
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index 36e95cb..b2cebc9 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -190,6 +190,7 @@ public:
+     // la cámara normal no se aplica.
+     int GetDrawDistance() const { return m_DrawDistance; }
+     float ItemShineScale() const { static const float scale[3] = { 0.0f, 1.3f, 1.9f }; return scale[m_ItemShine]; }
++    float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return scale[m_ModelRelief]; }
+     float CameraFov() const { return static_cast<float>(m_CameraFov); }
+     float DrawDistanceScale() const { static const float scale[4] = { 1.0f, 1.5f, 2.0f, 3.0f }; return scale[m_DrawDistance]; }
+     void SetDrawDistance(int level);
+@@ -270,6 +271,7 @@ private:
+     int m_DrawDistance = 0;
+     int m_CameraFov = 35;
+     int m_ItemShine = 1;
++    int m_ModelRelief = 1;
+     int  m_EnableSound = -1;
+     int  m_EnableMusic = -1;
+     int  m_SoundLevel  = -1;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 441d37b..00bb8a6 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -349,6 +349,8 @@ const OPTIONS = [
+     [30, 'Closest'], [35, 'Close (as in MU 0.97)'], [42, 'Medium'], [50, 'Far']] },
+   { label: 'Shine on metal and jewels', section: 'Window', key: 'ItemShine', def: 1, touchLow: 0, choices: [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
++  { label: 'Relief on models', section: 'Window', key: 'ModelRelief', def: 1, touchLow: 0, choices: [
++    [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
+   { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 2, min: 1, touchLow: 1, look: true, choices: [
+     [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+diff --git a/client/src/render/BMD_DrawMesh.cpp b/client/src/render/BMD_DrawMesh.cpp
+index 8548b4e..b941d89 100644
+--- a/client/src/render/BMD_DrawMesh.cpp
++++ b/client/src/render/BMD_DrawMesh.cpp
+@@ -147,7 +147,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     int renderMode = MODE_NONE;
+     float chromeMap[8] = {};
+     bool hasChromeMap = false;
+-    float shine = 0.0f;
++    float shine = 0.0f, relief = 0.0f;
+     uVar6 = flags;
+ 
+ 
+@@ -393,8 +393,12 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+             renderMode = MODE_TEXTURE;
+             BMDDevice::Select({BMDDevice::Pass::Surface,uVar6,static_cast<int>(local_10),alpha < 0.99f});
+             // Only the item's own surface shines: not the glow passes, nor the character's skin.
+-            if ((uVar6 & 0xc0) == 0 && (local_10 < 0x12d || local_10 > 0x133))
++            const bool skin = local_10 >= 0x12d && local_10 <= 0x133;
++            if ((uVar6 & 0xc0) == 0 && !skin)
+                 shine = ItemShine(model) * gUserSettings.ItemShineScale();
++            // Every solid surface has relief; the map's own things and a face less, cut stones and glass none.
++            if ((uVar6 & 0xc0) == 0 && ItemShine(model) >= 0.0f)
++                relief = (skin || model < 0x10e ? 0.4f : 1.0f) * gUserSettings.ModelReliefScale();
+ 
+         } else if ((bVar4 & 0x40) == 0x40) {
+             // Bright-only chrome: skip if texture type is 4
+@@ -452,7 +456,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+         bmd->BodyLight,bmd_obj,&attributes,
+         reinterpret_cast<const unsigned char*>(mesh->Vertices),reinterpret_cast<const unsigned char*>(mesh->Normals),
+         hasChromeMap?chromeMap:nullptr,
+-        shine
++        shine,relief
+     };
+     // DESVIACION: el destello del trueno de Icarus (efecto 182 = modelo 182,
+     // `Object11/cloud.bmd`) es un plano de 5x5 vertices a escala 10 que
+diff --git a/client/src/render/MeshDraw.h b/client/src/render/MeshDraw.h
+index d5ab3b3..583053b 100644
+--- a/client/src/render/MeshDraw.h
++++ b/client/src/render/MeshDraw.h
+@@ -63,6 +63,8 @@ struct Input {
+     const float* chromeMap=nullptr;
+     // Shine of the surface (render/ItemShine.h): metal > 0, jewel < 0, none 0.
+     float shine=0.f;
++    // Strength of the relief lit from the picture of the surface, 0 = flat.
++    float relief=0.f;
+ };
+ // Sombra proyectada de una malla con la pose capturada (BMD__RenderBodyShadow).
+ // mesh es el registro de malla del BMD (stride 0x28); world, sus posiciones
+diff --git a/client/src/render/Skinning.h b/client/src/render/Skinning.h
+index a058d1f..6a2d585 100644
+--- a/client/src/render/Skinning.h
++++ b/client/src/render/Skinning.h
+@@ -28,7 +28,7 @@ struct ResidentDraw {
+     // Pasadas chrome: UV = (dot(U.xyz,n)+U.w, dot(V.xyz,n)+V.w) con la normal
+     // rotada por el hueso. Ver MeshDraw::Input::chromeMap.
+     const float* chromeMap=nullptr;
+-    float shine=0.f;   // see MeshDraw::Input::shine
++    float shine=0.f,relief=0.f;   // see MeshDraw::Input
+ };
+ void Invalidate();
+ void Capture(const void* model,const float* bones,int boneCount,float rotationScale,float bodyScale,
+diff --git a/client/src/rhi/WebGPU/MeshDraw.cpp b/client/src/rhi/WebGPU/MeshDraw.cpp
+index ed0884b..1d58a8e 100644
+--- a/client/src/rhi/WebGPU/MeshDraw.cpp
++++ b/client/src/rhi/WebGPU/MeshDraw.cpp
+@@ -75,7 +75,7 @@ bool Draw(const Input& input) {
+         input.positions,input.positionCount,input.colors,input.normalCount,lit,texture,input.bodyLight,color,uv,
+         offset?input.u:0.f,offset?input.v:0.f};
+     if(chrome) draw.chromeMap=input.chromeMap;
+-    if(texture) draw.shine=input.shine;
++    if(texture) { draw.shine=input.shine;draw.relief=input.relief; }
+     if(!::WebGPU::DrawResidentMesh(input.key,*found,draw)) return false;
+     // Mismo contrato que la ruta CPU: el color y la UV actuales quedan en los
+     // de la última esquina emitida.
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index 08bfc05..e05891f 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -70,7 +70,7 @@ struct VertexOut {
+     // Shine of items, in the space of the camera: it is also drawn in the inventory, outside the scene.
+     @location(6) viewPosition: vec4f,            // w = shine: metal > 0, jewel < 0, none 0
+     @location(7) viewNormal: vec3f,
+-    @location(8) @interpolate(flat) viewLight: vec3f,
++    @location(8) @interpolate(flat) viewLight: vec4f,   // w = strength of the relief
+ };
+ // Posición en el mundo: la cámara de la escena deshace la vista del dibujo.
+ fn worldOf(position: vec4f) -> vec3f {
+@@ -89,13 +89,13 @@ fn worldOf(position: vec4f) -> vec3f {
+     out.fogDistance = abs((u.modelView * position).z);
+     out.world = worldOf(position);
+     out.normal = vec3f(0.0);
+-    out.viewPosition = vec4f(0.0); out.viewNormal = vec3f(0.0); out.viewLight = vec3f(0.0);
++    out.viewPosition = vec4f(0.0); out.viewNormal = vec3f(0.0); out.viewLight = vec4f(0.0);
+     return out;
+ }
+ // Mallas residentes: posición y normal en el espacio del hueso; la paleta
+ // tiene tres filas por hueso (rotación en xyz, traslación en w).
+ struct Skin {
+-    paletteBase: i32, flags: u32, shine: f32, pad1: i32,   // flags: luz, sombra, textura
++    paletteBase: i32, flags: u32, shine: f32, relief: f32,   // flags: luz, sombra, textura
+     scales: vec4f, origin: vec4f, direction: vec4f, coefficients: vec4f,
+     bodyLight: vec4f, uvOffset: vec4f, shadowOrigin: vec4f, color: vec4f, uv: vec4f,
+     chromeU: vec4f, chromeV: vec4f,   // flags & 8: UV chrome lineal en la normal rotada
+@@ -151,7 +151,7 @@ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
+     let glow = max(skin.bodyLight.x, max(skin.bodyLight.y, skin.bodyLight.z));
+     out.viewPosition = vec4f((u.modelView * position).xyz, skin.shine * clamp(glow, 0.0, 1.0));
+     out.viewNormal = viewNormal.xyz;
+-    out.viewLight = (u.modelView * vec4f(skin.direction.xyz, 0.0)).xyz;
++    out.viewLight = vec4f((u.modelView * vec4f(skin.direction.xyz, 0.0)).xyz, skin.relief);
+     return out;
+ }
+ // Pase de sombras: los mismos dibujos vistos desde la luz, sólo profundidad.
+@@ -287,10 +287,31 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+ fn textureLevel(uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+     return dot(textureSampleGrad(tex, smp, uv, dx, dy).rgb, vec3f(0.299, 0.587, 0.114));
+ }
++// The normal of the surface as its picture paints it: the light parts stand out, the dark lines are cut in.
++fn carvedNormal(n: vec3f, depth: f32, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, step: vec2f) -> vec3f {
++    let along = textureLevel(uv + vec2f(step.x, 0.0), uvDx, uvDy) - textureLevel(uv - vec2f(step.x, 0.0), uvDx, uvDy);
++    let across = textureLevel(uv + vec2f(0.0, step.y), uvDx, uvDy) - textureLevel(uv - vec2f(0.0, step.y), uvDx, uvDy);
++    let turn = sign(uvDx.x * uvDy.y - uvDx.y * uvDy.x);
++    let tu = (dx * uvDy.y - dy * uvDx.y) * turn;
++    let tv = (dy * uvDx.x - dx * uvDy.x) * turn;
++    return normalize(n - depth * (along * tu * inverseSqrt(max(dot(tu, tu), 1e-20)) + across * tv * inverseSqrt(max(dot(tv, tv), 1e-20))));
++}
++// How much lighter or darker the relief makes the surface; a flat place keeps its light.
++fn modelRelief(in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, texel: vec2f) -> f32 {
++    let v = normalize(-in.viewPosition.xyz);
++    var n = normalize(in.viewNormal);
++    if (dot(n, v) < 0.0) { n = -n; }
++    let side = select(vec3f(-0.4, 0.7, 0.6), in.viewLight.xyz, dot(in.viewLight.xyz, in.viewLight.xyz) > 0.01);
++    let l = normalize(normalize(side) + vec3f(0.0, 0.5, 0.0));
++    let fine = carvedNormal(n, 1.6, dx, dy, uv, uvDx, uvDy, texel);
++    let broad = carvedNormal(n, 1.2, dx, dy, uv, uvDx, uvDy, texel * 3.0);
++    let bend = dot(fine + broad - 2.0 * n, l);
++    return clamp(1.0 + in.viewLight.w * bend, 0.6, 1.5);
++}
+ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, texel: vec2f) -> vec3f {
+     let v = normalize(-in.viewPosition.xyz);
+     // Items in the hand and in the inventory have no light of their own: from above, left.
+-    let l = normalize(select(vec3f(-0.4, 0.7, 0.6), in.viewLight, dot(in.viewLight, in.viewLight) > 0.01));
++    let l = normalize(select(vec3f(-0.4, 0.7, 0.6), in.viewLight.xyz, dot(in.viewLight.xyz, in.viewLight.xyz) > 0.01));
+     if (in.viewPosition.w < 0.0) {
+         // Cut stones: every face of the model is a flat facet with its own reflection.
+         var f = normalize(cross(dx, dy) + vec3f(0.0, 0.0, 1e-9));
+@@ -302,15 +323,9 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+         let hue = albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 0.05);
+         return min(-in.viewPosition.w, 1.0) * (hue * hue * (pow(glint, 24.0) * 0.45 + rim * 0.15) + albedo * (smoothstep(-0.2, 0.7, r.y) * 0.6 - 0.35));
+     }
+-    // The light parts of the texture stand out: the painted edges and scales catch the light.
+-    let along = textureLevel(uv + vec2f(texel.x, 0.0), uvDx, uvDy) - textureLevel(uv - vec2f(texel.x, 0.0), uvDx, uvDy);
+-    let across = textureLevel(uv + vec2f(0.0, texel.y), uvDx, uvDy) - textureLevel(uv - vec2f(0.0, texel.y), uvDx, uvDy);
+-    let turn = sign(uvDx.x * uvDy.y - uvDx.y * uvDy.x);
+-    let tu = (dx * uvDy.y - dy * uvDx.y) * turn;
+-    let tv = (dy * uvDx.x - dx * uvDy.x) * turn;
+     var n = normalize(in.viewNormal);
+     if (dot(n, v) < 0.0) { n = -n; }
+-    n = normalize(n - 0.9 * (along * tu * inverseSqrt(max(dot(tu, tu), 1e-20)) + across * tv * inverseSqrt(max(dot(tv, tv), 1e-20))));
++    n = carvedNormal(n, 0.9, dx, dy, uv, uvDx, uvDy, texel);     // the painted edges and scales catch the light
+     let glint = max(dot(n, normalize(l + v)), 0.0);
+     let r = reflect(-v, n);
+     let sky = smoothstep(0.0, 0.4, r.y) * (1.0 - 0.6 * smoothstep(0.5, 0.95, r.y));
+@@ -358,6 +373,7 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+         else if (f == 7) { passed = a >= r; }
+         if (!passed) { discard; }
+     }
++    if (in.viewLight.w > 0.0) { c = vec4f(c.rgb * modelRelief(in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
+     if (in.viewPosition.w != 0.0) { c = vec4f(c.rgb + itemShine(t.rgb, in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
+     // DESVIACION: sombras proyectadas (opción), antes de la niebla.
+     if (u.extra.y != 0 && shadow.params.x > 0.5) {
+@@ -395,7 +411,7 @@ struct Uniforms {
+     int32_t extra[4];
+ };
+ struct Skin {
+-    int32_t paletteBase; uint32_t flags; float shine; int32_t pad;
++    int32_t paletteBase; uint32_t flags; float shine, relief;
+     float scales[4], origin[4], direction[4], coefficients[4], bodyLight[4], uvOffset[4], shadowOrigin[4], color[4], uv[4];
+     float chromeU[4], chromeV[4];
+ };
+@@ -1356,7 +1372,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     std::memcpy(skin.direction, Skinning::Pose::Direction(), 3 * sizeof(float));
+     std::memcpy(skin.coefficients, Skinning::Pose::Coefficients(), 3 * sizeof(float));
+     if (d.bodyLight) std::memcpy(skin.bodyLight, d.bodyLight, 3 * sizeof(float));
+-    skin.shine = d.shine;
++    skin.shine = d.shine; skin.relief = d.relief;
+     skin.uvOffset[0] = d.uOffset; skin.uvOffset[1] = d.vOffset;
+     if (d.shadow && d.shadowOrigin) std::memcpy(skin.shadowOrigin, d.shadowOrigin, 3 * sizeof(float));
+     if (d.color) std::memcpy(skin.color, d.color, 4 * sizeof(float));

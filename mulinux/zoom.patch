@@ -1,0 +1,147 @@
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 00bb8a6..ff08657 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -820,9 +820,19 @@ function startTouchControls() {
+   const toast = (text) => { document.getElementById('toast').textContent = text; document.body.classList.toggle('toasting', !!text); };
+   const cancelCommand = () => { command = ''; clearTimeout(commandTimer); toast(''); };
+   let keyboardWanted = false;
++  // Two fingers bring the camera closer or farther: for the game it is the mouse wheel.
++  let spread = 0;
++  const spreadOf = (e) => Math.hypot(e.targetTouches[0].clientX - e.targetTouches[1].clientX, e.targetTouches[0].clientY - e.targetTouches[1].clientY);
+   layer.addEventListener('touchstart', (e) => {
+     e.preventDefault();
+-    if (finger !== null) return;
++    if (e.targetTouches.length === 2) {
++      spread = spreadOf(e);
++      if (pressTimer) { clearTimeout(pressTimer); pressTimer = 0; }
++      if (pressed >= 0) { mouse('mouseup', last, pressed); pressed = -1; }
++      finger = null;
++      return;
++    }
++    if (finger !== null || spread) return;
+     if (command) {
+       const point = e.changedTouches[0], text = command;
+       cancelCommand();
+@@ -838,6 +848,13 @@ function startTouchControls() {
+   }, { passive: false });
+   layer.addEventListener('touchmove', (e) => {
+     e.preventDefault();
++    if (spread && e.targetTouches.length === 2) {
++      const now = spreadOf(e), notches = Math.trunc(Math.log(now / spread) / 0.1);
++      if (!notches) return;
++      spread *= Math.exp(notches * 0.1);
++      canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 * notches, deltaMode: 0 }));
++      return;
++    }
+     const t = own(e);
+     if (!t) return;
+     last = { clientX: t.clientX, clientY: t.clientY };
+@@ -845,6 +862,7 @@ function startTouchControls() {
+   }, { passive: false });
+   const release = (e) => {
+     e.preventDefault();
++    if (!e.targetTouches.length) spread = 0;
+     if (!own(e)) return;
+     finger = null;
+     if (pressTimer) { clearTimeout(pressTimer); press(); }
+diff --git a/client/src/render/Camera3D.cpp b/client/src/render/Camera3D.cpp
+index 543437e..98e477a 100644
+--- a/client/src/render/Camera3D.cpp
++++ b/client/src/render/Camera3D.cpp
+@@ -4,6 +4,8 @@
+ #include "functions.h"
+ #include "app/config/UserSettings.h"
+ 
++int ChatListBox_LeftoverWheel();
++
+ CCamera3D gCamera3D;
+ 
+ namespace {
+@@ -14,7 +16,20 @@ namespace {
+ }
+ 
+ // The fixed camera keeps the distance chosen in the options; the orbital one starts from it.
+-float CCamera3D::GetFov() const { return m_Enabled ? m_Fov : gUserSettings.CameraFov(); }
++float CCamera3D::GetFov() const { return m_Enabled ? m_Fov : gUserSettings.CameraFov() * m_Zoom; }
++
++void CCamera3D::MoveZoom()
++{
++    const int notches = ChatListBox_LeftoverWheel();
++    if (!m_Enabled && notches != 0) {
++        const float farthest = 55.0f / gUserSettings.CameraFov();
++        m_ZoomTarget *= powf(0.9f, static_cast<float>(notches));
++        if (m_ZoomTarget < 0.4f) m_ZoomTarget = 0.4f;
++        if (m_ZoomTarget > farthest) m_ZoomTarget = farthest > 1.0f ? farthest : 1.0f;
++        if (m_ZoomTarget > 0.96f && m_ZoomTarget < 1.04f) m_ZoomTarget = 1.0f;
++    }
++    m_Zoom += (m_ZoomTarget - m_Zoom) * 0.3f;
++}
+ 
+ void CCamera3D::Toggle()
+ {
+diff --git a/client/src/render/Camera3D.h b/client/src/render/Camera3D.h
+index 7c49d4b..e3f1d03 100644
+--- a/client/src/render/Camera3D.h
++++ b/client/src/render/Camera3D.h
+@@ -20,6 +20,10 @@ public:
+     bool Wheel(int delta);
+ 
+     float GetFov() const;
++    // Once per frame: the wheel (or two fingers) brings the fixed camera closer, unless a list took it.
++    void MoveZoom();
++    // Closer up, the camera looks at the hero's chest instead of the feet.
++    float ZoomLift() const { return m_Enabled || m_Zoom >= 1.0f ? 0.0f : (1.0f - m_Zoom) * 150.0f; }
+     float GetPitch() const { return m_Pitch; }
+     float GetHeight() const { return m_Height; }
+     // Alcance del plano lejano; crece al alejar la cámara del suelo.
+@@ -28,6 +32,7 @@ public:
+ private:
+     bool  m_Enabled  = false;
+     bool  m_Dragging = false;
++    float m_Zoom     = 1.0f, m_ZoomTarget = 1.0f;   // part of the angle chosen in the options
+     int   m_CursorX  = 0;
+     int   m_CursorY  = 0;
+     float m_Fov      = 50.0f;   // DLL: SetFloat(0x00524CC1, 50.0f)
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index 17f616b..28fc281 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -1118,6 +1118,7 @@ bool __cdecl MoveMainCamera(void) {
+     // DESVIACION (DLL Camera3D.cpp): el binario pone 35 grados; el FOV, la
+     // inclinación (48.5), la altura (150) y el alcance salen de gCamera3D,
+     // que arranca con FOV 50 y permite moverlos con la cámara 3D.
++    gCamera3D.MoveZoom();
+     CameraFOV = gCamera3D.GetFov();
+     CameraAngle[0] = 0.0f;
+     CameraAngle[1] = 0.0f;
+@@ -1152,7 +1153,7 @@ bool __cdecl MoveMainCamera(void) {
+         VectorIRotate(in1, matrix, out);
+         CameraPosition[0] = out[0] + *(float*)(Hero + 16);
+         CameraPosition[1] = out[1] + *(float*)(Hero + 20);
+-        CameraPosition[2] = *(float*)(Hero + 24) + CameraDistance - gCamera3D.GetHeight();
++        CameraPosition[2] = *(float*)(Hero + 24) + CameraDistance - gCamera3D.GetHeight() + gCamera3D.ZoomLift();
+         CameraAngle[0] = EarthQuake - gCamera3D.GetPitch();       // pitch después de la posición
+     }
+     if (gMapManager.GetCurrentMap() == MAP_EXILE) {
+diff --git a/client/src/ui/ChatListBox.cpp b/client/src/ui/ChatListBox.cpp
+index e4fb67f..325965f 100644
+--- a/client/src/ui/ChatListBox.cpp
++++ b/client/src/ui/ChatListBox.cpp
+@@ -622,6 +622,16 @@ void ChatListBox_AddWheel(int notches)
+     g_ChatLB_WheelTick = Platform::GetTimer().Ticks();
+ }
+ 
++// The wheel that no list took since the last call: it moves the camera.
++int ChatListBox_LeftoverWheel()
++{
++    static bool waited = false;
++    const int notches = waited ? g_ChatLB_WheelAccum : 0;
++    if (waited) g_ChatLB_WheelAccum = 0;
++    waited = g_ChatLB_WheelAccum != 0;
++    return notches;
++}
++
+ // Soft helpers — wired to no-ops until the engine sound/keyrepeat is ported.
+ static inline void ChatLB_PlayBuffer(int /*id*/, int /*p2*/, int /*p3*/) {}
+ static inline void ChatLB_DispatchKey(DWORD* /*self*/, int /*key*/, int /*p2*/, int /*p3*/) {}

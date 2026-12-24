@@ -3,7 +3,7 @@ name: Mu-Linux test
 on:
   push:
     branches: [main, claude/project-thread-eziqbb, claude/project-thread-0iwr59, claude/project-thread-bcscdp]
-    paths: ['mulinux/**', 'MU-Zvinas/PNG/**', 'modeli-3d/spele/**', 'modeli-3d/riki/viss/game.py', '.github/workflows/mulinux.yml']
+    paths: ['mulinux/**', 'MU-Zvinas/PNG/**', 'modeli-3d/spele/**', 'modeli-3d/riki/viss/game.py', 'modeli-3d/riki/viss/detail.py', '.github/workflows/mulinux.yml']
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           git remote add origin https://github.com/EmanuelCatania/Mu-Linux
           git fetch -q --depth 1 origin "$MULINUX_COMMIT"
           git checkout -q FETCH_HEAD
-          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch
           python3 ../mulinux/translate.py client/src/platform/Web/shell.html
 
       - name: Build the browser client
@@ -55,7 +55,10 @@ jobs:
           python3 mulinux/ui-art.py MU-Zvinas/PNG mu-linux/client ui
 
       - name: Add our models and textures
-        run: python3 modeli-3d/riki/viss/game.py mu-linux/client/bin/Client/Content modeli-3d ui/game
+        run: |
+          python3 modeli-3d/riki/viss/detail.py mu-linux/client/bin/Client/Content ui/game/Content item set player skin npc monster
+          # After that, so that the models remade by hand win.
+          python3 modeli-3d/riki/viss/game.py mu-linux/client/bin/Client/Content modeli-3d ui/game
 
       - name: Package (without game data)
         run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist ui
