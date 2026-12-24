@@ -1,5 +1,13 @@
 {$ADDRESS} {
 	@client path /jugar/ /jugar/main* /jugar/game/files.txt
 	encode @client gzip
+	# Pictures with transparency are plain TGA: about half the size on the way.
+	@pictures path *.ozt
+	encode @pictures {
+		gzip
+		match {
+			status 200
+		}
+	}
 	reverse_proxy mu-web:8080
 }
