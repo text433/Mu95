@@ -91,10 +91,21 @@ index 68f32b3..47124af 100644
  void MaxViewportDims(int out[2]);
  const char* GetDeviceInfo(DeviceInfo info);
 diff --git a/client/src/render/LightingProfiles.cpp b/client/src/render/LightingProfiles.cpp
-index a52426e..1429810 100644
+index a52426e..466d84c 100644
 --- a/client/src/render/LightingProfiles.cpp
 +++ b/client/src/render/LightingProfiles.cpp
-@@ -57,6 +57,7 @@ Look Default(int map)
+@@ -51,12 +51,17 @@ Look Default(int map)
+         return Sky(h, z, s, 0.35f);
+     }
+     case MAP_DUNGEON:
+-    case MAP_LOST_TOWER:
+         return Interior();
++    case MAP_LOST_TOWER: {
++        Look l = Interior();
++        l.brightness = 2.2f;                     // by far the darkest map
++        return l;
++    }
+     case MAP_DEVIAS: {     // frío, nublado
          const float h[3] = {0.76f, 0.80f, 0.86f}, z[3] = {0.42f, 0.52f, 0.66f}, s[3] = {0.95f, 0.95f, 1.0f};
          Look l = Sky(h, z, s, 0.65f);
          l.bloom[0] = 0.35f; l.bloom[1] = 0.5f;   // la nieve es clara: casi todo pasaría el umbral
@@ -102,7 +113,7 @@ index a52426e..1429810 100644
          return l;
      }
      case MAP_NORIA: {      // verde claro
-@@ -78,12 +79,14 @@ Look Default(int map)
+@@ -78,12 +83,14 @@ Look Default(int map)
          l.tint[0] = 0.70f; l.tint[1] = 0.93f; l.tint[2] = 1.06f;
          l.rays = 0.35f;
          l.bloom[0] = 0.5f; l.bloom[1] = 0.7f;   // el fondo claro con cáusticas pasa el umbral
@@ -117,7 +128,7 @@ index a52426e..1429810 100644
          return l;
      }
      case MAP_DEVIL_SQUARE1: {   // exterior bajo lluvia
-@@ -96,7 +99,9 @@ Look Default(int map)
+@@ -96,7 +103,9 @@ Look Default(int map)
      }
      case MAP_ICARUS: {     // cielo abierto
          const float h[3] = {0.74f, 0.84f, 0.96f}, z[3] = {0.22f, 0.42f, 0.76f}, s[3] = {1.0f, 0.95f, 0.85f};
@@ -128,7 +139,7 @@ index a52426e..1429810 100644
      }
      default:
          if (IsBloodCastleMap(map)) {   // noche; la estatua es una zona interior
-@@ -141,6 +146,7 @@ void Apply(const Fields& fields, Look& l, int map)
+@@ -141,6 +150,7 @@ void Apply(const Fields& fields, Look& l, int map)
          else if (key == "sun_shadow") ok = TomlLines::ParseFloat(value, l.sunShadow);
          else if (key == "shadow_softness") ok = TomlLines::ParseFloat(value, l.shadowSoftness);
          else if (key == "caustics") ok = TomlLines::ParseFloat(value, l.caustics);
