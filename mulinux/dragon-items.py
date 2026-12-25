@@ -54,8 +54,8 @@ WINGS = {
 WING_PRICE = 10000000
 WING = ('%d = { wing = { defense = 3, inc_damage = [12, 2], dec_damage = [12, 2] }, '
         'inventory = { position = [0, %.3f], rotation = [270, -10, 0], scale = %.5f } } # ' + MARK)
-# The light of +7 and more: embers, dim enough to leave the steel black.
-GLOW = '150\t42\t8'
+# The light of +7 and more, dim enough to leave each class its colour: red, blue, green.
+GLOW = {100: '150\t60\t12', 101: '24\t70\t150', 102: '30\t130\t70'}
 # Where each lies in the shop: 8 columns, 15 rows.
 SHELF = [(7, 100, 0, 0), (8, 100, 0, 2), (9, 100, 0, 5), (10, 100, 0, 7), (11, 100, 0, 9), (6, 100, 0, 11),
          (7, 101, 2, 0), (8, 101, 2, 2), (9, 101, 2, 5), (10, 101, 2, 7), (11, 101, 2, 9),
@@ -76,11 +76,11 @@ def rows():
             out[section].append('\t'.join(map(str, [
                 index, slot, 0, 2, height, 1, 1, 0, '"%s %s"' % (name, piece), level, defense, 0, durability,
                 0, strength, agility, 0, 0, 4, *classes,
-                '%02d,%03d' % (section, base), '"%s"' % FOLDER, '"%s%s01"' % (model, tag), GLOW])))
+                '%02d,%03d' % (section, base), '"%s"' % FOLDER, '"%s%s01"' % (model, tag), GLOW[index]])))
     for section, (before, name, after, base, model) in WEAPONS.items():
-        out[section] = ['\t'.join(['100', *before.split(), '"%s"' % name, *after.split(), base, '"%s"' % FOLDER, '"%s"' % model, GLOW])]
+        out[section] = ['\t'.join(['100', *before.split(), '"%s"' % name, *after.split(), base, '"%s"' % FOLDER, '"%s"' % model, GLOW[{4: 102, 5: 101}.get(section, 100)]])]
     out[12] = ['\t'.join(map(str, [index, 7, 0, width, height, 1, 1, 0, '"%s"' % name, 100, defense, 200, 180, 0, 0, 0, WING_PRICE, *classes,
-                                   base, '"%s"' % FOLDER, '"%s"' % model, GLOW]))
+                                   base, '"%s"' % FOLDER, '"%s"' % model, GLOW[index]]))
                for index, (name, width, height, defense, classes, base, model, *_) in WINGS.items()]
     return out
 

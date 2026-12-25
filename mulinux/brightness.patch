@@ -7,7 +7,7 @@ index df969be..76d8da5 100644
  // Shine of weapons, armor, wings and jewels: 0 off, 1 normal, 2 strong.
  constexpr IntOption kItemShine{ "Window", "ItemShine", 0, 2, 1 };
 +// Light of the whole 3D picture: 0 as in the original, 1 lighter, 2 light, 3 very light.
-+constexpr IntOption kBrightness{ "Window", "Brightness", 0, 3, 2 };
++constexpr IntOption kBrightness{ "Window", "Lighter", 0, 3, 0 };
  // Relief of models, lit from their pictures: 0 off, 1 normal, 2 strong.
  constexpr IntOption kModelRelief{ "Window", "ModelRelief", 0, 2, 1 };
  // Snow in Lorencia (render/Winter.h).
@@ -39,7 +39,7 @@ index b867f8b..6269e7e 100644
      int m_DrawDistance = 0;
      int m_CameraFov = 35;
      int m_ItemShine = 1;
-+    int m_Brightness = 2;
++    int m_Brightness = 0;
      int m_ModelRelief = 1;
      bool m_LorenciaWinter = false;
      int  m_EnableSound = -1;
@@ -51,7 +51,7 @@ index 28957bb..c4afc2d 100644
      [30, 'Closest'], [35, 'Close (as in MU 0.97)'], [42, 'Medium'], [50, 'Far']] },
    { label: 'Shine on metal and jewels', section: 'Window', key: 'ItemShine', def: 1, touchLow: 0, choices: [
      [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
-+  { label: 'Brightness', section: 'Window', key: 'Brightness', def: 2, choices: [
++  { label: 'Brightness', section: 'Window', key: 'Lighter', def: 0, choices: [
 +    [0, 'As in the original'], [1, 'Lighter'], [2, 'Light'], [3, 'Very light']] },
    { label: 'Relief on models', section: 'Window', key: 'ModelRelief', def: 1, touchLow: 0, choices: [
      [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },

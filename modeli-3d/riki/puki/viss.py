@@ -6,16 +6,6 @@ import shutil, tempfile, mufiles, veidi, ieroci, sparni
 from lapa import ember
 
 
-def tone(im):
-    """The drawings are nearly black: in the light of the game the steel gets lighter, so that its scales can be seen, and bronze a bit more colour."""
-    a = np.asarray(im).astype(float) / 255
-    c = a[..., :3]
-    high = c.max(-1, keepdims=True)
-    grey = 1 - smooth((high - c.min(-1, keepdims=True)) / np.maximum(high, .02), .16, .36)
-    c = grey * c ** 1.35 + (1 - grey) * np.clip(c ** 1. * [1.08, 1., .94], 0, 1)
-    return Image.fromarray((np.concatenate([c, a[..., 3:]], -1) * 255).round().astype(np.uint8), im.mode)
-
-
 SKIN = {'level_man01': 'ownadakareivis_N', 'level_man022': 'ownadaburvis_N', 'level_man033': 'ownadaelfa_N'}
 
 
@@ -67,16 +57,15 @@ def trader(content, out):
 if __name__ == '__main__':
     content, drawings, out = sys.argv[1:4]
     with tempfile.TemporaryDirectory() as tmp:
-        s = Stuff(drawings)
-        page(s, os.path.join(tmp, 'ownpukis.png'))
-        eye(s, os.path.join(tmp, 'ownacs_R.png'))
-        ember(os.path.join(tmp, 'ownkvele_R.png'))
-        for make in (veidi.knight, veidi.wizard, veidi.elf):
-            print(make.__name__, make(content, drawings, tmp).count)
-        for make in (ieroci.sword, ieroci.staff, ieroci.shield, ieroci.bow):
-            make(content, drawings, tmp)
-        for make in (sparni.knight, sparni.wizard, sparni.elf):
-            make(content, s, tmp)
+        for name, look in LOOKS.items():
+            s = Stuff(drawings, look)
+            page(s, os.path.join(tmp, look.file + '.png'))
+            eye(s, os.path.join(tmp, look.eyes + '.png'))
+            ember(s, os.path.join(tmp, look.embers + '.png'))
+            print(name, getattr(veidi, name)(content, drawings, tmp, look).count)
+            getattr(sparni, name)(content, s, tmp)
+        for make, name in ieroci.MADE:
+            make(content, drawings, tmp, LOOKS[name])
         trader(content, tmp)
         pictured(content, tmp)
         skins(tmp)
@@ -86,7 +75,6 @@ if __name__ == '__main__':
             root, ext = os.path.splitext(f)
             if ext == '.png':
                 im = Image.open(os.path.join(tmp, f))
-                im = im if '_R' in f else tone(im)
                 mufiles.write(im, os.path.join(out, root + ('.ozt' if im.mode == 'RGBA' else '.ozj')))
             else:                                                               # one spelling: the site's file list knows upper from lower case
                 shutil.copyfile(os.path.join(tmp, f), os.path.join(out, root + ext.lower()))

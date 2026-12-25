@@ -4,7 +4,7 @@ import numpy as np
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'viss')]
 import bmd
 from detail import pose
-from lapa import SIZE, STEEL, FIELD, BRONZE, SCALE, BONE
+from lapa import SIZE, LACQUER, FIELD, METAL, BONE, PLATE, SPLINT, EDGE, guard, outline
 
 
 def turn(axis, degrees):
@@ -25,7 +25,7 @@ def along(line, t):
 
 
 class Shape:
-    """Triangles, each with its own corners: the drawings are cut stone, so every face is flat."""
+    """Triangles, each with its own corners."""
     def __init__(self):
         self.p, self.t = [], []                             # (n, 3, 3) points, (n, 3, 2) picture px
 
@@ -105,7 +105,7 @@ def blade(top, bottom, thick, n=7, ridge=.42, tip=1.):
     return s
 
 
-def spike(length, wide, thick, bend=0., n=5, patch=STEEL, tip=BRONZE, share=.45, flat=1.):
+def spike(length, wide, thick, bend=0., n=5, patch=LACQUER, tip=METAL, share=.45, flat=1.):
     """A curved horn or claw from the origin along +y, bending up; its far part is of another stuff."""
     s = Shape()
     ts = np.unique(np.r_[np.linspace(0, 1, n), share, share])
@@ -122,26 +122,38 @@ def spike(length, wide, thick, bend=0., n=5, patch=STEEL, tip=BRONZE, share=.45,
     return s
 
 
-def scale(wide, long, thick=.0, curve=0., patch=SCALE, bend=0.):
-    """One pointed plate hanging from the origin along -z, its face towards -y; curve bends its sides back, bend lifts its tip."""
+def shell(wide, long, start, end, arc=50., thick=1.1, patch=PLATE, rows=7, cols=4, ridge=.35):
+    """A large plate hanging from the origin, its face towards -y. It leaves the origin `start` degrees out of the vertical and
+    ends `end` degrees out of it; `arc`: how far each side bends back around the limb."""
     s = Shape()
-    thick = thick or wide * .12
-    f = lambda x, z: [x * wide / 2, curve * x * x + bend * z * z - thick * (1 - abs(x)) * (1 if z < .98 else 0), -z * long]
-    outline = [(-1, 0), (0, 0), (1, 0), (1, .45), (0, 1), (-1, .45)]
-    P = {k: f(*k) for k in outline + [(0, .45)]}
-    T = {k: box(patch, .5 + k[0] * .5, k[1]) for k in P}
-    for a, b, c in (((-1, 0), (-1, .45), (0, .45)), ((-1, 0), (0, .45), (0, 0)), ((0, 0), (0, .45), (1, .45)), ((0, 0), (1, .45), (1, 0)),
-                    ((-1, .45), (0, 1), (0, .45)), ((0, .45), (0, 1), (1, .45))):
-        s.face([P[a], P[b], P[c]], [T[a], T[b], T[c]])
-    back = {k: np.array(P[k]) + [0, thick * 1.1, 0] for k in outline}
-    order = outline
-    s.face([back[k] for k in order], [box(STEEL, .5 + k[0] * .4, k[1] * .4) for k in order])
-    return s
+    form = guard if patch is SPLINT else outline
+    fine = np.linspace(0, 1, 61)
+    way = np.radians(start + (end - start) * fine)
+    c = np.cumsum(np.r_[[[0, 0]], np.stack([-np.sin(way), -np.cos(way)], 1)[:-1] * long / 60], 0)
+    R = wide / 2 / np.radians(arc)
+    ts, us = np.unique(np.r_[np.linspace(0, 1, rows), .92]), np.linspace(-1, 1, cols + 1)
+    face, back, spots = [], [], []
+    for t in ts:
+        y, z, a = np.interp(t, fine, c[:, 0]), np.interp(t, fine, c[:, 1]), np.interp(t, fine, way)
+        out = np.array([0, -np.cos(a), np.sin(a)])
+        half = form(t)
+        f = lambda u, d: np.array([R * np.sin(u * half * wide / 2 / R), y, z]) - out * (R * (1 - np.cos(u * half * wide / 2 / R)) + d - ridge * wide * .1 * (1 - abs(u)) * half)
+        face.append([f(u, 0) for u in us])
+        back.append([f(u * .97, thick) for u in us])
+        spots.append([box(patch, .5 + u * half * .495, .004 + .992 * t) for u in us])
+    s.skin(face, spots, closed=False)
+    s.skin([r[::-1] for r in back], [[box(LACQUER, .5 + u * .4, t * .6) for u in us[::-1]] for t in ts], closed=False)
+    round_ = lambda g: [r[0] for r in g] + [r[-1] for r in g[::-1]][1:] + list(g[0][1:-1][::-1])
+    a, b = round_(face), round_(back)
+    n = len(a)
+    rim = Shape()
+    rim.skin([a, b], [[box(METAL, .2 + .5 * (i / n), .3) for i in range(n)], [box(METAL, .2 + .5 * (i / n), .8) for i in range(n)]])
+    return s.add(outward(rim))
 
 
 def grained(shape, across=.5):
-    """Faces that look up, down, forward or back would show the drawing stretched: they get plain steel instead."""
-    w, h = STEEL[2] - STEEL[0] - 8, STEEL[3] - STEEL[1] - 8
+    """Faces that look up, down, forward or back would show the drawing stretched: they get plain lacquer instead."""
+    w, h = LACQUER[2] - LACQUER[0] - 8, LACQUER[3] - LACQUER[1] - 8
     for i, p in enumerate(shape.p):
         n = np.cross(p[1] - p[0], p[2] - p[0])
         n /= np.linalg.norm(n)
@@ -149,7 +161,7 @@ def grained(shape, across=.5):
             q = p[:, :2] if abs(n[2]) > abs(n[1]) else p[:, [0, 2]]
             q = q - q.min(0)
             q = q * min(1, w / max(q[:, 0].max(), 1), h / max(q[:, 1].max(), 1))
-            shape.t[i] = q * [1, 1] + [STEEL[0] + 4, STEEL[1] + 4] + (np.array([w, h]) - q.max(0)) * [(i * .37) % 1, (i * .61) % 1]
+            shape.t[i] = q * [1, 1] + [LACQUER[0] + 4, LACQUER[1] + 4] + (np.array([w, h]) - q.max(0)) * [(i * .37) % 1, (i * .61) % 1]
     return shape
 
 
@@ -158,7 +170,7 @@ HORN = ([(830, 128), (950, 146), (1050, 146), (1150, 110), (1250, 92), (1350, 92
 
 
 def forged(stations, thick, ridge=.5):
-    """A blade along -y in the picture of the long horn: stations (y, z of one edge, z of the other)."""
+    """A bright blade along -y: stations (y, z of one edge, z of the other)."""
     s, rows, spots = Shape(), [], []
     n = len(stations) - 1
     for i, (y, a, b) in enumerate(stations):
@@ -166,9 +178,7 @@ def forged(stations, thick, ridge=.5):
         w = thick * (1 - t ** 3) if a != b else 0
         m = a + (b - a) * ridge
         rows.append([[0, y, a], [w, y, m], [0, y, b], [-w, y, m]])
-        A, B = along(HORN[0], .06 + t * .94), along(HORN[1], .06 + t * .94)
-        M = A + (B - A) * .45
-        spots.append([M + (A - M) * .92, M, M + (B - M) * .92, M])
+        spots.append([box(EDGE, t, .02), box(EDGE, t, .5), box(EDGE, t, .98), box(EDGE, t, .5)])
     s.skin(rows, spots)
     s.face(rows[0], spots[0])
     return outward(s)
@@ -267,22 +277,40 @@ def dragon(fine=1., jaw=18., horns=3, wide=1.):
 
 
 # ---- into the game's file
+def shaded(shape, crease=44.):
+    """The normal of every corner: faces that meet at less than `crease` degrees look like one round surface."""
+    P = np.array(shape.p)
+    n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])                          # as long as the face is large
+    unit = n / np.linalg.norm(n, axis=1, keepdims=True)
+    met = {}
+    for i, p in enumerate(P):
+        for c in p:
+            met.setdefault(tuple(np.round(c, 2) + 0.), []).append(i)
+    near, out = np.cos(np.radians(crease)), []
+    for i, p in enumerate(P):
+        row = []
+        for c in p:
+            k = met[tuple(np.round(c, 2) + 0.)]
+            m = n[k][unit[k] @ unit[i] > near].sum(0)
+            row.append(m / np.linalg.norm(m))
+        out.append(row)
+    return np.array(out)
+
+
 def mesh(shape, bones, choose, file, tex, page):
     """A bmd mesh of the shape. choose(point) -> bone, page = size of the picture in the units of the spots."""
     q = bmd.Record()
     q.tex, q.file, q.v, q.n, q.t, q.f = tex, file, [], [], [], []
     points, normals, spots = {}, {}, {}
-    for p, t in zip(shape.p, shape.t):
-        n = np.cross(p[1] - p[0], p[2] - p[0])
-        n /= np.linalg.norm(n)
+    for p, t, n in zip(shape.p, shape.t, shaded(shape)):
         b = choose(p.mean(0))
         R, o = bones[b][:3, :3], bones[b][:3, 3]
-        k = []
+        k, m = [], []
         for c in range(3):
             v = tuple(np.round(R.T @ (p[c] - o), 3))
             k.append(points.setdefault((b, 0, *v), len(points)))
-        m = normals.setdefault((b, 0, *np.round(R.T @ n, 3), 0, 0), len(normals))
+            m.append(normals.setdefault((b, 0, *np.round(R.T @ n[c], 3), 0, 0), len(normals)))
         s = [spots.setdefault((round(x / page[0], 5), round(y / page[1], 5)), len(spots)) for x, y in t]
-        q.f.append((tuple(k), (m,) * 3, tuple(s), b''))
+        q.f.append((tuple(k), tuple(m), tuple(s), b''))
     q.v, q.n, q.t = list(points), list(normals), list(spots)
     return q
