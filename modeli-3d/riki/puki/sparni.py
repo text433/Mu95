@@ -49,7 +49,7 @@ def spar(line, radii, patch=LACQUER, claw=0., deep=1., sides=6):
         b = METAL if claw and i / (n - 1) >= 1 - claw - 1e-6 else patch
         s.skin(rows[i:i + 2], [[box(b, .1 + .8 * abs(2 * j / sides - 1), .1 + .8 * k / n if b is METAL else (.18 * k) % .8) for j in range(sides)] for k in (i, i + .98)])
     s.face(rows[0], [box(patch, .5, .5)] * sides)
-    return outward(s)
+    return closed(s)
 
 
 def feather(line, wide, thick, back=.45):
@@ -66,7 +66,7 @@ def feather(line, wide, thick, back=.45):
         spots.append([M + (A - M) * .9, M, M + (B - M) * .9, M])
     s.skin(rows, spots)
     s.face(rows[0], spots[0])
-    return outward(s)
+    return closed(s)
 
 
 def web(rows, place):

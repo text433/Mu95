@@ -59,6 +59,11 @@ class Shape:
             s.t.append(t[::-1] if flip else t.copy())
         return s
 
+    def turned(self):
+        s = Shape()
+        s.p, s.t = [p[::-1] for p in self.p], [t[::-1] for t in self.t]
+        return s
+
     def mirrored(self):
         return self.moved(np.diag([-1., 1, 1]))
 
@@ -76,6 +81,13 @@ def outward(shape):
         if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), p.mean(0) - mid) < 0:
             shape.p[i], shape.t[i] = p[::-1], shape.t[i][::-1]
     return shape
+
+
+def closed(shape):
+    """The same for a closed skin of one winding, however it bends: turns all its faces at once if they look inwards."""
+    P = np.array(shape.p)
+    P = P - P.reshape(-1, 3).mean(0)
+    return shape if np.einsum('ij,ij->', P[:, 0], np.cross(P[:, 1], P[:, 2])) > 0 else shape.turned()
 
 
 def box(b, u, v):
@@ -181,7 +193,7 @@ def forged(stations, thick, ridge=.5):
         spots.append([box(EDGE, t, .02), box(EDGE, t, .5), box(EDGE, t, .98), box(EDGE, t, .5)])
     s.skin(rows, spots)
     s.face(rows[0], spots[0])
-    return outward(s)
+    return closed(s)
 
 
 def ball(r, at, n=8):

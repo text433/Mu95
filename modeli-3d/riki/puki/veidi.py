@@ -18,7 +18,7 @@ def tube(line, radii, n=8, patch=FIELD):
         rows.append([[x + r * np.sin(k), y - r * np.cos(k), z] for k in a])
         spots.append([box(patch, abs((k / np.pi) % 2 - 1), len(spots) / (len(line) - 1)) for k in a])
     s.skin(rows, spots)
-    return outward(s)
+    return closed(s)
 
 
 def fin(at, length, wide, back=0., up=0., out=0., bend=2., tip=METAL):
