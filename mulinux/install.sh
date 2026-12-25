@@ -7,8 +7,9 @@
 #   bash install.sh address  give it a permanent address (needs ports 80 and 443)
 #   bash install.sh address name.duckdns.org 9090
 #                            the same on another port (asks for the DuckDNS token)
-#   bash install.sh dragons off
-#                            take away the trader with the dragon sets ("on" brings it back)
+#   bash install.sh dragons on
+#                            add a trader with new dragon sets ("off", as it is from the start,
+#                            takes him away: the game's own items only)
 #   bash install.sh stop     stop it (accounts and characters are kept)
 #   bash install.sh remove   delete it, with its accounts and characters
 set -euo pipefail
@@ -149,6 +150,7 @@ server_ready() {
 
 # The dragon sets are new rows in the data of the server, beside the game's own.
 # "on" or "off" is about the trader who sells them; sets already bought stay.
+# Where they never were, "off" leaves the data of the server as it is.
 # The files as they were before the first time are kept in dragons-before.tar.
 # Restarts the server only when something changed. Without -e here (it runs in
 # an "if"), so each step says what happens when it fails.
@@ -247,8 +249,7 @@ for _ in $(seq 1 60); do
 done
 [ "${ok:-}" = 1 ] || die "The web page did not start. See: docker compose -p mulinux-test logs mu-web"
 server_ready || die "The game server did not start. See: docker compose -p mulinux-test exec mu-server sh -c 'tail /opt/mu/GameServer/LOG/*/*.txt'"
-say "The dragon sets"
 dragons=$(setting DRAGONS)
-if dragons "${dragons:-on}"; then echo "Ready. The trader in Lorencia is ${dragons:-on}."
-else echo "They were not added; the game itself works without them." >&2; fi
+if ! dragons "${dragons:-off}"; then echo "The dragon trader was not changed; the game works all the same." >&2
+elif [ "$dragons" = on ]; then echo "The dragon trader is on."; fi
 show_url

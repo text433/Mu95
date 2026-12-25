@@ -8,7 +8,8 @@ Adds new rows beside the game's own, which stay as they are:
   Maps/00-Lorencia/Spawns.toml   where the trader stands
   ShopManager.txt, Shop/040 ...  what the trader sells
 Running it again gives the same files. "off" takes the trader away; the items
-stay known to the server, so that those already bought do not disappear.
+stay known to the server, so that those already bought do not disappear. Where
+they never were, "off" changes nothing.
 Every row of ours names FOLDER or ends with MARK, which is how it is found.
 """
 import os
@@ -169,5 +170,9 @@ def trader(data, on):
 
 
 if __name__ == '__main__':
-    items(sys.argv[1])
-    trader(sys.argv[1], sys.argv[2:] != ['off'])
+    data, on = sys.argv[1], sys.argv[2:] != ['off']
+    with open(os.path.join(data, 'Item/Item.txt'), 'rb') as f:
+        known = FOLDER.encode() in f.read()
+    if on or known:
+        items(data)
+        trader(data, on)

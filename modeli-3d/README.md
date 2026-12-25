@@ -12,7 +12,7 @@ Mu-Linux 0.97k spēles modeļi savā formātā: formas, detaļas un krāsas tie�
 
 `spele/Content/set/puki/` – jauni priekšmeti blakus oriģinālajiem: Dragonlord (karavīrs), Dragon Mage (burvis), Dragon Huntress (elfa), Dragonfang Sword, Dragonhead Shield, Dragonfire Staff, Twin Dragon Bow, spārni Dragonlord Wings, Dragon Mage Wings, Dragon Huntress Wings un tirgotājs "Dragon Trader". Katrai klasei ir sava krāsa: karavīrs sarkans ar zeltu, burvis zils ar sudrabu, elfa smaragdzaļa ar zeltu; gludas lielas plāksnes ar metāla malām kā oriģinālajos komplektos. Krāsas maina vienā vietā, `LOOKS` failā `riki/puki/lapa.py`. Pūķa galva un ragi ņemti no `MU-Zvinas` zīmējumiem. Oriģinālie priekšmeti nav mainīti.
 
-Serverim tos pievieno `mulinux/dragon-items.py` (jaunas rindas ar numuriem no 100, tirgotājs Lorencijā 131, 131, veikals 40); `install.sh` to izdara pats. Tirgotāju noņem `install.sh dragons off`, atliek `install.sh dragons on`. Jau nopirktās mantas paliek.
+Serverim tos pievieno `mulinux/dragon-items.py` (jaunas rindas ar numuriem no 100, tirgotājs Lorencijā 131, 131, veikals 40); noklusēti spēlē to nav, tikai oriģinālās mantas. Tirgotāju ieliek `install.sh dragons on`, noņem `install.sh dragons off`. Jau nopirktās mantas paliek varoņiem.
 
 Failus no jauna uztaisa šādi:
 
