@@ -7,12 +7,12 @@ from lapa import ember
 
 
 def tone(im):
-    """The light of the game is brighter than that of the drawings: black steel needs darker greys there, and bronze a bit more colour."""
+    """The drawings are nearly black: in the light of the game the steel gets lighter, so that its scales can be seen, and bronze a bit more colour."""
     a = np.asarray(im).astype(float) / 255
     c = a[..., :3]
     high = c.max(-1, keepdims=True)
     grey = 1 - smooth((high - c.min(-1, keepdims=True)) / np.maximum(high, .02), .16, .36)
-    c = grey * c ** 1.55 + (1 - grey) * np.clip(c ** 1.12 * [1.08, 1., .94], 0, 1)
+    c = grey * c ** 1.35 + (1 - grey) * np.clip(c ** 1. * [1.08, 1., .94], 0, 1)
     return Image.fromarray((np.concatenate([c, a[..., 3:]], -1) * 255).round().astype(np.uint8), im.mode)
 
 

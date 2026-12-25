@@ -1,0 +1,370 @@
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index df969be..76d8da5 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -44,6 +44,8 @@ constexpr IntOption kMountAsPet{ "Window", "MountAsPet", 0, 1, 1 };
+ constexpr IntOption kDrawDistance{ "Window", "DrawDistance", 0, 3, 0 };
+ // Shine of weapons, armor, wings and jewels: 0 off, 1 normal, 2 strong.
+ constexpr IntOption kItemShine{ "Window", "ItemShine", 0, 2, 1 };
++// Light of the whole 3D picture: 0 as in the original, 1 lighter, 2 light, 3 very light.
++constexpr IntOption kBrightness{ "Window", "Brightness", 0, 3, 2 };
+ // Relief of models, lit from their pictures: 0 off, 1 normal, 2 strong.
+ constexpr IntOption kModelRelief{ "Window", "ModelRelief", 0, 2, 1 };
+ // Snow in Lorencia (render/Winter.h).
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index 8b07bb9..d9a07a0 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -123,6 +123,7 @@ void CUserSettings::Load(const char* iniPath)
+     m_DrawDistance = ReadOption(Opt::kDrawDistance, iniPath);
+     m_CameraFov = ReadOption(Opt::kCameraFov, iniPath);
+     m_ItemShine = ReadOption(Opt::kItemShine, iniPath);
++    m_Brightness = ReadOption(Opt::kBrightness, iniPath);
+     m_ModelRelief = ReadOption(Opt::kModelRelief, iniPath);
+     m_LorenciaWinter = ReadOption(Opt::kLorenciaWinter, iniPath) != 0;
+     if (m_Resolution < -1 || m_Resolution >= MAX_USER_RESOLUTION) {
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index b867f8b..6269e7e 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -190,6 +190,7 @@ public:
+     // la cámara normal no se aplica.
+     int GetDrawDistance() const { return m_DrawDistance; }
+     float ItemShineScale() const { static const float scale[3] = { 0.0f, 1.3f, 1.9f }; return scale[m_ItemShine]; }
++    float BrightnessAmount() const { static const float amount[4] = { 0.0f, 0.6f, 1.3f, 2.0f }; return amount[m_Brightness]; }
+     float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return scale[m_ModelRelief]; }
+     bool GetLorenciaWinter() const { return m_LorenciaWinter; }
+     float CameraFov() const { return static_cast<float>(m_CameraFov); }
+@@ -272,6 +273,7 @@ private:
+     int m_DrawDistance = 0;
+     int m_CameraFov = 35;
+     int m_ItemShine = 1;
++    int m_Brightness = 2;
+     int m_ModelRelief = 1;
+     bool m_LorenciaWinter = false;
+     int  m_EnableSound = -1;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 28957bb..c4afc2d 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -349,6 +349,8 @@ const OPTIONS = [
+     [30, 'Closest'], [35, 'Close (as in MU 0.97)'], [42, 'Medium'], [50, 'Far']] },
+   { label: 'Shine on metal and jewels', section: 'Window', key: 'ItemShine', def: 1, touchLow: 0, choices: [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
++  { label: 'Brightness', section: 'Window', key: 'Brightness', def: 2, choices: [
++    [0, 'As in the original'], [1, 'Lighter'], [2, 'Light'], [3, 'Very light']] },
+   { label: 'Relief on models', section: 'Window', key: 'ModelRelief', def: 1, touchLow: 0, choices: [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
+   { label: 'Winter in Lorencia', section: 'Window', key: 'LorenciaWinter', def: 0, check: true },
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 1025e53..3279637 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -144,12 +144,12 @@ void Clear(unsigned clearMask) { BufferedDraw::Flush();GfxDevice::Clear(clearMas
+ void Flush() { BufferedDraw::Flush();GfxDevice::Flush(); }
+ void ClearErrors() { RenderState::TakeStackError();GfxDevice::ClearErrors(); }
+ namespace { bool postEffectsPending = false; }
+-void PostProcess(bool antialias, float sharpen) {
++void PostProcess(bool antialias, float sharpen, float brightness) {
+     const bool effects = postEffectsPending;
+     postEffectsPending = false;
+-    if (!antialias && sharpen <= 0.0f && !effects) return;
++    if (!antialias && sharpen <= 0.0f && brightness <= 0.0f && !effects) return;
+     BufferedDraw::Flush();
+-    GfxDevice::PostProcess(antialias, sharpen);
++    GfxDevice::PostProcess(antialias, sharpen, brightness);
+ }
+ void ReadPixelsRGB(int x, int y, int width, int height, void* out) {
+     BufferedDraw::Flush();
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 68f32b3..47124af 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -76,7 +76,8 @@ void ReadPixelsRGB(int x, int y, int width, int height, void* out);
+ // DESVIACION: posproceso opcional sobre el viewport actual, con lo dibujado
+ // hasta ahora: antialiasing FXAA y después nitidez adaptativa (tipo AMD CAS).
+ // sharpen: 0 apagada, 1 = máximo de AMD CAS.
+-void PostProcess(bool antialias, float sharpen);
++// brightness: how much lighter the dark parts get, 0 = as drawn; white stays white.
++void PostProcess(bool antialias, float sharpen, float brightness);
+ int MaxTextureSize();
+ void MaxViewportDims(int out[2]);
+ const char* GetDeviceInfo(DeviceInfo info);
+diff --git a/client/src/render/LightingProfiles.cpp b/client/src/render/LightingProfiles.cpp
+index a52426e..1429810 100644
+--- a/client/src/render/LightingProfiles.cpp
++++ b/client/src/render/LightingProfiles.cpp
+@@ -57,6 +57,7 @@ Look Default(int map)
+         const float h[3] = {0.76f, 0.80f, 0.86f}, z[3] = {0.42f, 0.52f, 0.66f}, s[3] = {0.95f, 0.95f, 1.0f};
+         Look l = Sky(h, z, s, 0.65f);
+         l.bloom[0] = 0.35f; l.bloom[1] = 0.5f;   // la nieve es clara: casi todo pasaría el umbral
++        l.brightness = 0.3f;                     // the snow is light already
+         return l;
+     }
+     case MAP_NORIA: {      // verde claro
+@@ -78,12 +79,14 @@ Look Default(int map)
+         l.tint[0] = 0.70f; l.tint[1] = 0.93f; l.tint[2] = 1.06f;
+         l.rays = 0.35f;
+         l.bloom[0] = 0.5f; l.bloom[1] = 0.7f;   // el fondo claro con cáusticas pasa el umbral
++        l.brightness = 0.6f;
+         return l;
+     }
+     case MAP_TARKAN: {     // desierto
+         const float h[3] = {0.88f, 0.73f, 0.52f}, z[3] = {0.42f, 0.50f, 0.64f}, s[3] = {1.0f, 0.86f, 0.62f};
+         Look l = Sky(h, z, s, 0.15f);
+         l.bloom[0] = 0.5f; l.bloom[1] = 0.7f;    // arena clara
++        l.brightness = 0.3f;
+         return l;
+     }
+     case MAP_DEVIL_SQUARE1: {   // exterior bajo lluvia
+@@ -96,7 +99,9 @@ Look Default(int map)
+     }
+     case MAP_ICARUS: {     // cielo abierto
+         const float h[3] = {0.74f, 0.84f, 0.96f}, z[3] = {0.22f, 0.42f, 0.76f}, s[3] = {1.0f, 0.95f, 0.85f};
+-        return Sky(h, z, s, 0.3f);
++        Look l = Sky(h, z, s, 0.3f);
++        l.brightness = 0.6f;
++        return l;
+     }
+     default:
+         if (IsBloodCastleMap(map)) {   // noche; la estatua es una zona interior
+@@ -141,6 +146,7 @@ void Apply(const Fields& fields, Look& l, int map)
+         else if (key == "sun_shadow") ok = TomlLines::ParseFloat(value, l.sunShadow);
+         else if (key == "shadow_softness") ok = TomlLines::ParseFloat(value, l.shadowSoftness);
+         else if (key == "caustics") ok = TomlLines::ParseFloat(value, l.caustics);
++        else if (key == "brightness") ok = TomlLines::ParseFloat(value, l.brightness);
+         else if (key == "rays") ok = TomlLines::ParseFloat(value, l.rays);
+         else if (key == "base") ok = ParseVec(value, l.base, 2);
+         else if (key == "gain") ok = ParseVec(value, l.gain, 2);
+diff --git a/client/src/render/LightingProfiles.h b/client/src/render/LightingProfiles.h
+index 77f6e9e..51a2a74 100644
+--- a/client/src/render/LightingProfiles.h
++++ b/client/src/render/LightingProfiles.h
+@@ -16,7 +16,7 @@
+ // sun_shadow (cuánto se ve la sombra del sol, 1 = normal), shadow_softness
+ // (ancho del borde de la sombra, 1 = normal), y por modo de luz dinámica
+ // (conservador, contrastado): base, gain, radius y bloom ([a, b]). Atlans:
+-// underwater (bool), caustics, tint ([r, g, b]) y rays.
++// underwater (bool), caustics, tint ([r, g, b]) y rays. brightness: see below.
+ namespace LightingProfiles {
+ 
+ struct Look {
+@@ -38,6 +38,7 @@ struct Look {
+     float caustics = 0.0f;
+     float tint[3] = {1.0f, 1.0f, 1.0f};
+     float rays = 0.0f;
++    float brightness = 1.0f;                // multiplies the brightness option: less on maps that are light already
+ };
+ 
+ // Perfil del mapa en la posición del héroe (tile y casilla). Al cambiar de
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index 0b42109..f974149 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -719,7 +719,7 @@ void Render_Scene3D(void)
+         post.time = effectTime;
+         Gfx::PostEffects(post);
+     }
+-    Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount());
++    Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount(), gUserSettings.BrightnessAmount() * lightLook.brightness);
+ 
+     // ── 7. 2D HUD ─────────────────────────────────────────────────────────────
+     { RenderProfile::Scope measured(RenderProfile::Pass::UI);
+diff --git a/client/src/rhi/GL/GfxDevice.cpp b/client/src/rhi/GL/GfxDevice.cpp
+index 8cfaf4b..ef285fb 100644
+--- a/client/src/rhi/GL/GfxDevice.cpp
++++ b/client/src/rhi/GL/GfxDevice.cpp
+@@ -222,7 +222,7 @@ void Run(const Program& p, float amount, int x, int y, int w, int h) {
+ }
+ }
+ // Sombras proyectadas: Render/Backend/GL/ShadowMap.cpp.
+-void PostProcess(bool antialias, float sharpen) {
++void PostProcess(bool antialias, float sharpen, float) {   // brightness: WebGPU only
+     const bool doFxaa = antialias && Post::Ensure(Post::fxaa, Post::Fxaa);
+     const bool doSharpen = sharpen > 0.0f && Post::Ensure(Post::sharpen, Post::Sharpen);
+     if (!doFxaa && !doSharpen) return;
+diff --git a/client/src/rhi/GfxDevice.h b/client/src/rhi/GfxDevice.h
+index bd7e752..fd8cfae 100644
+--- a/client/src/rhi/GfxDevice.h
++++ b/client/src/rhi/GfxDevice.h
+@@ -16,7 +16,7 @@
+     X(void, Clear, (unsigned clearMask), (clearMask)) \
+     X(void, Flush, (), ()) \
+     X(void, ClearErrors, (), ()) \
+-    X(void, PostProcess, (bool antialias, float sharpen), (antialias, sharpen))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
++    X(void, PostProcess, (bool antialias, float sharpen, float brightness), (antialias, sharpen, brightness))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
+     X(void, ShadowCasting, (bool enabled), (enabled)) \
+     X(void, SnowCover, (int percent), (percent)) \
+     X(void, MapObjects, (bool active), (active)) \
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index 5387e42..e99ca41 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -521,9 +521,9 @@ struct Staging {
+ };
+ struct Pass {
+     bool clearColor = false, clearDepth = false;
+-    // Posproceso sobre postViewport antes de la pasada: FXAA y nitidez (> 0).
++    // Posproceso sobre postViewport antes de la pasada: FXAA, nitidez (> 0) and brightness (> 0).
+     bool antialias = false;
+-    float sharpen = 0.0f;
++    float sharpen = 0.0f, brightness = 0.0f;
+     // Efectos de cámara (Gfx::PostEffects): [0] bajo el agua, [1] tiempo,
+     // [2] ondulación, [3] aberración, [4..6] tinte, [7] viñeteado, [8] rayos,
+     // [9] bloom, [10] umbral del bloom.
+@@ -531,7 +531,7 @@ struct Pass {
+     int postViewport[4]{};
+     bool Underwater() const { return fx[0] > 0.0f; }
+     bool Bloom() const { return fx[9] > 0.0f; }
+-    bool Post() const { return antialias || sharpen > 0.0f || Underwater() || Bloom(); }
++    bool Post() const { return antialias || sharpen > 0.0f || brightness > 0.0f || Underwater() || Bloom(); }
+     bool atmosphere = false;   // niebla por profundidad antes de los dibujos de la pasada
+     bool water = false;        // mar (prueba) antes de los dibujos de la pasada
+     float color[4]{};
+@@ -588,7 +588,7 @@ struct State {
+     WGPUShaderModule postModule = nullptr;
+     WGPUBindGroupLayout postLayout = nullptr;
+     WGPUPipelineLayout postPipelineLayout = nullptr;
+-    WGPURenderPipeline postPipeline = nullptr, fxaaPipeline = nullptr;
++    WGPURenderPipeline postPipeline = nullptr, fxaaPipeline = nullptr, lightPipeline = nullptr;
+     WGPUSampler postSampler = nullptr;
+     WGPUTexture postTexture = nullptr;
+     WGPUTextureView postView = nullptr;
+@@ -1339,6 +1339,7 @@ void ReleaseObjects() {
+     if (g.postUniform) wgpuBufferRelease(g.postUniform);
+     if (g.postPipeline) wgpuRenderPipelineRelease(g.postPipeline);
+     if (g.fxaaPipeline) wgpuRenderPipelineRelease(g.fxaaPipeline);
++    if (g.lightPipeline) wgpuRenderPipelineRelease(g.lightPipeline);
+     if (g.postSampler) wgpuSamplerRelease(g.postSampler);
+     if (g.postPipelineLayout) wgpuPipelineLayoutRelease(g.postPipelineLayout);
+     if (g.postLayout) wgpuBindGroupLayoutRelease(g.postLayout);
+@@ -1441,7 +1442,8 @@ namespace {
+ const char* const PostShader = R"WGSL(
+ // amount = nitidez. Efectos de cámara: p0 = bajo el agua, tiempo, ondulación,
+ // aberración; p1 = tinte + viñeteado; p2 = rayos; viewport = la imagen 3D.
+-struct Post { amount: f32, pad0: f32, pad1: f32, pad2: f32, p0: vec4f, p1: vec4f, p2: vec4f, viewport: vec4f };
++// light, lightFxaa = brightness, in the last filter of the frame only.
++struct Post { amount: f32, light: f32, lightFxaa: f32, pad: f32, p0: vec4f, p1: vec4f, p2: vec4f, viewport: vec4f };
+ @group(0) @binding(0) var src: texture_2d<f32>;
+ @group(0) @binding(1) var<uniform> post: Post;
+ @group(0) @binding(2) var smp: sampler;
+@@ -1453,6 +1455,14 @@ fn at(p: vec2i) -> vec3f {
+     let size = vec2i(textureDimensions(src, 0));
+     return textureLoad(src, clamp(p, vec2i(0), size - 1), 0).rgb;
+ }
++// Lifts the dark parts and leaves white white; one factor for the three colors keeps their hue.
++fn lighter(c: vec3f, k: f32) -> vec3f {
++    let top = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
++    return c * (1.0 - pow(1.0 - top, 1.0 + k)) / max(top, 0.001);
++}
++@fragment fn fs_light(@builtin(position) position: vec4f) -> @location(0) vec4f {
++    return vec4f(lighter(at(vec2i(position.xy)), post.light), 1.0);
++}
+ @fragment fn fs_post(@builtin(position) position: vec4f) -> @location(0) vec4f {
+     let p = vec2i(position.xy);
+     let a = at(p + vec2i(-1, -1)); let b = at(p + vec2i(0, -1)); let c = at(p + vec2i(1, -1));
+@@ -1465,7 +1475,7 @@ fn at(p: vec2i) -> vec3f {
+     // Las diferencias muy chicas (ruido, transición entre mipmaps) se ignoran.
+     var l = 4.0 * e - b - d - f - h;
+     l = sign(l) * max(abs(l) - vec3f(0.06), vec3f(0.0));
+-    return vec4f(clamp(e + post.amount * amp * l, vec3f(0.0), vec3f(1.0)), 1.0);
++    return vec4f(lighter(clamp(e + post.amount * amp * l, vec3f(0.0), vec3f(1.0)), post.light), 1.0);
+ }
+ fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
+ fn sampleAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).rgb; }
+@@ -1501,14 +1511,14 @@ fn sampleAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).r
+     let lmin = min(m, min(min(nw, ne), min(sw, se)));
+     let lmax = max(m, max(max(nw, ne), max(sw, se)));
+     // Sólo bordes con contraste real: las texturas quedan intactas.
+-    if (lmax - lmin < max(0.0625, lmax * 0.125)) { return vec4f(rgbM, 1.0); }
++    if (lmax - lmin < max(0.0625, lmax * 0.125)) { return vec4f(lighter(rgbM, post.lightFxaa), 1.0); }
+     var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+     let reduce = max((nw + ne + sw + se) * 0.03125, 1.0 / 128.0);
+     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), vec2f(-8.0), vec2f(8.0)) * texel;
+     let a = 0.5 * (sampleAt(uv + dir * (1.0 / 3.0 - 0.5)) + sampleAt(uv + dir * (2.0 / 3.0 - 0.5)));
+     let b = a * 0.5 + 0.25 * (sampleAt(uv - dir * 0.5) + sampleAt(uv + dir * 0.5));
+     let lb = lum(b);
+-    return vec4f(select(b, a, lb < lmin || lb > lmax), 1.0);
++    return vec4f(lighter(select(b, a, lb < lmin || lb > lmax), post.lightFxaa), 1.0);
+ }
+ )WGSL";
+ 
+@@ -1567,9 +1577,11 @@ bool EnsurePost(unsigned width, unsigned height) {
+     if (!g.postPipeline || g.postFormat != format) {
+         if (g.postPipeline) wgpuRenderPipelineRelease(g.postPipeline);
+         if (g.fxaaPipeline) wgpuRenderPipelineRelease(g.fxaaPipeline);
++        if (g.lightPipeline) wgpuRenderPipelineRelease(g.lightPipeline);
+         if (g.underwaterPipeline) wgpuRenderPipelineRelease(g.underwaterPipeline);
+         g.postPipeline = PostPipeline("fs_post", format);
+         g.fxaaPipeline = PostPipeline("fs_fxaa", format);
++        g.lightPipeline = PostPipeline("fs_light", format);
+         g.underwaterPipeline = PostPipeline("fs_underwater", format);
+         g.postFormat = format;
+         if (g.postGroup) { wgpuBindGroupRelease(g.postGroup); g.postGroup = nullptr; }
+@@ -1597,7 +1609,7 @@ bool EnsurePost(unsigned width, unsigned height) {
+         d.layout = g.postLayout; d.entryCount = 3; d.entries = entries;
+         g.postGroup = wgpuDeviceCreateBindGroup(GetDevice(), &d);
+     }
+-    return g.postPipeline && g.fxaaPipeline && g.underwaterPipeline && g.postGroup;
++    return g.postPipeline && g.fxaaPipeline && g.lightPipeline && g.underwaterPipeline && g.postGroup;
+ }
+ 
+ // ── Bloom ───────────────────────────────────────────────────────────────────
+@@ -1727,7 +1739,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+     if (w <= 0 || h <= 0 || !EnsurePost(width, height)) return;
+     const float* fx = pass.fx;
+     const float uniform[PostUniformSize / 4] = {
+-        pass.sharpen, 0, 0, 0,
++        pass.sharpen, pass.brightness, pass.sharpen > 0.0f ? 0.0f : pass.brightness, 0,
+         fx[0], fx[1], fx[2], fx[3],
+         fx[4], fx[5], fx[6], fx[7],
+         fx[8], 0, 0, 0,
+@@ -1788,6 +1800,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+     };
+     if (pass.antialias) run(g.fxaaPipeline);
+     if (pass.sharpen > 0.0f) run(g.postPipeline);
++    else if (!pass.antialias && pass.brightness > 0.0f) run(g.lightPipeline);
+ }
+ 
+ // ── Niebla por profundidad ──────────────────────────────────────────────────
+@@ -3478,12 +3491,13 @@ void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
+ void MapObjects(bool active) { g.mapObjects = active; }
+ void SnowCover(int percent) { g.snowCover = percent; }
+ // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
+-void PostProcess(bool antialias, float sharpen) {
++void PostProcess(bool antialias, float sharpen, float brightness) {
+     if (!g.ready) return;
+     g.passes.emplace_back();
+     auto& pass = g.passes.back();
+     pass.antialias = antialias;
+     pass.sharpen = sharpen;
++    pass.brightness = brightness;
+     std::memcpy(pass.fx, g.postFx, sizeof(pass.fx));
+     std::memset(g.postFx, 0, sizeof(g.postFx));
+     std::memcpy(pass.postViewport, RenderState::Get().viewport, sizeof(pass.postViewport));
+diff --git a/client/src/scenes/v097/Scene_CharSelect.cpp b/client/src/scenes/v097/Scene_CharSelect.cpp
+index d305450..35ecaae 100644
+--- a/client/src/scenes/v097/Scene_CharSelect.cpp
++++ b/client/src/scenes/v097/Scene_CharSelect.cpp
+@@ -313,7 +313,7 @@ int Scene_CharSelect(void)
+         RenderParticles();                    // ItemDrop_Render_2
+         Gfx::PopMatrix();
+         // DESVIACION: antialiasing y nitidez opcionales sobre la imagen 3D.
+-        Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount());
++        Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount(), gUserSettings.BrightnessAmount());
+         GL_Begin2D();                    // GL_SetupOrtho2D
+         Gfx::Color3f(1.0f, 1.0f, 1.0f);
+         GL_SetBlendSrcOver('\x01');
+diff --git a/client/src/scenes/v097/Scene_Login.cpp b/client/src/scenes/v097/Scene_Login.cpp
+index 4cf7133..058c1cd 100644
+--- a/client/src/scenes/v097/Scene_Login.cpp
++++ b/client/src/scenes/v097/Scene_Login.cpp
+@@ -141,7 +141,7 @@ uint Scene_Login(void)
+     RenderParticles();    // RenderParticles
+     Gfx::PopMatrix();     // balancea BeginSprite
+     // DESVIACION: antialiasing y nitidez opcionales sobre la imagen 3D.
+-    Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount());
++    Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount(), gUserSettings.BrightnessAmount());
+     GL_Begin2D();    // BeginBitmap — setup 2D ortho
+ 
+     // ── Font / color setup ────────────────────────────────────────────────────
