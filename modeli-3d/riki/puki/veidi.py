@@ -193,7 +193,7 @@ def elf(content, drawings, out):
     def hips(s):
         r = pair(plates((0, 1, 118), 13.6, (40, 76), 10, 15, 18, 2, 11), THIGH)
         return r + pair(plates((0, 1, 121), 13.4, (20, 56, 92, 128, 164), 9.5, 9, 26, 2, 10.6), (PELVIS, PELVIS))
-    s.piece('Pant', hips)
+    s.piece('Pant', hips, (), lambda p, b, f: 'test2_r' in f.lower())     # the glowing veil cuts through the legs
 
     def hands(s):
         arm = Shape()
