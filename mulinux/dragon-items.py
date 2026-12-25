@@ -2,7 +2,8 @@
 """The dragon sets on the server: dragon-items.py <Data> [off]
 
 Adds new rows beside the game's own, which stay as they are:
-  Item/Item.txt                  three sets, sword, staff, shield, bow (indexes from 100)
+  Item/Item.txt                  three sets, sword, staff, shield, bow, wings (indexes from 100)
+  Items/12-wings.toml            what the wings do and their place in the bag
   Monster/Monster.txt            the trader
   Maps/00-Lorencia/Spawns.toml   where the trader stands
   ShopManager.txt, Shop/040 ...  what the trader sells
@@ -42,13 +43,25 @@ WEAPONS = {
     5: ('0 0 1 4 1 1 0', 'Dragonfire Staff', '100 46 48 30 0 91 92 0 52 16 0 0 3 1 0 0 1', '05,009', 'StaffPuki01'),
     6: ('1 18 2 2 1 1 0', 'Dragonhead Shield', '60 14 60 60 0 120 40 0 0 4 0 1 0 1', '06,013', 'ShieldPuki01'),
 }
+# Wings: name, width, height, defense, classes, the item they behave like, model, how far
+# down and how large they are in the squares of the bag.
+# Their power is that of the game's first wings (level 180, 12% and 2% a level).
+WINGS = {
+    100: ('Dragonlord Wings', 3, 3, 20, (0, 1, 0, 1), '12,002', 'WingPuki01', -.061, .00125),       # Wings of Satan
+    101: ('Dragon Mage Wings', 3, 2, 10, (1, 0, 0, 1), '12,001', 'WingPuki02', -.050, .00105),      # Wings of Heaven
+    102: ('Dragon Huntress Wings', 3, 2, 10, (0, 0, 1, 0), '12,000', 'WingPuki03', -.005, .00105),  # Wings of Elf
+}
+WING_PRICE = 10000000
+WING = ('%d = { wing = { defense = 3, inc_damage = [12, 2], dec_damage = [12, 2] }, '
+        'inventory = { position = [0, %.3f], rotation = [270, -10, 0], scale = %.5f } } # ' + MARK)
 # The light of +7 and more: embers, dim enough to leave the steel black.
 GLOW = '150\t42\t8'
 # Where each lies in the shop: 8 columns, 15 rows.
 SHELF = [(7, 100, 0, 0), (8, 100, 0, 2), (9, 100, 0, 5), (10, 100, 0, 7), (11, 100, 0, 9), (6, 100, 0, 11),
          (7, 101, 2, 0), (8, 101, 2, 2), (9, 101, 2, 5), (10, 101, 2, 7), (11, 101, 2, 9),
          (7, 102, 4, 0), (8, 102, 4, 2), (9, 102, 4, 5), (10, 102, 4, 7), (11, 102, 4, 9),
-         (0, 100, 6, 0), (5, 100, 7, 0), (4, 100, 6, 4)]
+         (0, 100, 6, 0), (5, 100, 7, 0), (4, 100, 6, 4),
+         (12, 100, 2, 11), (12, 101, 5, 11), (12, 102, 5, 13)]
 
 
 def rows():
@@ -66,6 +79,9 @@ def rows():
                 '%02d,%03d' % (section, base), '"%s"' % FOLDER, '"%s%s01"' % (model, tag), GLOW])))
     for section, (before, name, after, base, model) in WEAPONS.items():
         out[section] = ['\t'.join(['100', *before.split(), '"%s"' % name, *after.split(), base, '"%s"' % FOLDER, '"%s"' % model, GLOW])]
+    out[12] = ['\t'.join(map(str, [index, 7, 0, width, height, 1, 1, 0, '"%s"' % name, 100, defense, 200, 180, 0, 0, 0, WING_PRICE, *classes,
+                                   base, '"%s"' % FOLDER, '"%s"' % model, GLOW]))
+               for index, (name, width, height, defense, classes, base, model, *_) in WINGS.items()]
     return out
 
 
@@ -109,6 +125,12 @@ def items(data):
         f.lines[end:end] = new
     f.save()
 
+    f = Text(data, 'Items/12-wings.toml')
+    known = {m.group(1) for m in (re.match(r'\s*\[?"?(\d+)"?\s*[]=]', line) for line in f.lines) if m}
+    first = next((i for i, line in enumerate(f.lines) if line.startswith('[')), len(f.lines))      # a line below a [table] would be a part of it
+    f.lines[first:first] = [WING % (index, *row[-2:]) for index, row in WINGS.items() if str(index) not in known]
+    f.save()
+
 
 def trader(data, on):
     f = Text(data, 'Monster/Monster.txt')
@@ -136,7 +158,7 @@ def trader(data, on):
     if on:
         # Section, index, level, durability, skill, luck, option, excellent, column, row.
         text = '\n'.join(['//Index\tLevel\tDur\tSkill\tLuck\tOption\tExcOp\tSlotX\tSlotY'] +
-                         ['%d %d 0 -1 1 1 4 0 %d %d' % place for place in SHELF] + ['end'])
+                         ['%d %d 0 -1 %s 0 %d %d' % (section, index, '0 1 0' if section == 12 else '1 1 4', x, y) for section, index, x, y in SHELF] + ['end'])
         if not os.path.exists(path) or open(path).read() != text:
             with open(path, 'w', newline='\n') as f:
                 f.write(text)

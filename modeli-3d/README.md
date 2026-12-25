@@ -10,7 +10,7 @@ Mu-Linux 0.97k spēles modeļi savā formātā: formas, detaļas un krāsas tie�
 
 ## Pūķu komplekti (papildu mantas)
 
-`spele/Content/set/puki/` – jauni priekšmeti blakus oriģinālajiem: Dragonlord (karavīrs), Dragon Mage (burvis), Dragon Huntress (elfa), Dragonfang Sword, Dragonhead Shield, Dragonfire Staff, Twin Dragon Bow un tirgotājs "Dragon Trader". Zvīņas, pūķa galvas, ragi un asmens ņemti no `MU-Zvinas` zīmējumiem. Oriģinālie priekšmeti nav mainīti.
+`spele/Content/set/puki/` – jauni priekšmeti blakus oriģinālajiem: Dragonlord (karavīrs), Dragon Mage (burvis), Dragon Huntress (elfa), Dragonfang Sword, Dragonhead Shield, Dragonfire Staff, Twin Dragon Bow, spārni Dragonlord Wings, Dragon Mage Wings, Dragon Huntress Wings un tirgotājs "Dragon Trader". Zvīņas, pūķa galvas, ragi un asmens ņemti no `MU-Zvinas` zīmējumiem. Oriģinālie priekšmeti nav mainīti.
 
 Serverim tos pievieno `mulinux/dragon-items.py` (jaunas rindas ar numuriem no 100, tirgotājs Lorencijā 131, 131, veikals 40); `install.sh` to izdara pats. Tirgotāju noņem `install.sh dragons off`, atliek `install.sh dragons on`. Jau nopirktās mantas paliek.
 
@@ -18,7 +18,9 @@ Failus no jauna uztaisa šādi:
 
     python3 riki/puki/viss.py <Mu-Linux>/client/bin/Client/Content <MU-Zvinas mape> spele/Content/set/puki
 
-`lapa.py` taisa tekstūru lapu no zīmējumiem, `forma.py` pamatformas, `komplekti.py` un `veidi.py` bruņas, `ieroci.py` ieročus.
+`lapa.py` taisa tekstūru lapu no zīmējumiem, `forma.py` pamatformas, `komplekti.py` un `veidi.py` bruņas, `ieroci.py` ieročus, `sparni.py` spārnus.
+
+Spārni kustas kā spēles pirmie spārni (Wing04–Wing06), bet ar vairāk locītavām, lai lielā virsma nelūzt. Serverī tie ir rindas 100–102 failos `Item/Item.txt` un `Items/12-wings.toml` (spēle pieļauj kopā 7 papildu spārnus): vajag 180. līmeni, spēks kā pirmajiem spārniem, cena 10 000 000 Zen.
 
 ## Rīki
 

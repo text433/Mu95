@@ -1,8 +1,8 @@
 """viss.py <Content> <drawings> <out>: everything of the dragon sets, ready for the game: python3 viss.py .../Client/Content <MU-Zvinas> ../../spele/Content/set/puki
 
-The three sets, the weapons and the trader who sells them, with their pictures as .ozj/.ozt. mulinux/dragon-items.py puts them on the server."""
+The three sets, the weapons, the wings and the trader who sells them, with their pictures as .ozj/.ozt. mulinux/dragon-items.py puts them on the server."""
 from komplekti import *
-import shutil, tempfile, mufiles, veidi, ieroci
+import shutil, tempfile, mufiles, veidi, ieroci, sparni
 from lapa import ember
 
 
@@ -75,6 +75,8 @@ if __name__ == '__main__':
             print(make.__name__, make(content, drawings, tmp).count)
         for make in (ieroci.sword, ieroci.staff, ieroci.shield, ieroci.bow):
             make(content, drawings, tmp)
+        for make in (sparni.knight, sparni.wizard, sparni.elf):
+            make(content, s, tmp)
         trader(content, tmp)
         pictured(content, tmp)
         skins(tmp)

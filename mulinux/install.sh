@@ -154,7 +154,7 @@ server_ready() {
 # an "if"), so each step says what happens when it fails.
 dragons() {
   local work="$DIR/build/data" data=/opt/mu/Data changed file
-  local files=(Item/Item.txt Monster/Monster.txt Maps/00-Lorencia/Spawns.toml ShopManager.txt)
+  local files=(Item/Item.txt Items/12-wings.toml Monster/Monster.txt Maps/00-Lorencia/Spawns.toml ShopManager.txt)
   local shop="Shop/040 - Dragon Trader.txt"
   rm -rf "$work"; mkdir -p "$work/Shop" || return 1
   compose exec -T mu-server tar -c -C $data "${files[@]}" > "$work.tar" && tar -x -C "$work" -f "$work.tar" || return 1
