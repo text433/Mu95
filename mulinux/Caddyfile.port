@@ -19,7 +19,8 @@
 	@client path /jugar/ /jugar/main* /jugar/game/files.txt
 	encode @client gzip
 	# Pictures with transparency are plain TGA and models are plain numbers: half the size or less on the way.
-	@plain path *.ozt *.bmd
+	# Sounds and fonts are smaller too.
+	@plain path *.ozt *.bmd *.wav *.ttf
 	encode @plain {
 		gzip
 		match {

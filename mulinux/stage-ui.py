@@ -63,6 +63,12 @@ def main():
                 first = 'b' if path.rsplit('-ui.', 1)[0].lower() in boot else ''
             shutil.copyfile(source, target)
             table[path] = [str(os.path.getsize(source)), first, version(source)]
+    # Not needed to start, so no longer waited for: sounds ("s", fetched right after the login's files) and the dances.
+    for path, row in table.items():
+        if row[1] == 'b' and re.search(r'^Content/audio/sound/(?!interface/)', path, re.I):
+            row[1] = 's'
+        elif path.lower().endswith('/customanim.bmd'):
+            row[1] = ''
     lines = sorted(('\t'.join([path, *row]) for path, row in table.items()), key=str.lower)
     with open(index, 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')

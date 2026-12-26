@@ -1,0 +1,671 @@
+diff --git a/client/src/assets/model/Model_CustomAnim.cpp b/client/src/assets/model/Model_CustomAnim.cpp
+index 5c0694c..965b523 100644
+--- a/client/src/assets/model/Model_CustomAnim.cpp
++++ b/client/src/assets/model/Model_CustomAnim.cpp
+@@ -16,6 +16,7 @@
+ #include "assets/model/BMDFileTypes.h"
+ #include "assets/model/Model_CustomAnim.h"
+ #include "render/Texture/Texture.h"
++#include "platform/IFileSystem.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include <vector>
+@@ -136,6 +137,23 @@ bool CustomAnim_EndsOnFinish(int action)
+     return e >= 0 && !CustomAnim_IsLoop(e);
+ }
+ 
++namespace {
++bool s_coming = false, s_failed = false;
++}
++
++bool CustomAnim_Coming() { return s_coming; }
++
++bool CustomAnim_Request()
++{
++    if (!s_emotes.empty()) return true;
++    if (s_failed) return false;
++    char hdPath[300];
++    s_coming = !Platform::GetFileSystem().Ready(Texture_HDAssetPath("Data\\Player\\CustomAnim.bmd", hdPath, sizeof(hdPath)));
++    if (s_coming) return false;
++    s_failed = CustomAnim_AppendToPlayer() == 0;
++    return !s_failed;
++}
++
+ int CustomAnim_AppendToPlayer()
+ {
+     if (!s_emotes.empty()) return (int)s_emotes.size();  // ya cargados
+diff --git a/client/src/assets/model/Model_CustomAnim.h b/client/src/assets/model/Model_CustomAnim.h
+index 9090d6d..8341de5 100644
+--- a/client/src/assets/model/Model_CustomAnim.h
++++ b/client/src/assets/model/Model_CustomAnim.h
+@@ -6,6 +6,11 @@
+ // Anexa las acciones del archivo al modelo del jugador (slot 390).
+ // Devuelve la cantidad anexada (0 si no hay archivo o no es compatible).
+ int  CustomAnim_AppendToPlayer();
++// In the browser the file (15 MB) comes with the first emote that is asked for or seen: true once the emotes
++// are in, false while they are on their way (its download starts here) or if there are none.
++bool CustomAnim_Request();
++// The download is on its way.
++bool CustomAnim_Coming();
+ // Indice de la primera accion propia dentro del modelo (-1 si no hay).
+ int  CustomAnim_FirstAction();
+ // Enlaza el emote `emote` a un canal libre del modelo y devuelve el indice de
+diff --git a/client/src/assets/model/PlayerModels.cpp b/client/src/assets/model/PlayerModels.cpp
+index 2e8aa96..db3b26a 100644
+--- a/client/src/assets/model/PlayerModels.cpp
++++ b/client/src/assets/model/PlayerModels.cpp
+@@ -107,7 +107,9 @@ void __cdecl Model_LoadPlayerAndItemMeshes(void)
+     }
+ 
+     // Acciones propias (Data/Player/CustomAnim.bmd), anexadas al final del jugador.
++#ifndef __EMSCRIPTEN__
+     CustomAnim_AppendToPlayer();
++#endif
+ 
+     // Lock animation state machine
+     SetAttackSpeed();
+diff --git a/client/src/net/Recv/Recv_Combat.cpp b/client/src/net/Recv/Recv_Combat.cpp
+index ab66e8d..6ab4968 100644
+--- a/client/src/net/Recv/Recv_Combat.cpp
++++ b/client/src/net/Recv/Recv_Combat.cpp
+@@ -475,6 +475,7 @@ void NetRecv_18(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     case 136: SetAnim(slot, 73); break;   // Dance (COME_UP en 5.2)
+     default:
+         // Emotes propios (CustomAnim.bmd): 137 + n, enlazados a un canal del modelo.
++        if (action >= 137 && !CustomAnim_Request() && CustomAnim_Coming()) break;
+         if (action >= 137 && action - 137 < CustomAnim_Count()) {
+             const int channel = CustomAnim_Acquire(action - 137);
+             if (channel >= 0) { SetAnim(slot, (BYTE)channel); EmoteSound_Start(slot, action - 137); }
+diff --git a/client/src/platform/IAudio.h b/client/src/platform/IAudio.h
+index ad7dfb5..482884e 100644
+--- a/client/src/platform/IAudio.h
++++ b/client/src/platform/IAudio.h
+@@ -13,6 +13,8 @@ public:
+     virtual void SetVolume(int slot, int channel, int32_t hundredthsDb) = 0;
+     // Espacio del oyente: (-X rotada, 0, -Y rotada), escala 0.004; aplicar inmediatamente.
+     virtual void SetPosition(int slot, int channel, float x, float y, float z) = 0;
++    // Once per frame in the browser: starts the sounds that were waiting for their file.
++    virtual void Update() = 0;
+     virtual void Shutdown() = 0;
+ };
+ IAudio& GetAudio();
+diff --git a/client/src/platform/IFileSystem.h b/client/src/platform/IFileSystem.h
+index de7adeb..55201e1 100644
+--- a/client/src/platform/IFileSystem.h
++++ b/client/src/platform/IFileSystem.h
+@@ -18,6 +18,8 @@ public:
+     // Crea un directorio de salida; acepta un directorio ya existente.
+     virtual bool EnsureDirectory(const char* path) = 0;
+     virtual bool Exists(const char* path) = 0;
++    // In the browser: whether Open would answer without a download; if not, the download starts.
++    virtual bool Ready(const char* path) = 0;
+     // Capa donde está `path` (Platform/ContentLayers.h: 0 = la que más gana),
+     // mirando sólo hasta `maxLayer`; -1 si no está. Sin capas, Data es la 0.
+     virtual int FindLayer(const char* path, int maxLayer) = 0;
+diff --git a/client/src/platform/SDL3/SDLAudio.cpp b/client/src/platform/SDL3/SDLAudio.cpp
+index ff0c1e2..ec083bc 100644
+--- a/client/src/platform/SDL3/SDLAudio.cpp
++++ b/client/src/platform/SDL3/SDLAudio.cpp
+@@ -6,6 +6,8 @@
+ #include <cmath>
+ #include <cstring>
+ #include <limits>
++#include <chrono>
++#include <string>
+ 
+ namespace Platform {
+ namespace {
+@@ -17,6 +19,12 @@ struct Buffer {
+     ma_sound sound{};
+     bool decoded = false;
+     bool ready = false;
++    // In the browser a sound's file comes when it is first played (or before, from the page's queue).
++    std::string later;             // its path until then
++    bool spatial = false, wanted = false, loop = false;
++    std::chrono::steady_clock::time_point asked{};
++    int32_t volume = 0;
++    float position[3] = {-2.0f, 0.0f, 2.0f};
+ };
+ // Sólo PCM WAV, como CWaveFile_Open (0x00404E90); DS3D requiere mono.
+ bool IsPCM(const std::vector<unsigned char>& bytes, bool spatial) {
+@@ -40,6 +48,24 @@ class SDLAudio final : public IAudio {
+     ma_engine engine{};
+     bool initialized = false;
+     std::array<Buffer, kSlots> buffers{};
++    int waiting = 0;
++
++    // The buffer of a sound left for later, if its file is here.
++    bool Load(int slot) {
++        auto& buffer = buffers[slot];
++        if (buffer.later.empty() || !GetFileSystem().Ready(buffer.later.c_str())) return false;
++        const std::string path = std::move(buffer.later);
++        buffer.later.clear();
++        const float position[3] = {buffer.position[0], buffer.position[1], buffer.position[2]};
++        if (OpenBuffer(slot, path.c_str(), buffer.spatial) != 0) return false;
++        SetVolume(slot, 0, buffer.volume);
++        if (buffer.spatial) SetPosition(slot, 0, position[0], position[1], position[2]);
++        return true;
++    }
++    void Want(Buffer& buffer, bool wanted) {
++        waiting += int(wanted) - int(buffer.wanted);
++        buffer.wanted = wanted;
++    }
+ public:
+     int32_t Initialize(void*) override {
+         if (initialized) return 0;
+@@ -54,6 +80,16 @@ public:
+     }
+     int32_t CreateBuffer(int slot, const char* path, int, bool spatial) override {
+         if (!initialized || slot < 0 || slot >= kSlots || buffers[slot].ready) return kFailure;
++#ifdef __EMSCRIPTEN__
++        if (!GetFileSystem().Exists(path)) return kFailure;
++        buffers[slot].later = path;
++        buffers[slot].spatial = spatial;
++        return 0;
++#else
++        return OpenBuffer(slot, path, spatial);
++#endif
++    }
++    int32_t OpenBuffer(int slot, const char* path, bool spatial) {
+         auto& buffer = buffers[slot];
+         FILE* file = GetFileSystem().Open(path, "rb");
+         if (!file) return kFailure;
+@@ -89,12 +125,32 @@ public:
+     }
+     int32_t Play(int slot, uint32_t channel, bool loop) override {
+         // IDA: FillBuffer (0x00404A00) es vacío; sólo existe el canal 0.
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return kFailure;
++        if (slot < 0 || slot >= kSlots || channel != 0) return kFailure;
++        if (!buffers[slot].ready && !Load(slot)) {
++            auto& buffer = buffers[slot];
++            if (buffer.later.empty()) return kFailure;
++            buffer.loop = loop;
++            buffer.asked = std::chrono::steady_clock::now();
++            Want(buffer, true);
++            return 0;
++        }
+         auto& sound = buffers[slot].sound;
+         ma_sound_set_looping(&sound, loop);
+         return ma_sound_start(&sound) == MA_SUCCESS ? 0 : kFailure;
+     }
++    void Update() override {
++        if (!waiting) return;
++        for (int slot = 0; slot < kSlots; ++slot) {
++            auto& buffer = buffers[slot];
++            if (!buffer.wanted || (!Load(slot) && !buffer.later.empty())) continue;
++            Want(buffer, false);
++            // A blow that is heard a second later is worse than none.
++            if (buffer.ready && (buffer.loop || std::chrono::steady_clock::now() - buffer.asked < std::chrono::seconds(1)))
++                Play(slot, 0, buffer.loop);
++        }
++    }
+     void Stop(int slot) override {
++        if (slot >= 0 && slot < kSlots) Want(buffers[slot], false);
+         if (slot < 0 || slot >= kSlots || !buffers[slot].ready) return;
+         auto& sound = buffers[slot].sound;
+         ma_sound_stop(&sound);
+@@ -107,16 +163,22 @@ public:
+         if (buffer.ready) { ma_sound_uninit(&buffer.sound); buffer.ready = false; }
+         if (buffer.decoded) { ma_decoder_uninit(&buffer.decoder); buffer.decoded = false; }
+         std::vector<unsigned char>().swap(buffer.bytes);
++        buffer.later.clear();
++        Want(buffer, false);
+         return 0;
+     }
+     void SetVolume(int slot, int channel, int32_t hundredthsDb) override {
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return;
+-        if (hundredthsDb < -10000 || hundredthsDb > 0) return;
++        if (slot < 0 || slot >= kSlots || channel != 0 || hundredthsDb < -10000 || hundredthsDb > 0) return;
++        buffers[slot].volume = hundredthsDb;
++        if (!buffers[slot].ready) return;
+         const float gain = hundredthsDb == -10000 ? 0.0f : std::pow(10.0f, hundredthsDb / 2000.0f);
+         ma_sound_set_volume(&buffers[slot].sound, gain);
+     }
+     void SetPosition(int slot, int channel, float x, float y, float z) override {
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return;
++        if (slot < 0 || slot >= kSlots || channel != 0) return;
++        auto& kept = buffers[slot].position;
++        kept[0] = x; kept[1] = y; kept[2] = z;
++        if (!buffers[slot].ready) return;
+         // IAudio usa +Z hacia delante (DirectSound); miniaudio usa -Z. Sin diferir.
+         ma_sound_set_position(&buffers[slot].sound, x, y, -z);
+     }
+diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
+index cb2f676..67460ff 100644
+--- a/client/src/platform/SDL3/SDLFileSystem.cpp
++++ b/client/src/platform/SDL3/SDLFileSystem.cpp
+@@ -154,6 +154,14 @@ public:
+             if (!Resolve(candidate.path.c_str()).empty()) return true;
+         return !Resolve(path).empty();
+     }
++    bool Ready(const char* path) override {
++        for (const auto& candidate : ContentLayers::Candidates(path)) {
++            const auto resolved = Resolve(candidate.path.c_str());
++            if (!resolved.empty()) return WebFiles::Ready(resolved.string());
++        }
++        const auto resolved = Resolve(path);
++        return resolved.empty() || WebFiles::Ready(resolved.string());
++    }
+     int FindLayer(const char* path, int maxLayer) override {
+         const auto candidates = ContentLayers::Candidates(path);
+         if (candidates.empty()) return maxLayer >= 0 && !Resolve(path).empty() ? 0 : -1;
+diff --git a/client/src/platform/Web/WebFiles.cpp b/client/src/platform/Web/WebFiles.cpp
+index c4b72f5..c7d7f97 100644
+--- a/client/src/platform/Web/WebFiles.cpp
++++ b/client/src/platform/Web/WebFiles.cpp
+@@ -29,10 +29,32 @@ EM_ASYNC_JS(int, mu_web_fetch, (const char* rawPath), {
+     return (await Module.muFetch(path, true)) ? 1 : 0;
+ });
+ 
++EM_JS(int, mu_web_here, (const char* rawPath), {
++    const pending = Module.muPending;
++    if (!pending) return 1;
++    const path = PATH_FS.resolve(UTF8ToString(rawPath).split(String.fromCharCode(92)).join('/'));
++    if (pending.has(path)) return 0;
++    if (Module.muTouch) Module.muTouch(path);
++    return 1;
++});
++EM_JS(int, mu_web_ready, (const char* rawPath), {
++    const pending = Module.muPending;
++    if (!pending) return 1;
++    const path = PATH_FS.resolve(UTF8ToString(rawPath).split(String.fromCharCode(92)).join('/'));
++    if (!pending.has(path)) { if (Module.muTouch) Module.muTouch(path); return 1; }
++    const asked = Module.muAsked || (Module.muAsked = new Set());
++    if (asked.has(path)) return 0;
++    asked.add(path);
++    Module.muFetch(path, true).then(() => asked.delete(path));
++    return 0;
++});
++
+ namespace Platform::WebFiles {
++bool Ready(const std::string& path) { return path.empty() || mu_web_ready(path.c_str()) != 0; }
+ bool Ensure(const std::string& path) {
+     if (path.empty()) return true;
+-    if (emscripten_is_main_runtime_thread()) return mu_web_fetch(path.c_str()) != 0;
++    // What is here needs no wait: an event of the page (a key, a tap) can't wait at all.
++    if (emscripten_is_main_runtime_thread()) return mu_web_here(path.c_str()) || mu_web_fetch(path.c_str()) != 0;
+     // Un hilo (las texturas HD se leen en hilos) no puede esperar una promesa:
+     // le pide la bajada al hilo principal, que la atiende entre cuadros, y
+     // espera a que el archivo tenga contenido.  Un archivo perezoso nace vacío
+diff --git a/client/src/platform/Web/WebFiles.h b/client/src/platform/Web/WebFiles.h
+index 024a00b..575c65f 100644
+--- a/client/src/platform/Web/WebFiles.h
++++ b/client/src/platform/Web/WebFiles.h
+@@ -11,7 +11,11 @@
+ namespace Platform::WebFiles {
+ #ifdef __EMSCRIPTEN__
+ bool Ensure(const std::string& path);
++// Without waiting, from the main thread: true when the file is here (or will never be, and opening it says so).
++// If not, its download starts.
++bool Ready(const std::string& path);
+ #else
+ inline bool Ensure(const std::string&) { return true; }
++inline bool Ready(const std::string&) { return true; }
+ #endif
+ }
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index cf33709..1ea5ea8 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -5,6 +5,7 @@
+ #include "app/config/UserSettings.h"
+ #include "platform/IWindow.h"
+ #include "platform/ITimer.h"
++#include "platform/IAudio.h"
+ #include "game/core/FrameLimiter.h"
+ #include "game/core/HeroVitals.h"
+ #include "game/core/MapManager.h"
+@@ -271,6 +272,7 @@ void Govern() {
+ void Tick() {
+     if (!Platform::GetWindow().IsCreated()) return;
+     Govern();
++    Platform::GetAudio().Update();
+     const DWORD now = Platform::GetTimer().Ticks();
+     if (now - s_lastCheck < 100) return;
+     s_lastCheck = now;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 3950c10..0be85c8 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -556,6 +556,7 @@ var Module = {
+     const folders = new Map();      // carpeta -> rutas que contiene
+     const inflight = new Map();     // ruta -> promesa de los bytes
+     const seenFolders = new Set();
++    const ON_DEMAND = /\/customanim\.bmd$/i;   // 15 MB of dances: when the first one is asked for
+     const cacheReady = ('caches' in self) ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null);
+     M.muPending = pending;
+     // Lo que ya está en el FS del juego: ruta -> { url, último uso }.  El juego
+@@ -626,7 +627,7 @@ var Module = {
+       if (seenFolders.has(folder)) return;
+       seenFolders.add(folder);
+       if (/\/audio\/|\/monster\/unused/i.test(folder)) return;
+-      const list = (folders.get(folder) || []).filter((p) => p !== path && pending.has(p));
++      const list = (folders.get(folder) || []).filter((p) => p !== path && pending.has(p) && !ON_DEMAND.test(p));
+       if (list.length) runQueue(list, 6, fetchOne);
+     };
+     M.muFetch = (path, fromGame) => {
+@@ -671,7 +672,7 @@ var Module = {
+           // abrirlo.  Los de texto chicos (.toml, .txt, .ini) se bajan ya, todos
+           // juntos: el cliente los lee al arrancar y de a uno serían cientos de
+           // idas y vueltas.
+-          const eager = [], boot = [];
++          const eager = [], boot = [], soon = [];
+           for (const line of text.split('\n')) {
+             // ruta, bytes, "b" si es del arranque, versión (hash del contenido).
+             const [path, size, flag, version] = line.split('\t');
+@@ -687,6 +688,7 @@ var Module = {
+             folders.get(folder).push(full);
+             if (/\.(toml|txt|ini)$/i.test(path) && Number(size) < 256 * 1024) eager.push(full);
+             else if (flag === 'b') boot.push(full);
++            else if (flag === 's') soon.push(full);
+           }
+           bootTotal = eager.length + boot.length;
+           // Lo que quedó en la caché de una versión anterior de un archivo (o
+@@ -700,10 +702,10 @@ var Module = {
+             while (list.length) { await M.muFetch(list.shift()); ++bootDone; showProgress(); }
+           };
+           setNote('Cargando datos…');
+-          await Promise.all(Array.from({ length: 8 }, worker(eager)));
++          await Promise.all(Array.from({ length: 16 }, worker(eager)));
+           removeRunDependency('mu-files');
+           // Lo del login sigue de fondo, aunque el jugador ya haya entrado.
+-          await Promise.all(Array.from({ length: 4 }, worker(boot)));
++          await Promise.all(Array.from({ length: 12 }, worker(boot)));
+           if (!M.muStarted) setNote('Listo');
+           // Después, todo lo demás a la caché, de a dos: primero lo que se ve
+           // (mapas, monstruos, efectos), la música al final.  Las HD sólo si
+@@ -713,7 +715,12 @@ var Module = {
+           const rank = (p) => /\/audio\/music\//i.test(p) ? 3 : /\/audio\//i.test(p) ? 2 : /\/monster\/unused/i.test(p) ? 4 : 1;
+           const rest = [...pending.keys()].filter((p) => hd || !/-hd\.[^.\/]+$/i.test(p))
+             .sort((a, b) => rank(a) - rank(b)).filter((p) => rank(p) < 4);
+-          runQueue(rest, 2, warm);
++          // The sounds come first: a game that is already running plays them as they arrive.
++          await runQueue(soon, 4, warm);
++          // The rest is some 280 MB: not over mobile data, and on a phone one file at a time, so that the game keeps the network.
++          const network = navigator.connection || {};
++          if (network.saveData || network.type === 'cellular') return;
++          runQueue(rest, isTouchClient() ? 1 : 2, warm);
+         })
+         .catch((e) => setNote('No se pudo cargar la lista de archivos (' + e.message + '). Recargá la página.'));
+     });
+diff --git a/client/src/render/WaterProfiles.cpp b/client/src/render/WaterProfiles.cpp
+index 26ec976..5460fb6 100644
+--- a/client/src/render/WaterProfiles.cpp
++++ b/client/src/render/WaterProfiles.cpp
+@@ -226,6 +226,31 @@ bool Current(int map, unsigned char mask[256 * 256 * 4], Gfx::WaterLook& look) {
+     // Sin cauces el agua se redibuja entera: el arroyo del mapa tiene la orilla
+     // en escalones de tile y no hay fondo tallado que la redondee.
+     look.redraw = !allowDeep ? Gfx::WaterRedrawAll : drape ? Gfx::WaterRedrawZones : 0.0f;
++    // The whole map is worked out when it changes and once a second. In between only the light moves,
++    // and it is read where the picture is.
++    auto light = [&](int i) {
++        const float* l = &DAT_081cb608[size_t(i) * 3];
++        const float lum = l[0] * 0.30f + l[1] * 0.55f + l[2] * 0.15f;
++        mask[size_t(i) * 4 + 3] = (unsigned char)(std::clamp(lum * 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
++    };
++    static const unsigned char* keptMask = nullptr;
++    static int keptMap = -1, keptAge = 0;
++    static float keptSum = 0.0f;
++    static bool keptAny = false;
++    float ground = 0.0f;
++    for (int i = 0; i < 256 * 256; i += 97) ground += BackTerrainHeight[i];
++    if (mask == keptMask && map == keptMap && ground == keptSum && ++keptAge < 60) {
++        if (!keptAny) return false;
++        const auto [left, right] = std::minmax_element(FrustrumX, FrustrumX + 4);
++        const auto [top, bottom] = std::minmax_element(FrustrumY, FrustrumY + 4);
++        const int x0 = (std::max)((int)*left - 4, 0), x1 = (std::min)((int)*right + 4, 255);
++        const int y0 = (std::max)((int)*top - 4, 0), y1 = (std::min)((int)*bottom + 4, 255);
++        for (int y = y0; y <= y1; ++y)
++            for (int x = x0; x <= x1; ++x) light(y * 256 + x);
++        carveActive = true;
++        return true;
++    }
++    keptMask = mask; keptMap = map; keptSum = ground; keptAge = 0;
+     // Igual que Terrain_RenderFace: el tile (x, y) usa las capas de su vértice
+     // (x, y). Si sus cuatro vértices tienen alfa 1 se pinta entero con la capa
+     // 2; si no, base = capa 1 y encima la capa 2 con el alfa de cada vértice.
+@@ -423,6 +448,7 @@ bool Current(int map, unsigned char mask[256 * 256 * 4], Gfx::WaterLook& look) {
+                     vertexLevel[i] = (unsigned char)(std::max)((int)vertexLevel[i], ground);
+                 }
+     }
++    keptAny = any;
+     if (!any) return false;
+     // El cauce se rearma sólo al cambiar de mapa (o de alturas).
+     float sum = 0.0f;
+@@ -499,9 +525,7 @@ bool Current(int map, unsigned char mask[256 * 256 * 4], Gfx::WaterLook& look) {
+             }
+             // Luz del terreno en el vértice (la que ilumina el agua original),
+             // en luminancia y a la mitad, para que entre hasta 2.
+-            const float* l = &DAT_081cb608[size_t(i) * 3];
+-            const float lum = l[0] * 0.30f + l[1] * 0.55f + l[2] * 0.15f;
+-            o[3] = (unsigned char)(std::clamp(lum * 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
++            light(i);
+         }
+     // Tiles de agua que quedan por encima de la superficie (paredes bajo los
+     // puentes, barrancas empinadas): se dibujan con la textura más común de sus
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index ade8886..4cb6669 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -528,6 +528,12 @@ struct PipelineKey {
+                uint64_t(cull != 0) << 11 | uint64_t(src) << 16 | uint64_t(dst) << 24 | uint64_t(depthFunc) << 32 | uint64_t(features) << 40;
+     }
+ };
++// What may change places in a pass: nothing passes a Fixed draw, and an Opaque one may go before a Blended one.
++enum class Order : uint8_t { Fixed, Opaque, Blended };
++Order OrderOf(const PipelineKey& key) {
++    if (!key.depthTest) return Order::Fixed;
++    return key.depthWrite && !key.blend ? Order::Opaque : Order::Blended;
++}
+ struct Draw {
+     WGPURenderPipeline pipeline;
+     WGPUBindGroup textureGroup;
+@@ -543,6 +549,7 @@ struct Draw {
+     WGPUBuffer vertexBuffer, indexBuffer;
+     uint32_t indexCount;
+     uint32_t id;   // fila de drawTable; se asigna al codificar (firstInstance)
++    Order order;
+ };
+ // Buffers de una malla BMD residente; se rehacen al cambiar su topología.
+ struct GpuMesh {
+@@ -588,6 +595,7 @@ struct State {
+     WGPUBindGroup uniformGroup = nullptr;
+     WGPUBuffer skinBuffer = nullptr, paletteBuffer = nullptr, drawBuffer = nullptr;
+     uint64_t skinCapacity = 0, paletteCapacity = 0, drawCapacity = 0;
++    std::vector<Draw> casters;         // the frame's casters, alike together
+     std::vector<uint32_t> drawTable;   // por dibujo: fila de uniforms y de skin
+     std::unordered_map<const void*, GpuMesh> meshes;
+     bool residentEnabled = true;
+@@ -1476,6 +1484,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     draw.pipeline = Pipeline(residentKey);
+     draw.caster = Caster(residentKey) && !d.shadow;   // la sombra plana no proyecta
+     draw.overWater = OverWater(residentKey);
++    draw.order = OrderOf(residentKey);
+     draw.textureGroup = TextureGroup(slot);
+     slot.usedFrame = g.frame;
+     draw.uniformOffset = UniformOffset();
+@@ -3097,6 +3106,58 @@ void EncodeWater(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
+     g.retiredGroups.push_back(group);
+ }
+ 
++// The same mesh with the same look: one instanced draw does them all. Each row of drawTable is an instance.
++bool SameMesh(const Draw& a, const Draw& b) {
++    return a.vertexBuffer && a.vertexBuffer == b.vertexBuffer && a.indexBuffer == b.indexBuffer && a.indexCount == b.indexCount &&
++           a.pipeline == b.pipeline && a.textureGroup == b.textureGroup &&
++           !std::memcmp(a.viewport, b.viewport, sizeof(a.viewport)) && !std::memcmp(a.clip, b.clip, sizeof(a.clip));
++}
++uint32_t Instances(const std::vector<Draw>& draws, size_t first) {
++    size_t end = first + 1;
++    while (end < draws.size() && SameMesh(draws[first], draws[end])) ++end;
++    return uint32_t(end - first);
++}
++// Puts the draws of [first, last) that share a mesh next to the first of them; the meshes keep their order.
++void Gather(std::vector<Draw>& draws, size_t first, size_t last) {
++    struct Look {
++        const void *pipeline, *texture, *mesh;
++        bool operator==(const Look& o) const { return pipeline == o.pipeline && texture == o.texture && mesh == o.mesh; }
++    };
++    struct Hash {
++        size_t operator()(const Look& l) const {
++            return (size_t(l.pipeline) * 31 + size_t(l.texture)) * 31 + size_t(l.mesh);
++        }
++    };
++    if (last - first < 3) return;
++    static std::unordered_map<Look, uint32_t, Hash> ranks;
++    static std::vector<std::pair<uint32_t, uint32_t>> order;
++    static std::vector<Draw> sorted;
++    ranks.clear(); order.clear(); sorted.clear();
++    for (size_t i = first; i < last; ++i) {
++        const Draw& draw = draws[i];
++        const uint32_t next = uint32_t(i - first);
++        const uint32_t rank = draw.vertexBuffer
++            ? ranks.try_emplace({draw.pipeline, draw.textureGroup, draw.vertexBuffer}, next).first->second : next;
++        order.push_back({rank, next});
++    }
++    std::sort(order.begin(), order.end());
++    for (const auto& [rank, index] : order) sorted.push_back(draws[first + index]);
++    std::copy(sorted.begin(), sorted.end(), draws.begin() + ptrdiff_t(first));
++}
++void GatherPass(std::vector<Draw>& draws) {
++    for (size_t first = 0; first < draws.size();) {
++        if (draws[first].order == Order::Fixed) { ++first; continue; }
++        size_t last = first + 1;
++        while (last < draws.size() && draws[last].order != Order::Fixed &&
++               !std::memcmp(draws[last].viewport, draws[first].viewport, sizeof(Draw::viewport)) &&
++               !std::memcmp(draws[last].clip, draws[first].clip, sizeof(Draw::clip))) ++last;
++        const auto blended = std::stable_partition(draws.begin() + ptrdiff_t(first), draws.begin() + ptrdiff_t(last),
++                                                   [](const Draw& draw) { return draw.order == Order::Opaque; });
++        Gather(draws, first, size_t(blended - draws.begin()));
++        first = last;
++    }
++}
++
+ // Pase de sombras: los dibujos marcados como proyectores, vistos desde la luz.
+ void EncodeShadows(WGPUCommandEncoder encoder) {
+     WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+@@ -3113,25 +3174,25 @@ void EncodeShadows(WGPUCommandEncoder encoder) {
+     WGPURenderPipeline lastPipeline = nullptr;
+     WGPUBindGroup lastTexture = nullptr;
+     WGPUBuffer lastVertices = nullptr, lastIndices = nullptr;
+-    for (const auto& recorded : g.passes) {
+-        for (const auto& draw : recorded.draws) {
+-            if (!draw.caster) continue;
+-            const uint8_t topology = draw.vertexBuffer ? uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4))
+-                                   : uint8_t(draw.quads ? WGPUPrimitiveTopology_TriangleList : draw.topology);
+-            const WGPURenderPipeline pipeline = CasterPipeline(topology);
+-            if (pipeline != lastPipeline) { wgpuRenderPassEncoderSetPipeline(pass, pipeline); lastPipeline = pipeline; }
+-            const WGPUBuffer vertices = draw.vertexBuffer ? draw.vertexBuffer : g.vertexBuffer;
+-            if (vertices != lastVertices) { wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE); lastVertices = vertices; }
+-            const WGPUBuffer indices = draw.vertexBuffer ? draw.indexBuffer : draw.quads ? g.indexBuffer : nullptr;
+-            if (indices && indices != lastIndices) {
+-                wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+-                lastIndices = indices;
+-            }
+-            if (draw.textureGroup != lastTexture) { wgpuRenderPassEncoderSetBindGroup(pass, 1, draw.textureGroup, 0, nullptr); lastTexture = draw.textureGroup; }
+-            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, 1, 0, 0, draw.id);
+-            else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(pass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
+-            else wgpuRenderPassEncoderDraw(pass, draw.vertexCount, 1, draw.firstVertex, draw.id);
++    for (size_t i = 0; i < g.casters.size();) {
++        const Draw& draw = g.casters[i];
++        const uint32_t instances = Instances(g.casters, i);
++        i += instances;
++        const uint8_t topology = draw.vertexBuffer ? uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4))
++                               : uint8_t(draw.quads ? WGPUPrimitiveTopology_TriangleList : draw.topology);
++        const WGPURenderPipeline pipeline = CasterPipeline(topology);
++        if (pipeline != lastPipeline) { wgpuRenderPassEncoderSetPipeline(pass, pipeline); lastPipeline = pipeline; }
++        const WGPUBuffer vertices = draw.vertexBuffer ? draw.vertexBuffer : g.vertexBuffer;
++        if (vertices != lastVertices) { wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE); lastVertices = vertices; }
++        const WGPUBuffer indices = draw.vertexBuffer ? draw.indexBuffer : draw.quads ? g.indexBuffer : nullptr;
++        if (indices && indices != lastIndices) {
++            wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
++            lastIndices = indices;
+         }
++        if (draw.textureGroup != lastTexture) { wgpuRenderPassEncoderSetBindGroup(pass, 1, draw.textureGroup, 0, nullptr); lastTexture = draw.textureGroup; }
++        if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, instances, 0, 0, draw.id);
++        else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(pass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
++        else wgpuRenderPassEncoderDraw(pass, draw.vertexCount, 1, draw.firstVertex, draw.id);
+     }
+     wgpuRenderPassEncoderEnd(pass);
+     wgpuRenderPassEncoderRelease(pass);
+@@ -3209,12 +3270,26 @@ void EncodePasses(bool last) {
+         Reserve(g.skinBuffer, g.skinCapacity, g.skins.size(), WGPUBufferUsage_Storage);
+         // Tabla de dibujos: el índice de cada dibujo va en firstInstance.
+         g.drawTable.clear();
+-        for (auto& pass : g.passes)
+-            for (auto& draw : pass.draws) {
++        g.casters.clear();
++        const auto number = [](std::vector<Draw>& draws) {
++            for (auto& draw : draws) {
+                 draw.id = uint32_t(g.drawTable.size() / 2);
+                 g.drawTable.push_back(draw.uniformOffset / uint32_t(UniformStride));
+                 g.drawTable.push_back(draw.skinOffset / uint32_t(UniformStride));
+             }
++        };
++        for (auto& pass : g.passes) {
++            if (g.shadowFrame)
++                for (const auto& draw : pass.draws)
++                    if (draw.caster) {
++                        g.casters.push_back(draw);
++                        g.casters.back().pipeline = nullptr;   // from the light they differ in the topology alone
++                    }
++            GatherPass(pass.draws);
++            number(pass.draws);
++        }
++        Gather(g.casters, 0, g.casters.size());
++        number(g.casters);
+         if (g.drawTable.empty()) g.drawTable.assign(2, 0);
+         Reserve(g.drawBuffer, g.drawCapacity, g.drawTable.size() * sizeof(uint32_t), WGPUBufferUsage_Storage);
+         Reserve(g.paletteBuffer, g.paletteCapacity, g.palette.size() * sizeof(float), WGPUBufferUsage_Storage);
+@@ -3287,7 +3362,10 @@ void EncodePasses(bool last) {
+         WGPUBuffer lastVertices = nullptr, lastIndices = nullptr;
+         int lastViewport[4]{-1, -1, -1, -1};
+         int lastClip[4]{};
+-        for (const auto& draw : pass.draws) {
++        for (size_t i = 0; i < pass.draws.size();) {
++            const Draw& draw = pass.draws[i];
++            const uint32_t instances = Instances(pass.draws, i);
++            i += instances;
+             if (std::memcmp(lastClip, draw.clip, sizeof(lastClip))) {
+                 // Como el viewport: de origen abajo a origen arriba, dentro del cuadro.
+                 int x = 0, y = 0, w = int(width), h = int(height);
+@@ -3326,7 +3404,7 @@ void EncodePasses(bool last) {
+                 wgpuRenderPassEncoderSetBindGroup(encoderPass, 1, draw.textureGroup, 0, nullptr);
+                 lastTexture = draw.textureGroup;
+             }
+-            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.indexCount, 1, 0, 0, draw.id);
++            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.indexCount, instances, 0, 0, draw.id);
+             else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
+             else wgpuRenderPassEncoderDraw(encoderPass, draw.vertexCount, 1, draw.firstVertex, draw.id);
+         }
+@@ -3703,6 +3781,7 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
+     draw.quads = quads;
+     draw.caster = ::WebGPU::Caster(key);
+     draw.overWater = ::WebGPU::OverWater(key);
++    draw.order = ::WebGPU::OrderOf(key);
+     draw.topology = uint8_t(topology);
+     std::memcpy(draw.viewport, s.viewport, sizeof(draw.viewport));
+     std::memcpy(draw.clip, s.clip, sizeof(draw.clip));
+diff --git a/client/src/ui/Chat_Gestures.cpp b/client/src/ui/Chat_Gestures.cpp
+index d976386..3ac7320 100644
+--- a/client/src/ui/Chat_Gestures.cpp
++++ b/client/src/ui/Chat_Gestures.cpp
+@@ -165,6 +165,7 @@ bool __cdecl Chat_TryFortniteCommand(const char* text)
+ {
+     if (!text || strncmp(text, "/fortnite", 9) != 0 || (text[9] != '\0' && text[9] != ' ')) return false;
+     char msg[96];
++    if (!CustomAnim_Request() && CustomAnim_Coming()) { UIChatLogWindow_AddText("", "fortnite: loading, try again in a moment", 1); return true; }
+     const int count = CustomAnim_Count();
+     if (!Hero || count <= 0) { UIChatLogWindow_AddText("", "fortnite: no hay emotes cargados", 1); return true; }
+     const char* arg = text + 9;
+diff --git a/client/src/ui/EmoteMenu.cpp b/client/src/ui/EmoteMenu.cpp
+index 6ebf4dd..a96bab5 100644
+--- a/client/src/ui/EmoteMenu.cpp
++++ b/client/src/ui/EmoteMenu.cpp
+@@ -97,6 +97,7 @@ void RenderOne(int which, int bottomY)
+ {
+     State& st = s_state[which];
+     if (!st.open) return;
++    if (which == Fortnite && !CustomAnim_Request() && CustomAnim_Coming()) return;   // it shows when they arrive
+     const std::vector<std::string>& names = Names(which);
+     if (names.empty()) { st.open = false; return; }
+     const int perPage = PerPage(which);
