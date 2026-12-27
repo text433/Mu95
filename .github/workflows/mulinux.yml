@@ -19,6 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the scripts of the server
+        run: |
+          cd mulinux
+          for script in *.sh; do bash -n "$script"; done
+          shellcheck -S error *.sh
+          python3 -m py_compile *.py
+
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: ${{ env.EMSDK_VERSION }}

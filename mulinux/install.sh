@@ -10,8 +10,12 @@
 #   bash install.sh dragons on
 #                            add a trader with new dragon sets ("off", as it is from the start,
 #                            takes him away: the game's own items only)
+#   bash install.sh backup   copy the accounts, characters and server data now (a copy is also
+#                            made every day and before every update, in ~/mulinux-test/backups)
+#   bash install.sh restore [file]
+#                            go back to a copy; without a file it lists them
 #   bash install.sh stop     stop it (accounts and characters are kept)
-#   bash install.sh remove   delete it, with its accounts and characters
+#   bash install.sh remove   delete it, with its accounts and characters (the copies stay)
 set -euo pipefail
 
 RELEASE=${MULINUX_RELEASE:-@RELEASE@}
@@ -37,6 +41,31 @@ start() {
     compose up -d --scale tunnel=0
     compose restart caddy >/dev/null 2>&1   # reads a changed Caddyfile
   else compose up -d; fi
+}
+
+running() { [ -n "$(compose ps -q --status running "$1" 2>/dev/null)" ]; }
+# The players leave first, so that the game server saves them.
+players_out() { if running mu-web; then compose stop mu-web >/dev/null 2>&1 && sleep 5; fi; }
+# Prints the path of the new copy. A container of its own, so that it also works
+# while an older installation without the backup service is being updated.
+backup() {
+  local name
+  mkdir -p "$DIR/backups" && chmod 700 "$DIR/backups"
+  name=$(COMPOSE_PROGRESS=quiet compose run --rm -T --no-deps backup now) && [ -n "$name" ] && echo "$DIR/backups/$name"
+}
+restore() {
+  local file=${1##*/} before
+  [ -f "$DIR/backups/$file" ] || die "There is no $DIR/backups/$file"
+  running mysql || die "The database is not running. Start it first: bash $DIR/install.sh"
+  players_out
+  before=$(backup) || { compose start mu-web >/dev/null 2>&1; die "Nothing was changed: the present state could not be copied first"; }
+  compose stop mu-server >/dev/null 2>&1
+  if ! COMPOSE_PROGRESS=quiet compose run --rm -T --no-deps backup restore "$file"; then
+    start >/dev/null 2>&1 || true
+    die "The copy was not put back whole. The state before it is in $before"
+  fi
+  start && server_ready || die "The game server did not start. The state before is in $before"
+  echo "Back to $file. The state before that is in $before"
 }
 
 # Who listens on the given TCP ports, if anyone.
@@ -174,7 +203,9 @@ dragons() {
     grep -vE '^ *(OK|mapa) ' "$work.log" 2>/dev/null | tail -5 >&2
     return 1
   fi
-  compose restart mu-server >/dev/null 2>&1 && server_ready
+  players_out
+  compose restart mu-server >/dev/null 2>&1; compose start mu-web >/dev/null 2>&1
+  server_ready
 }
 
 command -v docker >/dev/null || die "Docker is not installed"
@@ -182,7 +213,7 @@ docker compose version >/dev/null 2>&1 || die "The docker compose plugin is miss
 
 case "${1:-install}" in
   install) ;;
-  url|stop|remove|address|dragons) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
+  url|stop|remove|address|dragons|backup|restore) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
   url) show_url; exit ;;
   address) set_address "${2:-}" "${3:-}"; exit ;;
   dragons)
@@ -193,13 +224,19 @@ case "${1:-install}" in
       echo "The dragon trader is $2."
     else die "The dragon trader was not changed"; fi
     exit ;;
+  backup) name=$(backup) || die "The copy was not made"; echo "$name"; exit ;;
+  restore)
+    if [ -n "${2:-}" ]; then restore "$2"
+    else ls -lh "$DIR/backups" 2>/dev/null | awk '/\.tar$/ {print "  " $NF "  " $5}'
+         echo "To go back to one: bash $DIR/install.sh restore <file>"; fi
+    exit ;;
   stop) compose stop; exit ;;
   remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
             "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
             "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy" \
-            "$DIR/dragons-before.tar"
-          echo "Removed."; exit ;;
-  *) die "Unknown command: $1 (install, url, address, dragons, stop, remove)" ;;
+            "$DIR/dragons-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
+          echo "Removed. The copies of the accounts stay in $DIR/backups."; exit ;;
+  *) die "Unknown command: $1 (install, url, address, dragons, backup, restore, stop, remove)" ;;
 esac
 
 for tool in git curl tar python3 openssl; do command -v "$tool" >/dev/null || die "Missing tool: $tool"; done
@@ -208,9 +245,11 @@ free=$(df -Pm "$DIR" | awk 'NR==2{print $4}')
 [ -d "$DIR/web-client/game" ] || [ "$free" -ge 5000 ] || die "Needs about 5 GB of free disk, there are $free MB"
 
 say "Downloading the client"
-rm -rf "$DIR/build"; mkdir -p "$DIR/build"
-curl -fsSL "$FILES/mulinux-web.tar.gz" | tar -xz -C "$DIR/build"
-cp "$DIR/build/docker-compose.yml" "$DIR/build/docker-compose."{address,port}.yml "$DIR/build/"Caddyfile{,.port} "$DIR/"
+# The old one goes only when the new one is here whole.
+rm -rf "$DIR/build.new"; mkdir -p "$DIR/build.new"
+curl -fsSL "$FILES/mulinux-web.tar.gz" | tar -xz -C "$DIR/build.new"
+rm -rf "$DIR/build"; mv "$DIR/build.new" "$DIR/build"
+cp "$DIR/build/docker-compose.yml" "$DIR/build/backup.sh" "$DIR/build/docker-compose."{address,port}.yml "$DIR/build/"Caddyfile{,.port} "$DIR/"
 mv "$DIR/build/install.sh" "$DIR/install.sh"   # not cp: this may be the script that is running
 
 if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
@@ -224,6 +263,11 @@ if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
   python3 "$DIR/source/client/tools/web/stage-site.py" "$DIR/build/web" "$DIR/source/client/bin/Client" "$DIR/web-client"
   rm -rf "$DIR/source"
   echo "$COMMIT" > "$DIR/web-client/.commit"
+fi
+if [ -f "$DIR/.env" ] && running mysql; then
+  say "Copying the accounts and characters"
+  players_out
+  backup || { compose start mu-web >/dev/null 2>&1; die "The copy was not made, so nothing was updated"; }
 fi
 # The client build, the dragon interface and the phone icon.
 python3 "$DIR/build/stage-build.py" "$DIR/build/web" "$DIR/web-client"
@@ -242,6 +286,7 @@ if [ ! -f "$DIR/.env" ]; then
 fi
 
 say "Starting"
+mkdir -p "$DIR/backups"; chmod 700 "$DIR/backups"
 start
 for _ in $(seq 1 60); do
   compose exec -T mu-web wget -q -O /dev/null http://127.0.0.1:8080/jugar/ 2>/dev/null && ok=1 && break

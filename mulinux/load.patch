@@ -273,7 +273,7 @@ index c4b72f5..c7d7f97 100644
 +    const asked = Module.muAsked || (Module.muAsked = new Set());
 +    if (asked.has(path)) return 0;
 +    asked.add(path);
-+    Module.muFetch(path, true).then(() => asked.delete(path));
++    Module.muFetch(path, true).then((ok) => setTimeout(() => asked.delete(path), ok ? 0 : 30000));   // not again at once after a failure
 +    return 0;
 +});
 +
