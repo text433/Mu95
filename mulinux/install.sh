@@ -294,6 +294,10 @@ for _ in $(seq 1 60); do
 done
 [ "${ok:-}" = 1 ] || die "The web page did not start. See: docker compose -p mulinux-test logs mu-web"
 server_ready || die "The game server did not start. See: docker compose -p mulinux-test exec mu-server sh -c 'tail /opt/mu/GameServer/LOG/*/*.txt'"
+# The site starts in Spanish. English, unless its settings were already chosen on the admin page.
+# shellcheck disable=SC2016   # the password is known inside the container
+compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root MuOnline97 -e "UPDATE web_site_settings SET language = \"en\" WHERE setup_complete = 0"' \
+  || echo "The language of the site was not changed; everything else works." >&2
 dragons=$(setting DRAGONS)
 if ! dragons "${dragons:-off}"; then echo "The dragon trader was not changed; the game works all the same." >&2
 elif [ "$dragons" = on ]; then echo "The dragon trader is on."; fi
