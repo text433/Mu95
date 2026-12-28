@@ -1,0 +1,654 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 802f21f..770b9c5 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -449,7 +449,21 @@ bool  PadControls_ActionHeld(void);
+ // muestra su descripción (devuelve false y consume el click).
+ bool  TouchControls_CursorHidden(void);
+ void  TouchControls_WorldTap(void);
+-bool  TouchControls_ConfirmPickup(const void* slot);
++// What the finger asks of the item under it, on a touch screen.
++enum TouchItemTap { TOUCH_ITEM_LOOK = 0, TOUCH_ITEM_PICK = 1, TOUCH_ITEM_USE = 2 };
++int   TouchControls_ItemTap(const void* slot);
++bool  TouchControls_Dragging(void);
++// While it exists, the cursor of a drag that has not picked anything up yet is
++// where the finger came down: that is the item it is about.
++class TouchDragOrigin {
++public:
++    TouchDragOrigin();
++    ~TouchDragOrigin();
++private:
++    DWORD x, y; bool outer;
++};
++void  TouchControls_DoubleTap(void);
++bool  TouchControls_DropOnRelease(void);
+ void  __cdecl Mouse_UpdateHoverTargets(void);                                    // IDA: FUN_004b0310
+ char  __cdecl SelectSkillByHotkey(int number);                              // SelectSkillByHotkey (0x4B0E80)
+ void  __cdecl Chat_InputTick(void);
+@@ -710,6 +724,8 @@ void  __cdecl Party_MatchEntityNames(void); // IDA: FUN_004afb00
+ char  __cdecl Party_HPBar_HoverCheck(void);        // SecondPassword_IsActive
+ 
+ // ── Char menu builder helpers (RenderHelpWindow) ──────────────────────────────────
++struct TextListBox { float x, y, w, h; };
++extern TextListBox gTextListBox, gTextListBeside;
+ void  __cdecl CharMenu_RenderTextList(int, int, int, int, int, int);  // DrawItemInfoBox(x, y, count, fixedWidth, iSort, drawBox)
+ void  __cdecl ItemHelp_RequireClass(const BYTE* class_data);            // build class info block
+ void  __cdecl CharMenu_RenderStatRow(int column, unsigned char *format, int *value, const char *widthRef, int y, int kind); // IDA: sub_4C2C10 columna de valores de la ayuda F1
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 93c6928..0e4e851 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -20,6 +20,7 @@
+ #include <string.h>
+ #include "ui/AccountWindow.h"
+ #include "ui/DuelWindow.h"
++#include "game/item/RightClickMove.h"
+ 
+ 
+ extern "C" int __cdecl GetScreenWidth(void);
+@@ -898,16 +899,45 @@ static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
+ 
+ bool TouchControls_CursorHidden(void) { return gWindow.IsTouchHud() && s_cursorHidden; }
+ 
+-bool TouchControls_ConfirmPickup(const void* slot) {
+-    if (!gWindow.IsTouchHud()) return true;
++// Items on a touch screen: one tap shows the item, two taps use, wear or take
++// it off, and dragging it with the finger carries it to where it is let go.
++static bool s_itemDragged = false, s_doubleTap = false;
++void TouchControls_DoubleTap(void) { s_doubleTap = true; }
++static bool s_atDragOrigin = false;
++bool TouchControls_Dragging(void) {
++    return s_atDragOrigin || gWindow.IsTouchHud() && MouseLButton != 0 &&
++        abs((int)MouseX - (int)DAT_055ca03c) + abs((int)MouseY - (int)DAT_055ca040) >= 10;
++}
++TouchDragOrigin::TouchDragOrigin() : x(MouseX), y(MouseY), outer(s_atDragOrigin) {
++    if (outer || (int)pPickedItemKey > 0 || !TouchControls_Dragging()) return;
++    s_atDragOrigin = true;
++    MouseX = DAT_055ca03c; MouseY = DAT_055ca040;
++}
++TouchDragOrigin::~TouchDragOrigin() { MouseX = x; MouseY = y; s_atDragOrigin = outer; }
++int TouchControls_ItemTap(const void* slot) {
+     static const void* lastSlot = nullptr;
+     static DWORD lastTick = 0;
+-    const DWORD now = Platform::GetTimer().Ticks();
+-    const bool second = slot == lastSlot && now - lastTick < 700;
+-    lastSlot = second ? nullptr : slot;
+-    lastTick = now;
+-    if (!second) MouseLButtonPush = 0;
+-    return second;
++    const bool twice = s_doubleTap;
++    if (MouseLButtonPush != 0) {
++        s_doubleTap = false;
++        const DWORD now = Platform::GetTimer().Ticks();
++        const bool recent = now - lastTick < 1000;
++        // With few frames a second both taps may come as one push.
++        const bool second = recent && lastSlot ? slot == lastSlot : twice;
++        lastSlot = second ? nullptr : slot;
++        lastTick = now;
++        MouseLButtonPush = 0;
++        return second ? TOUCH_ITEM_USE : TOUCH_ITEM_LOOK;
++    }
++    if (!TouchControls_Dragging()) return TOUCH_ITEM_LOOK;
++    lastSlot = nullptr;
++    s_itemDragged = true;
++    return TOUCH_ITEM_PICK;
++}
++bool TouchControls_DropOnRelease(void) {
++    const bool drop = s_itemDragged && (int)pPickedItemKey > 0;
++    s_itemDragged = false;
++    return drop;
+ }
+ 
+ int PadControls_Target(void) {
+@@ -936,6 +966,12 @@ int PadControls_Target(void) {
+ void __cdecl Player_ProcessInput(void)
+ {
+     Pad_Apply();
++    // The push of a tap that is over is kept for a moment (see LeftUp).
++    static DWORD s_pushSince = 0;
++    const DWORD now = Platform::GetTimer().Ticks();
++    if (!gWindow.IsTouchHud() || MouseLButton != 0 || MouseLButtonPush == 0) s_pushSince = now;
++    else if (now - s_pushSince > 400) MouseLButtonPush = 0;
++    EquipSwap_Tick();
+     // El procesamiento de hotkeys de UI va PRIMERO, para que los toggles funcionen
+     // incluso cuando los gates de abajo saldrían temprano (p.ej. durante un cooldown).
+     HUD_HotkeyTick();
+diff --git a/client/src/game/item/Item_EquipSlots.cpp b/client/src/game/item/Item_EquipSlots.cpp
+index 23fdbd9..47ec022 100644
+--- a/client/src/game/item/Item_EquipSlots.cpp
++++ b/client/src/game/item/Item_EquipSlots.cpp
+@@ -175,7 +175,12 @@ extern "C" void __cdecl Equipment_SlotHitTest(float sx, float sy, float w, float
+         DAT_07eaa164 = 1;                                   // byte_7EAA164
+         // DESVIACION (DLL RightClickMove.cpp CheckUnequipItem): click derecho
+         // manda el item al primer hueco libre del inventario.
+-        const bool rightClick = !MouseLButtonPush && MouseRButtonPush != 0;
++        // Touch: two taps take the item off, dragging it picks it up.
++        const bool touch = gWindow.IsTouchHud();
++        const int  tap   = touch ? TouchControls_ItemTap(slot) : TOUCH_ITEM_LOOK;
++        const bool leftClick  = touch ? tap == TOUCH_ITEM_PICK || (tap == TOUCH_ITEM_USE && RepairEnable_0)
++                                      : MouseLButtonPush != 0;
++        const bool rightClick = !leftClick && (MouseRButtonPush != 0 || tap == TOUCH_ITEM_USE);
+         int unequipTarget = -1;
+         if (rightClick) {
+             MouseRButtonPush = 0;
+@@ -183,9 +188,7 @@ extern "C" void __cdecl Equipment_SlotHitTest(float sx, float sy, float w, float
+             unequipTarget = RightClickMove_FindInventorySlot(type);
+             if (unequipTarget < 0) return;
+         }
+-        // Táctil: el primer toque sólo muestra la descripción.
+-        if (MouseLButtonPush && !rightClick && !TouchControls_ConfirmPickup(slot)) { /* queda en hover */ }
+-        if (!MouseLButtonPush && !rightClick) {                 // MouseLButtonPush
++        if (!leftClick && !rightClick) {                 // MouseLButtonPush
+             slot[64] = 2;                                   // Color: hover
+             DAT_07ea9844 = 0;                               // byte_7EA9844
+             CheckInventory = (uintptr_t)slot;          // CheckInventory
+@@ -246,6 +249,16 @@ extern "C" void __cdecl Equipment_SlotHitTest(float sx, float sy, float w, float
+     const short pt    = picked->Type;
+     const short left  = *(short*)(CM + 536);
+     const bool  invalid = !Equip_CanPlace(picked, a5);
++    if (MouseLButtonPush && !EquipmentItem && *(short*)slot != -1 &&
++        DAT_07ea9800 == &OffsetInventoryItems[0] && (int)DAT_07ea5b18 >= 12) {
++        // Let go over a worn item: it changes places with it.
++        const int cell = (int)DAT_07ea5b18 - 12;
++        DAT_07eaa164 = 1;
++        MouseLButtonPush = 0;
++        Item_ReturnPickedItem();
++        EquipSwap_Begin(cell, a5);
++        return;
++    }
+     if (invalid) {                                          // LABEL_220
+         slot[64] = 3;
+         if (MouseLButtonPush) {
+diff --git a/client/src/game/item/RightClickMove.cpp b/client/src/game/item/RightClickMove.cpp
+index 7e21a56..15411b6 100644
+--- a/client/src/game/item/RightClickMove.cpp
++++ b/client/src/game/item/RightClickMove.cpp
+@@ -3,6 +3,11 @@
+ #include "game/item/RightClickMove.h"
+ #include "globals.h"
+ #include "functions.h"
++#include "game/core/MapManager.h"
++#include "platform/ITimer.h"
++#include "assets/data/ContentCatalog.h"
++
++extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int gridW);
+ 
+ namespace {
+ bool IsCellRangeFree(int x, int y, int width, int height)
+@@ -30,23 +35,162 @@ int RightClickMove_FindInventorySlot(int type)
+     return -1;
+ }
+ 
+-// DLL CItemManager::GetTargetSlotEquiped: el casillero del Part del item; las
+-// armas de una mano pasan a la otra mano y los anillos al otro anillo si el
+-// primero está ocupado.  Sólo casilleros vacíos: no hay intercambio.
+-int RightClickMove_FindEquipSlot(const ITEM* item)
++namespace {
++constexpr int kWornSlots = 12, kRightHand = 0, kLeftHand = 1, kHelper = 8;
++
++ITEM* Worn(int slot) { return (ITEM*)((BYTE*)(uintptr_t)CharacterMachine + 536) + slot; }
++ITEM* Cell(int cell) { return (ITEM*)OffsetInventoryItems + cell; }
++
++struct EquipPlan {
++    int target = -1;
++    int off[2] = { -1, -1 };   // worn items that must come off first
++    int offCount = 0;
++};
++
++// Equip_CanPlace as if those worn items were already off.
++bool CanPlaceWithout(const ITEM* item, int target, const int* off, int count)
+ {
+-    if (!item || item->Type < 0 || !CharacterMachine) return -1;
+-    const BYTE part = item->Part;
+-    int candidates[2] = { part, -1 };
+-    if (part == 0) candidates[1] = 1;
+-    else if (part == 10) candidates[1] = 11;
+-    else if (part > 11) return -1;
++    std::int16_t types[2];
++    for (int i = 0; i < count; ++i) { types[i] = Worn(off[i])->Type; Worn(off[i])->Type = -1; }
++    const bool ok = Equip_CanPlace(item, target);
++    for (int i = count - 1; i >= 0; --i) Worn(off[i])->Type = types[i];
++    return ok;
++}
+ 
+-    const BYTE* cm = (const BYTE*)(uintptr_t)CharacterMachine;
+-    for (int slot : candidates) {
+-        if (slot < 0) continue;
+-        if (*(const short*)(cm + 536 + 68 * slot) != -1) continue;
+-        if (Equip_CanPlace(item, slot)) return slot;
++bool FindPlan(const ITEM* item, int wanted, EquipPlan& plan)
++{
++    if (!EquipSwap_IsWearable(item) || !CharacterMachine) return false;
++    int slots[2] = { item->Part, -1 };
++    if (item->Part == 0) slots[1] = kLeftHand;
++    else if (item->Part == 10) slots[1] = 11;
++    if (wanted >= 0) {
++        if (wanted != slots[0] && wanted != slots[1]) return false;
++        slots[0] = wanted; slots[1] = -1;
+     }
+-    return -1;
++    for (int slot : slots)
++        if (slot >= 0 && Worn(slot)->Type == -1 && Equip_CanPlace(item, slot)) { plan.target = slot; return true; }
++    // In place of the worn one: of two, the same kind first, then the cheaper.
++    int bestRank = 0, bestValue = 0;
++    for (int slot : slots) {
++        if (slot < 0 || Worn(slot)->Type == -1 || !CanPlaceWithout(item, slot, &slot, 1)) continue;
++        const int rank = Worn(slot)->Part == item->Part ? 2 : 1, value = ItemValue(Worn(slot), 0);
++        if (rank < bestRank || (rank == bestRank && value >= bestValue)) continue;
++        bestRank = rank; bestValue = value;
++        plan.target = plan.off[0] = slot; plan.offCount = 1;
++    }
++    if (bestRank) return true;
++    // Both hands: a two-handed weapon in place of a weapon and a shield, or back.
++    if (item->Part > 1) return false;
++    int count = 0, hands[2];
++    for (int slot : { kRightHand, kLeftHand }) if (Worn(slot)->Type != -1) hands[count++] = slot;
++    for (int slot : slots)
++        if (slot >= 0 && count > 0 && CanPlaceWithout(item, slot, hands, count)) {
++            plan.target = slot; plan.offCount = count;
++            for (int i = 0; i < count; ++i) plan.off[i] = hands[i];
++            return true;
++        }
++    return false;
++}
++
++// Free cells for everything that comes off.
++bool HasRoom(const EquipPlan& plan)
++{
++    const ITEM_ATTRIBUTE* attr = (const ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068;
++    if (plan.offCount == 0) return true;
++    const int type = Worn(plan.off[0])->Type, first = RightClickMove_FindInventorySlot(type);
++    if (first < 0) return false;
++    if (plan.offCount == 1) return true;
++    const auto mark = [&](int value) {
++        for (int y = 0; y < attr[type].Height; ++y)
++            for (int x = 0; x < attr[type].Width; ++x) Cell(first + y * 8 + x)->Type = (std::int16_t)value;
++    };
++    mark(0);
++    const bool ok = RightClickMove_FindInventorySlot(Worn(plan.off[1])->Type) >= 0;
++    mark(-1);
++    return ok;
++}
++
++void Move(ITEM* from, int fromIndex, int toIndex)
++{
++    memcpy(pPickedItem, from, sizeof(ITEM));
++    DAT_07ea9800 = &OffsetInventoryItems[0];
++    DAT_07ea5b18 = (DWORD)fromIndex;
++    UI_Main(fromIndex, (short*)OffsetInventoryItems, 8);
++    if (fromIndex < kWornSlots) SetCharacterClass(AsCharacter(Hero));
++    CheckInventory = 0;
++    DAT_07e11e78 = (DWORD)toIndex;
++    EquipmentItem = 1;
++    g_ItemMoveSourcePool = &OffsetInventoryItems[0];
++    g_ItemMoveTargetPool = &OffsetInventoryItems[0];
++    SendRequestEquipmentItem(0, fromIndex, (ITEM*)pPickedItem, 0, toIndex);
++    PlayBuffer(29, 0, 0);
++}
++
++struct {
++    bool active = false;
++    int cell = 0, target = 0, off[2] = {}, offCount = 0, done = 0;
++    std::int16_t type = -1;
++    DWORD since = 0;
++} s_swap;
++
++void Say(const char* text) { UIChatLogWindow_AddText("", text, 2); }
++}
++
++bool EquipSwap_IsWearable(const ITEM* item)
++{
++    if (!item || item->Type < 0 || item->Part >= kWornSlots) return false;
++    const int kind = ItemBehaviorType(item->Type);
++    // Orbs, scrolls, jewels and potions have a Part of 0 too.
++    return kind < 391 || (kind >= 416 && kind < 430);
++}
++
++const ITEM* EquipSwap_Worn(const ITEM* item)
++{
++    if (!EquipSwap_IsWearable(item) || !CharacterMachine) return nullptr;
++    EquipPlan plan;
++    if (FindPlan(item, -1, plan)) return plan.offCount ? Worn(plan.off[0]) : nullptr;
++    const ITEM* worn = Worn(item->Part);   // can't be worn (yet): compare all the same
++    return worn->Type != -1 ? worn : nullptr;
++}
++
++bool EquipSwap_Begin(int cell, int slot)
++{
++    if (s_swap.active || EquipmentItem != 0 || cell < 0 || cell >= 64) return false;
++    const ITEM* item = Cell(cell);
++    if (!EquipSwap_IsWearable(item)) return false;
++    EquipPlan plan;
++    if (!FindPlan(item, slot, plan)) { Say("Your character can't wear this item."); return false; }
++    for (int i = 0; i < plan.offCount; ++i)
++        // In Icarus the wings or the Dinorant keep the hero in the air.
++        if ((int)gMapManager.GetCurrentMap() == MAP_ICARUS && (plan.off[i] == 7 || plan.off[i] == kHelper)) {
++            Say("This can't be changed in Icarus.");
++            return false;
++        }
++    if (!HasRoom(plan)) { Say("No room in the inventory for the item you are wearing."); return false; }
++    s_swap.active = true; s_swap.cell = cell; s_swap.target = plan.target; s_swap.type = item->Type;
++    s_swap.off[0] = plan.off[0]; s_swap.off[1] = plan.off[1]; s_swap.offCount = plan.offCount;
++    s_swap.done = 0; s_swap.since = Platform::GetTimer().Ticks();
++    EquipSwap_Tick();
++    return true;
++}
++
++void EquipSwap_Tick(void)
++{
++    if (!s_swap.active) return;
++    if (!CharacterMachine || !Hero || Platform::GetTimer().Ticks() - s_swap.since > 6000) { s_swap.active = false; return; }
++    if (EquipmentItem != 0) return;   // the server hasn't answered yet
++    // Refused, or the player has started something else.
++    if ((int)pPickedItemKey > 0 || (s_swap.done > 0 && Worn(s_swap.off[s_swap.done - 1])->Type != -1) ||
++        Cell(s_swap.cell)->Type != s_swap.type) { s_swap.active = false; return; }
++    if (s_swap.done < s_swap.offCount) {
++        const int slot = s_swap.off[s_swap.done];
++        const int free = RightClickMove_FindInventorySlot(Worn(slot)->Type);
++        if (free < 0) { s_swap.active = false; return; }
++        ++s_swap.done;
++        Move(Worn(slot), slot, free + kWornSlots);
++        return;
++    }
++    s_swap.active = false;
++    if (Equip_CanPlace(Cell(s_swap.cell), s_swap.target))
++        Move(Cell(s_swap.cell), s_swap.cell + kWornSlots, s_swap.target);
+ }
+diff --git a/client/src/game/item/RightClickMove.h b/client/src/game/item/RightClickMove.h
+index 5d6da48..e1c5f42 100644
+--- a/client/src/game/item/RightClickMove.h
++++ b/client/src/game/item/RightClickMove.h
+@@ -17,8 +17,16 @@ struct ITEM;
+ // regla que pinta la casilla de verde/rojo al arrastrar (sub_4CDC70).
+ bool Equip_CanPlace(const ITEM* item, int slot);
+ 
+-// Casillero de equipo vacío donde va el item, o -1.
+-int RightClickMove_FindEquipSlot(const ITEM* item);
++// Wears the item of an inventory cell (0..63).  What is already worn there goes
++// to the inventory first.  `slot` asks for one slot, -1 takes the best one.
++// False, with a line in the chat, when it can't be worn.
++bool EquipSwap_Begin(int cell, int slot = -1);
++// The next move of a swap, once the server has answered the one before.
++void EquipSwap_Tick(void);
++// The worn item that this one would replace, or null.
++const ITEM* EquipSwap_Worn(const ITEM* item);
++// An item that goes to one of the 12 worn slots.
++bool EquipSwap_IsWearable(const ITEM* item);
+ 
+ // Primera celda libre (0..63) del inventario con lugar para el tipo, o -1.
+ int RightClickMove_FindInventorySlot(int type);
+diff --git a/client/src/platform/input/Input_WndProc.cpp b/client/src/platform/input/Input_WndProc.cpp
+index 1c53d18..ec906ce 100644
+--- a/client/src/platform/input/Input_WndProc.cpp
++++ b/client/src/platform/input/Input_WndProc.cpp
+@@ -97,7 +97,12 @@ void Input_OnEvent(const Platform::InputEvent& event)
+         break;
+ 
+     case Platform::InputEventType::LeftUp:     // 0x202
+-        MouseLButtonPush = 0;                    // g_ClickFlag = 0
++        // On a touch screen a short tap may be over before the next input tick
++        // saw it, and letting go of a dragged item is what drops it.
++        if (TouchControls_DropOnRelease())
++            MouseLButtonPush = 1;
++        else if (!gWindow.IsTouchHud())
++            MouseLButtonPush = 0;                    // g_ClickFlag = 0
+         // Si no hubo drag desde el down, marcar "dialog close / click confirmado"
+         if (DAT_055ca03c == MouseX && DAT_055ca040 == MouseY) {
+             MouseLButtonPop = 1;
+@@ -111,6 +116,15 @@ void Input_OnEvent(const Platform::InputEvent& event)
+ 
+     case Platform::InputEventType::LeftDoubleClick: // 0x203
+         DAT_083a4299 = 1;                    // g_DblClickFlag
++        // A second tap within half a second is a tap as well: without this the
++        // inventory, the panels and the ground never saw it.
++        if (!gWindow.IsTouchHud()) break;
++        MouseLButtonPop = 0;
++        TouchControls_DoubleTap();
++        if (MouseLButton == 0) { MouseLButtonPush = 1; TouchControls_WorldTap(); }
++        MouseLButton = 1;
++        DAT_055ca03c = MouseX;
++        DAT_055ca040 = MouseY;
+         break;
+ 
+     case Platform::InputEventType::RightDown:   // 0x204
+diff --git a/client/src/ui/CharMenu_Build.cpp b/client/src/ui/CharMenu_Build.cpp
+index 24d2deb..d36ec0a 100644
+--- a/client/src/ui/CharMenu_Build.cpp
++++ b/client/src/ui/CharMenu_Build.cpp
+@@ -331,6 +331,10 @@ static float RenderText_0040fb70(int iPos_x, int iPos_y, const char *pszText,
+     return ((float)local_8.cy / gWindow.GetScreenRateY()) / 2.0f;
+ }
+ 
++// Where the last box was drawn, and where the next one goes instead of its own
++// place (for two item boxes side by side).
++TextListBox gTextListBox = {}, gTextListBeside = {};
++
+ void __cdecl CharMenu_RenderTextList(int param_1, int param_2, int param_3,
+                           int param_4, int param_5, int param_6)
+ {
+@@ -400,6 +404,15 @@ void __cdecl CharMenu_RenderTextList(int param_1, int param_2, int param_3,
+     if ((float)gWindow.GetWidth() / fTexScaleX + edge < (float)param_4 + local_18) {
+         param_4 = (int)((float)gWindow.GetWidth() / fTexScaleX + edge - local_18 - 1.0f);
+     }
++    if (gTextListBeside.w > 0.0f) {
++        // To the left of that box, or to the right if there is no room.
++        const float left = gTextListBeside.x - local_18 - 4.0f;
++        param_4 = (int)(left >= -edge ? left : gTextListBeside.x + gTextListBeside.w + 4.0f);
++        param_2 = (int)gTextListBeside.y;
++        const float over = (float)param_2 + Height - 478.0f;
++        if (over > 0.0f) param_2 = (int)((float)param_2 - over < 0.0f ? 0.0f : (float)param_2 - over);
++    }
++    gTextListBox = { (float)param_4, (float)param_2, local_18, Height };
+     if (param_6 == 1) {
+         Gfx::Color4f(0.0f, 0.0f, 0.0f, 1.0f);
+         y = (float)param_2 - 1.0f;
+diff --git a/client/src/ui/RenderItemInfo.cpp b/client/src/ui/RenderItemInfo.cpp
+index e1b1fa1..716400b 100644
+--- a/client/src/ui/RenderItemInfo.cpp
++++ b/client/src/ui/RenderItemInfo.cpp
+@@ -1,5 +1,6 @@
+ #include "stdafx.h"
+ #include "game/item/ItemGlow.h"
++#include "game/item/RightClickMove.h"
+ #include "platform/GuardedOperation.h"
+ #include "platform/IFileSystem.h"
+ #include "assets/data/ContentCatalog.h"
+@@ -382,6 +383,28 @@ void Item_FormatName(const ITEM* ip, char* name)
+ }
+ 
+ // IDA: RenderItemInfo (0x004C4650)
++// Two item boxes side by side on a touch screen: the item and the worn one.
++static const ITEM* s_compareWith = nullptr;   // adds what would change
++static const char* s_boxTitle = nullptr;
++static const char* s_boxHint = nullptr;
++
++static void RII_Change(const char* what, int now, int then)
++{
++    if (now != then) RII_ADD(now > then ? 4 : 2, 1, "%s %+d", what, now - then);
++}
++
++static void RII_Compare(const ITEM* item, const ITEM* worn)
++{
++    const int first = TextNum;
++    RII_Change("Damage", (item->DamageMin + item->DamageMax) / 2, (worn->DamageMin + worn->DamageMax) / 2);
++    RII_Change("Defense", item->Defense, worn->Defense);
++    RII_Change("Block", item->SuccessfulBlocking, worn->SuccessfulBlocking);
++    RII_Change("Magic defense", item->MagicDefense, worn->MagicDefense);
++    RII_Change("Attack speed", item->WeaponSpeed, worn->WeaponSpeed);
++    if (TextNum == first) RII_ADD(0, 1, "Same basic values");
++    RII_GAP();
++}
++
+ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+ {
+     const std::uintptr_t attrBase = ItemAttribute_Base();
+@@ -420,8 +443,10 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     if (type >= 387 && type <= 390)
+         color = (Level < 7) ? (ip->SpecialNum != 0) : 3;
+ 
++    if (s_boxTitle) { RII_ADD(3, 1, "%s", s_boxTitle); RII_GAP(); }
++
+     // ── Precio (solo con la tienda abierta) ─────────────────────────────────
+-    if (type != 460 && (type < 471 || type > 474) && ShopOpened) {
++    if (type != 460 && (type < 471 || type > 474) && ShopOpened && !s_boxTitle) {
+         char buf[32];
+         RII_Gold(buf, Item_CalculateValue((void*)ip, Sell ? 0 : 1));
+         RII_ADD(color, 1, GlobalText[Sell ? 62 : 63], buf);
+@@ -435,6 +460,8 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     RII_Style(nameIdx, color, 1);
+     TextNum = nameIdx + 1;
+     RII_GAP();
++    if (s_compareWith) RII_Compare(ip, s_compareWith);
++    if (s_boxHint) { RII_ADD(3, 0, "%s", s_boxHint); RII_GAP(); }
+ 
+     // ── Tipo 435 (L840-1015) ────────────────────────────────────────────────
+     if (type == 435) {
+@@ -746,7 +773,39 @@ static bool IsTooltipItem(const void* candidate)
+     return memchr(attr.Name, 0, sizeof(attr.Name)) != nullptr;
+ }
+ 
++static void RenderItemInfo_Box(void* param_1, void* param_2, void* param_3_v, int param_4);
++
+ void __cdecl RenderItemInfo(void* param_1, void* param_2, void* param_3_v, int param_4)
++{
++    s_compareWith = nullptr; s_boxTitle = s_boxHint = nullptr;
++    gTextListBeside = {};
++    if (!gWindow.IsTouchHud() || param_3_v == pPickedItem || !IsTooltipItem(param_3_v)) {
++        RenderItemInfo_Box(param_1, param_2, param_3_v, param_4);
++        return;
++    }
++    const auto in = [&](const void* pool, size_t count) {
++        return (uintptr_t)param_3_v - (uintptr_t)pool < count * sizeof(ITEM);
++    };
++    ITEM* item = (ITEM*)param_3_v;
++    const bool worn = CharacterMachine && in((const BYTE*)CharacterMachine + 536, 12);
++    const bool wearable = EquipSwap_IsWearable(item);
++    const ITEM* other = !worn && wearable ? EquipSwap_Worn(item) : nullptr;
++    if (worn) s_boxHint = "Tap twice: take off";
++    else if (in(ShopItems, 120)) s_boxHint = "Tap twice: buy";
++    else if (in(OffsetInventoryItems, 64) && wearable && !TradeOpened && !WarehouseOpened && !ChaosMixOpened)
++        s_boxHint = "Tap twice: wear";
++    s_compareWith = other;
++    RenderItemInfo_Box(param_1, param_2, param_3_v, param_4);
++    s_compareWith = nullptr; s_boxHint = nullptr;
++    if (!other) return;
++    gTextListBeside = gTextListBox;
++    s_boxTitle = "You are wearing";
++    RenderItemInfo_Box(param_1, param_2, (void*)other, 1);
++    s_boxTitle = nullptr;
++    gTextListBeside = {};
++}
++
++static void RenderItemInfo_Box(void* param_1, void* param_2, void* param_3_v, int param_4)
+ {
+     if (!IsTooltipItem(param_3_v)) { CheckInventory = 0; return; }
+     if (!Platform::RunValidatedOperation([&]() {
+diff --git a/client/src/ui/UI_PanelInput.cpp b/client/src/ui/UI_PanelInput.cpp
+index 0376245..f1891dd 100644
+--- a/client/src/ui/UI_PanelInput.cpp
++++ b/client/src/ui/UI_PanelInput.cpp
+@@ -507,7 +507,7 @@ void __cdecl Inventory_HitTest(void) {
+     // grilla (sub_4D23B0); por arriba, los casilleros de equipo (sub_4D1FC0).
+     DAT_07eaa164 = 0;
+     int lVal = (int)((double)(int)InventoryStartY + 200.0);
+-    if ((int)MouseY < lVal) {
++    if (TouchDragOrigin cursor; (int)MouseY < lVal) {
+         Equipment_HitTestAll();
+     } else {
+         // inv_base = OffsetInventoryItems: en el binario original DAT_07ea8410 ES la
+diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
+index 5fb3a0e..d5a2d65 100644
+--- a/client/src/ui/inventory/Item_ClickHandler.cpp
++++ b/client/src/ui/inventory/Item_ClickHandler.cpp
+@@ -594,8 +594,10 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+     // sólo lo limpia la RESPUESTA del server (ItemMove_ClearPickedState).
+     // Desviación: timeout de seguridad, si lleva >2 s seteado se libera (si no, un
+     // move perdido bloquearía el inventario/baúl para siempre).
++    // The time counts from the move that is under way: it used to go on from an
++    // earlier one, and then the guard was gone at once.
++    static DWORD s_guardSince = 0;
+     if (EquipmentItem != 0) {
+-        static DWORD s_guardSince = 0;
+         DWORD now = Platform::GetTimer().Ticks();
+         if (s_guardSince == 0) s_guardSince = now;
+         else if (now - s_guardSince > 2000) {
+@@ -606,10 +608,30 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+             return;
+         }
+     } else {
+-        static DWORD s_guardReset = 0; (void)s_guardReset;
++        s_guardSince = 0;
+     }
+     if (dword_7E91388 > 0)          { return; }
+ 
++    // Touch: a dragged item is the one the finger came down on, and a tap that
++    // just misses an item is meant for it (a cell is only 3 mm on a phone).
++    TouchDragOrigin cursor;
++    if (gWindow.IsTouchHud() && !TouchControls_Dragging()) {
++        const int ox = (int)(uintptr_t)origin_x, px = (int)MouseX - ox, py = (int)MouseY - origin_y;
++        const auto taken = [&](int x, int y) {
++            return x >= 0 && y >= 0 && x < 20 * grid_w && y < 20 * grid_h &&
++                   inv_base[34 * (grid_w * (y / 20) + x / 20)] != -1;
++        };
++        if (px >= 0 && py >= 0 && px < 20 * grid_w && py < 20 * grid_h && !taken(px, py)) {
++            static const int near_[8][2] = { {0,-1}, {0,1}, {-1,0}, {1,0}, {-1,-1}, {1,-1}, {-1,1}, {1,1} };
++            for (int step = 3, found = 0; step <= 9 && !found; step += 3)
++                for (const auto& d : near_)
++                    if (taken(px + d[0] * step, py + d[1] * step)) {
++                        MouseX = (DWORD)(ox + px + d[0] * step); MouseY = (DWORD)(origin_y + py + d[1] * step);
++                        found = 1; break;
++                    }
++        }
++    }
++
+     int rowStride = 68 * grid_w;              // bytes per row in the inv array
+ 
+     // ── Outer loop: rows ────────────────────────────────────────────────────
+@@ -729,6 +751,10 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+             // Server espera: [C1][04][32][slot], C3-encrypted (PMSG_ITEM_BUY_RECV,
+             // HackPacketCheck Encrypt=1; ItemManager.h:63).
+             if (mode_flag != 0) {
++                // Touch: one tap shows the item next to the worn one, two buy it.
++                if (gWindow.IsTouchHud()) {
++                    if (TouchControls_ItemTap(rowSlot) != TOUCH_ITEM_USE) return;
++                } else
+                 if (!MouseLButtonPush) return;   // no LMB push — wait
+                 if ((int)dword_5826D18 != 0) return;  // buy cooldown activo
+                 MouseLButtonPush = 0;            // consume click
+@@ -780,8 +806,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+             }
+ 
+             // ── BRANCH D: Left-click → PICKUP ──────────────────────────────
+-            // Táctil: el primer toque sólo muestra la descripción.
+-            if (MouseLButtonPush != 0 && TouchControls_ConfirmPickup(rowSlot)) {     // MouseLButtonPush
++            // Touch: two taps do what the right button does, dragging picks up.
++            const bool touch = gWindow.IsTouchHud();
++            const int  tap   = touch ? TouchControls_ItemTap(rowSlot) : TOUCH_ITEM_LOOK;
++            if (tap == TOUCH_ITEM_USE) MouseRButtonPush = 1;
++            if (touch ? tap == TOUCH_ITEM_PICK : MouseLButtonPush != 0) {     // MouseLButtonPush
+                 int sx = ((BYTE*)rowSlot)[62];
+                 int sy = ((BYTE*)rowSlot)[63];
+                 int abs = grid_w * sy + sx;
+@@ -1002,18 +1031,10 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+                     } else if (EquipmentItem == 0) {
+                         // DESVIACION (DLL RightClickMove.cpp CheckEquipItem):
+                         // sin ventana abierta, el item va a su casillero.
+-                        const int target = RightClickMove_FindEquipSlot((const ITEM*)pPickedItem);
+-                        if (target >= 0) {
+-                            const int abs = grid_w * ((BYTE*)rowSlot)[63] + ((BYTE*)rowSlot)[62] + 12;
+-                            DAT_07ea5b18 = (DWORD)abs;
+-                            UI_Main(abs, inv_base, grid_w);
+-                            CheckInventory = 0;
+-                            DAT_07e11e78 = (DWORD)target;
+-                            EquipmentItem = 1;                        // EquipmentItem
+-                            g_ItemMoveSourcePool = &OffsetInventoryItems[0];
+-                            g_ItemMoveTargetPool = &OffsetInventoryItems[0];
+-                            SendRequestEquipmentItem(0, abs, (ITEM*)pPickedItem, 0, target);
+-                            PlayBuffer(29, 0, 0);
++                        // One that is already worn there changes places with it.
++                        if (EquipSwap_IsWearable((const ITEM*)rowSlot)) {
++                            memset(pPickedItem, 0, 0x44);
++                            EquipSwap_Begin(grid_w * ((BYTE*)rowSlot)[63] + ((BYTE*)rowSlot)[62]);
+                             return;
+                         }
+                     }
