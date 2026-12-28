@@ -1,0 +1,240 @@
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 1179506..b4fa020 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -635,6 +635,12 @@ Platform::PadState s_pad;
+ bool s_padLeft = false, s_padRight = false;
+ int  s_padTarget = -1;
+ int  s_padWalkWait = 0;
++// The stick and an attack button held at the same time: the last one touched
++// is the one that counts, and the other takes over when it is let go.
++bool  s_stickHeld = false, s_stickFirst = false, s_actionHeld = false;
++float s_stickX = 0, s_stickY = 0;        // where the stick pointed at that moment
++// What the stick last ordered: the heading (0..15), -1 if it isn't walking.
++int   s_padHeading = -1;
+ // Un objetivo que no se puede atacar (fuera de alcance y sin camino, o detrás
+ // de una pared) no puede quedar elegido: con el mouse se clickea otro monstruo,
+ // con el mando no hay cómo.  Si el héroe pasa un rato quieto con el botón
+@@ -656,6 +662,8 @@ bool Pad_TargetValid(int index) {
+         && abs(c->PositionY - hero->PositionY) <= PadTargetRange + 2;
+ }
+ 
++bool Pad_StickPushed() { return s_pad.moveX * s_pad.moveX + s_pad.moveY * s_pad.moveY >= 0.09f; }
++
+ // Lee el mando y lo vuelca a los flags de mouse del juego.
+ void Pad_Apply() {
+     s_pad = Platform::GetInput().Pad();
+@@ -676,6 +684,21 @@ void Pad_Apply() {
+         // Sin ningún skill aprendido, el botón de skill es el golpe básico.
+         if (s_pad.skill && skills[-1] == 0) { s_pad.skill = false; s_pad.attack = true; }
+     }
++    {
++        const bool stick = Pad_StickPushed(), action = s_pad.attack || s_pad.skill;
++        const float length = sqrtf((s_pad.moveX * s_pad.moveX + s_pad.moveY * s_pad.moveY) * (s_stickX * s_stickX + s_stickY * s_stickY));
++        // Turning the stick by more than 45 degrees is a new push too.
++        const bool turned = stick && s_pad.moveX * s_stickX + s_pad.moveY * s_stickY < 0.7f * length;
++        if (stick && (!s_stickHeld || turned)) s_stickFirst = true;
++        if (action && !s_actionHeld) s_stickFirst = false;
++        if (stick && (!s_stickHeld || turned || (action && !s_actionHeld))) { s_stickX = s_pad.moveX; s_stickY = s_pad.moveY; }
++        s_stickHeld = stick; s_actionHeld = action;
++        if (stick && s_stickFirst) s_pad.attack = s_pad.skill = false;
++        // Walking away ends the automatic attack.  Otherwise it goes on by
++        // itself after one blow and holds the hero beside the monster, however
++        // hard the stick is pushed.
++        if (stick && !s_pad.attack && !s_pad.skill) { Attacking = -1; SelectedCharacter = -1; }
++    }
+     if (!s_pad.attack && !s_pad.skill) {
+         // Cada apretón vuelve a elegir el monstruo más cercano.
+         s_padTarget = -1; s_padStall = 0;
+@@ -712,45 +735,130 @@ void Pad_Apply() {
+     }
+ }
+ 
++// The tile `step` tiles away in one of 16 headings.
++void Pad_Tile(int heading, int step, int& dx, int& dy) {
++    const float a = (float)(heading & 15) * 0.39269908f;
++    dx = (int)lroundf(cosf(a) * (float)step); dy = (int)lroundf(sinf(a) * (float)step);
++}
++
++// How many tiles, up to 3, are free in a straight line.  With `through`,
++// monsters and people (bit 1) don't count as an obstacle; the server lets one
++// walk past them too.  The last tile is a free one whenever there is any.
++int Pad_FreeTiles(int x, int y, int heading, bool through = false) {
++    const auto attribute = [](int tx, int ty) {
++        return tx >= 0 && ty >= 0 && tx <= 255 && ty <= 255 ? TerrainWall[ty * 256 + tx] & ~0x20 : 0xff;
++    };
++    const int wall = through ? 4 : 2;
++    const auto walkable = [&](int tx, int ty) { return attribute(tx, ty) < wall; };
++    int lastX = x, lastY = y, reach = 0, vacant = 0;
++    for (int step = 1; step <= 3; ++step) {
++        int dx, dy; Pad_Tile(heading, step, dx, dy);
++        const int tx = x + dx, ty = y + dy;
++        // As in PF_AStar: not between two walls that touch at the corner.
++        if (!walkable(tx, ty) || (!walkable(tx, lastY) && !walkable(lastX, ty))) break;
++        lastX = tx; lastY = ty; reach = step;
++        if (attribute(tx, ty) < 2) vacant = step;
++    }
++    return vacant ? vacant : reach;
++}
++
++void Pad_Send(CHARACTER* hero) {
++    TargetX = hero->PathX[hero->PathNum - 1]; TargetY = hero->PathY[hero->PathNum - 1];
++    hero->MovementType = 0;
++    Combat_SendMovePathPacket(hero, &hero->Object);
++}
++
++// Straight ahead, over tiles that Pad_FreeTiles has counted.
++void Pad_GoStraight(CHARACTER* hero, int heading, int tiles) {
++    const int x = hero->PositionX, y = hero->PositionY;
++    for (int step = 0; step <= tiles; ++step) {
++        int dx, dy; Pad_Tile(heading, step, dx, dy);
++        hero->PathX[step] = (BYTE)(x + dx); hero->PathY[step] = (BYTE)(y + dy);
++    }
++    hero->PathCurrent = 0; hero->PathSubstep = 0; hero->PathNum = (BYTE)(tiles + 1);
++    Pad_Send(hero);
++}
++
++// Sends the hero there, unless the way round is longer than `longest` tiles.
++bool Pad_Go(CHARACTER* hero, int tx, int ty, int longest) {
++    if (tx < 0 || ty < 0 || tx > 255 || ty > 255) return false;
++    // PathCurrent, PathSubstep, PathNum, PathX and PathY.
++    unsigned char* path = &hero->PathCurrent;
++    unsigned char before[3 + sizeof(hero->PathX) + sizeof(hero->PathY)];
++    memcpy(before, path, sizeof(before));
++    if ((char)Path_FindRoute(hero->PositionX, hero->PositionY, tx, ty, path, 0.0f) == 0) return false;
++    if (hero->PathNum - 1 > longest) { memcpy(path, before, sizeof(before)); return false; }
++    Pad_Send(hero);
++    return true;
++}
++
+ // Camina hacia donde apunta la palanca: un tramo corto que se renueva mientras
+ // se la sostiene.
+ void Pad_Walk(unsigned char* ent) {
+-    const float length2 = s_pad.moveX * s_pad.moveX + s_pad.moveY * s_pad.moveY;
+-    if (length2 < 0.09f || s_pad.attack || s_pad.skill || EditFlag != 0) { s_padWalkWait = 0; return; }
+-    if (s_padWalkWait > 0) { --s_padWalkWait; return; }
++    CHARACTER* hero = AsCharacter(ent);
++    // Mismo gate que el click al piso: si la casilla de arranque guardada quedó
++    // lejos de donde está el héroe, se espera.
++    const bool ready = hero->Movement == 0 ||
++        (abs(hero->PositionX - (int)(hero->Object.Position[0] * 0.01f)) < 2 &&
++         abs(hero->PositionY - (int)(hero->Object.Position[1] * 0.01f)) < 2);
++    if (!Pad_StickPushed() || s_pad.attack || s_pad.skill || EditFlag != 0) {
++        s_padWalkWait = 0;
++        if (s_padHeading < 0) return;
++        // Let go: stop at the next tile instead of finishing the stretch.
++        if (!Pad_StickPushed() && EditFlag == 0 && !s_pad.attack && !s_pad.skill &&
++            hero->Movement != 0 && hero->MovementType == 0 && hero->PathNum - hero->PathCurrent > 2) {
++            if (!ready) return;   // on the next tick
++            if (Pad_FreeTiles(hero->PositionX, hero->PositionY, s_padHeading) > 0)
++                Pad_GoStraight(hero, s_padHeading, 1);
++        }
++        s_padHeading = -1;
++        return;
++    }
+     // Pantalla -> mundo con la misma cuenta que gira el cuerpo hacia el mouse
+     // (más abajo, IDA L419-440): el facing que tendría el héroe mirando a un
+     // cursor puesto en esa dirección.
+     const float cx = gWindow.IsWide() ? 320.0f : (float)(GetScreenWidth() / 2);
+     const int toMouse = (int)CreateAngle(cx + s_pad.moveX * 100.0f, 180.0f + s_pad.moveY * 100.0f, cx, 180.0f);
+     const float want = (float)(((405 - toMouse) % 360 + 360) % 360);
+-    // La casilla destino es la que, caminando hacia ella, deja ese facing.
+-    int bestX = 0, bestY = 0; float bestDiff = 1000.0f;
++    // El rumbo que, caminando hacia él, deja ese facing.
++    int best = 0; float bestDiff = 1000.0f, bestSide = 0.0f;
+     for (int i = 0; i < 16; ++i) {
+-        const float a = (float)i * 0.39269908f;
+-        const int dx = (int)lroundf(cosf(a) * 3.0f), dy = (int)lroundf(sinf(a) * 3.0f);
+-        float diff = fabsf(CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want);
+-        if (diff > 180.0f) diff = 360.0f - diff;
+-        if (diff < bestDiff) { bestDiff = diff; bestX = dx; bestY = dy; }
++        int dx, dy; Pad_Tile(i, 3, dx, dy);
++        float diff = CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want;
++        if (diff > 180.0f) diff -= 360.0f; else if (diff < -180.0f) diff += 360.0f;
++        if (fabsf(diff) < bestDiff) { bestDiff = fabsf(diff); bestSide = diff; best = i; }
+     }
+-    CHARACTER* hero = AsCharacter(ent);
+-    const int srcX = hero->PositionX, srcY = hero->PositionY;
+-    // Mismo gate que el click al piso: si la casilla de arranque guardada quedó
+-    // lejos de donde está el héroe, se espera.
+-    if (hero->Movement != 0) {
+-        if (abs(srcX - (int)(hero->Object.Position[0] * 0.01f)) >= 2) return;
+-        if (abs(srcY - (int)(hero->Object.Position[1] * 0.01f)) >= 2) return;
+-    }
+-    for (int step = 3; step >= 1; --step) {
+-        const int tx = srcX + bestX * step / 3, ty = srcY + bestY * step / 3;
+-        if (tx < 0 || ty < 0 || tx > 255 || ty > 255 || (tx == srcX && ty == srcY)) continue;
+-        if ((char)Path_FindRoute(srcX, srcY, tx, ty, FieldAddress(ent, &hero->PathCurrent), 0.0f) == 0) continue;
+-        TargetX = (DWORD)tx; TargetY = (DWORD)ty;
+-        hero->MovementType = 0;
+-        Combat_SendMovePathPacket(hero, AsObject(ent));
+-        s_padWalkWait = 5;   // 200 ms
+-        return;
++    // Half of the wait is skipped when the stick turns.
++    if (s_padWalkWait > 0) {
++        --s_padWalkWait;
++        if (best == s_padHeading || s_padWalkWait > 2) return;
+     }
++    if (!ready) return;
++    const int x = hero->PositionX, y = hero->PositionY;
++    const auto walk = [&](int heading, bool through = false) {
++        const int free = Pad_FreeTiles(x, y, heading, through);
++        if (free == 0) return false;
++        Pad_GoStraight(hero, heading, free);
++        s_padHeading = best; s_padWalkWait = 5;   // 200 ms
++        return true;
++    };
++    if (walk(best)) return;
++    // Something is in the way: slide along it, first to the side the stick
++    // leans to, or go round it if that is short.  Never far from where it points.
++    int dx, dy; Pad_Tile(1, 3, dx, dy);
++    float turn = CreateAngle(0.0f, 0.0f, (float)dx, (float)dy);
++    Pad_Tile(0, 3, dx, dy);
++    turn -= CreateAngle(0.0f, 0.0f, (float)dx, (float)dy);
++    if (turn > 180.0f) turn -= 360.0f; else if (turn < -180.0f) turn += 360.0f;
++    const int side = bestSide * turn > 0.0f ? -1 : 1;
++    for (int away = 1; away <= 2; ++away)
++        if (walk(best + side * away) || walk(best - side * away)) return;
++    Pad_Tile(best, 3, dx, dy);
++    if (Pad_Go(hero, x + dx, y + dy, 6)) { s_padHeading = best; s_padWalkWait = 5; return; }
++    // Closed in by monsters: squeeze between them.
++    for (const bool through : {false, true})
++        for (int away = through ? 0 : 3; away <= 3; ++away)
++            if (walk(best + side * away, through) || walk(best - side * away, through)) return;
+     s_padWalkWait = 2;
+ }
+ }
+@@ -1008,7 +1116,7 @@ void __cdecl Player_ProcessInput(void)
+     // MouseLButtonPush (SDL lo manda como LeftDoubleClick), así que no se cancela
+     // a sí misma.
+     if (gAutoWalk.IsActive()) {
+-        const bool padMove = s_pad.moveX * s_pad.moveX + s_pad.moveY * s_pad.moveY >= 0.09f;
++        const bool padMove = Pad_StickPushed();
+         if ((MouseLButtonPush == 1 && !MouseOnWindow) || MouseRButtonPush || padMove ||
+             s_pad.attack || s_pad.skill)
+             gAutoWalk.Cancel();
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 28a61a8..82c382e 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -59,6 +59,10 @@
+   /* Joystick: abajo a la izquierda.  Sólo dentro del juego (.ingame). */
+   body.touch.ingame:not(.menu) #joy { display: block; left: 3vh; bottom: 8vh; width: 36vh; height: 36vh;
+                                background: url(touch/joy-base.png) center / contain no-repeat; opacity: .8; }
++  /* The thumb needn't hit the circle: the whole corner around it is the
++     joystick.  A touch just outside used to be a tap on the ground there, and
++     the hero walked that way. */
++  #joy::before { content: ''; position: absolute; left: -3vh; right: -13vh; top: -13vh; bottom: -8vh; }
+   #joy.on { background-image: url(touch/joy-active.png); opacity: 1; }
+   /* Items del piso, debajo del joystick: un toque levanta el más cercano;
+      sostenerlo deja a la vista (o esconde) los nombres, como Alt en la PC.
+@@ -970,7 +974,8 @@ function startTouchControls() {
+     knob.style.transform = 'translate(' + (x * 82) + '%,' + (y * 82) + '%)';
+   };
+   joy.addEventListener('pointerdown', (e) => {
+-    if (joyPointer !== null) return;
++    // The newest finger always takes it: if the end of an older touch got
++    // lost, the joystick would stay dead.
+     joyPointer = e.pointerId; joy.classList.add('on');
+     try { joy.setPointerCapture(e.pointerId); } catch (_) {}
+     joyMove(e);
