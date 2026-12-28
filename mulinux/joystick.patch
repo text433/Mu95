@@ -1,5 +1,17 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 9ae2d46..802f21f 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -448,6 +448,7 @@ bool  PadControls_ActionHeld(void);
+ // un ítem de un panel pide dos toques seguidos sobre el mismo; el primero sólo
+ // muestra su descripción (devuelve false y consume el click).
+ bool  TouchControls_CursorHidden(void);
++void  TouchControls_WorldTap(void);
+ bool  TouchControls_ConfirmPickup(const void* slot);
+ void  __cdecl Mouse_UpdateHoverTargets(void);                                    // IDA: FUN_004b0310
+ char  __cdecl SelectSkillByHotkey(int number);                              // SelectSkillByHotkey (0x4B0E80)
 diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
-index 1179506..b4fa020 100644
+index 1179506..93c6928 100644
 --- a/client/src/game/core/Player_InputTick.cpp
 +++ b/client/src/game/core/Player_InputTick.cpp
 @@ -635,6 +635,12 @@ Platform::PadState s_pad;
@@ -46,7 +58,7 @@ index 1179506..b4fa020 100644
      if (!s_pad.attack && !s_pad.skill) {
          // Cada apretón vuelve a elegir el monstruo más cercano.
          s_padTarget = -1; s_padStall = 0;
-@@ -712,45 +735,130 @@ void Pad_Apply() {
+@@ -712,51 +735,167 @@ void Pad_Apply() {
      }
  }
  
@@ -148,11 +160,7 @@ index 1179506..b4fa020 100644
 -        float diff = fabsf(CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want);
 -        if (diff > 180.0f) diff = 360.0f - diff;
 -        if (diff < bestDiff) { bestDiff = diff; bestX = dx; bestY = dy; }
-+        int dx, dy; Pad_Tile(i, 3, dx, dy);
-+        float diff = CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want;
-+        if (diff > 180.0f) diff -= 360.0f; else if (diff < -180.0f) diff += 360.0f;
-+        if (fabsf(diff) < bestDiff) { bestDiff = fabsf(diff); bestSide = diff; best = i; }
-     }
+-    }
 -    CHARACTER* hero = AsCharacter(ent);
 -    const int srcX = hero->PositionX, srcY = hero->PositionY;
 -    // Mismo gate que el click al piso: si la casilla de arranque guardada quedó
@@ -160,7 +168,11 @@ index 1179506..b4fa020 100644
 -    if (hero->Movement != 0) {
 -        if (abs(srcX - (int)(hero->Object.Position[0] * 0.01f)) >= 2) return;
 -        if (abs(srcY - (int)(hero->Object.Position[1] * 0.01f)) >= 2) return;
--    }
++        int dx, dy; Pad_Tile(i, 3, dx, dy);
++        float diff = CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want;
++        if (diff > 180.0f) diff -= 360.0f; else if (diff < -180.0f) diff += 360.0f;
++        if (fabsf(diff) < bestDiff) { bestDiff = fabsf(diff); bestSide = diff; best = i; }
+     }
 -    for (int step = 3; step >= 1; --step) {
 -        const int tx = srcX + bestX * step / 3, ty = srcY + bestY * step / 3;
 -        if (tx < 0 || ty < 0 || tx > 255 || ty > 255 || (tx == srcX && ty == srcY)) continue;
@@ -204,7 +216,44 @@ index 1179506..b4fa020 100644
      s_padWalkWait = 2;
  }
  }
-@@ -1008,7 +1116,7 @@ void __cdecl Player_ProcessInput(void)
+ 
+ bool PadControls_ActionHeld(void) { return s_pad.attack || s_pad.skill; }
+ 
++// A tap is over long before a swing or the pause after a sent path is, and the
++// original only takes a click between them: in a fight most taps were lost.
++// One waits here, up to 1.2 s, until the hero can act on it.
++static int s_tapWaiting = 0;
++void TouchControls_WorldTap(void) { s_tapWaiting = gWindow.IsTouchHud() ? 30 : 0; }
++
++// A tap on the ground with monsters in the way on every side: out between them.
++static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
++    const int x = hero->PositionX, y = hero->PositionY;
++    if (x == tx && y == ty) return;
++    bool crowded = false;
++    for (int i = 0; i < 16; i += 2) {
++        int dx, dy; Pad_Tile(i, 1, dx, dy);
++        const int cx = x + dx, cy = y + dy;
++        if (cx >= 0 && cy >= 0 && cx <= 255 && cy <= 255 && (TerrainWall[cy * 256 + cx] & 0xe) == 2) crowded = true;
++    }
++    if (!crowded) return;   // a wall: the tap just has no way
++    const float want = CreateAngle(0.0f, 0.0f, (float)(tx - x), (float)(ty - y));
++    int best = 0; float bestDiff = 1000.0f;
++    for (int i = 0; i < 16; ++i) {
++        int dx, dy; Pad_Tile(i, 3, dx, dy);
++        float diff = fabsf(CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want);
++        if (diff > 180.0f) diff = 360.0f - diff;
++        if (diff < bestDiff) { bestDiff = diff; best = i; }
++    }
++    for (const bool through : {false, true})
++        for (int away = 0; away <= 3; ++away)
++            for (const int heading : {best + away, best - away})
++                if (const int free = Pad_FreeTiles(x, y, heading, through)) { Pad_GoStraight(hero, heading, free); return; }
++}
++
+ bool TouchControls_CursorHidden(void) { return gWindow.IsTouchHud() && s_cursorHidden; }
+ 
+ bool TouchControls_ConfirmPickup(const void* slot) {
+@@ -1008,7 +1147,7 @@ void __cdecl Player_ProcessInput(void)
      // MouseLButtonPush (SDL lo manda como LeftDoubleClick), así que no se cancela
      // a sí misma.
      if (gAutoWalk.IsActive()) {
@@ -213,6 +262,77 @@ index 1179506..b4fa020 100644
          if ((MouseLButtonPush == 1 && !MouseOnWindow) || MouseRButtonPush || padMove ||
              s_pad.attack || s_pad.skill)
              gAutoWalk.Cancel();
+@@ -1022,8 +1161,15 @@ void __cdecl Player_ProcessInput(void)
+     // ── Salida temprana si el movimiento está bloqueado o la UI activa (post-walker) ──
+     // El gate va DESPUÉS del walker, así el walker siempre avanza incluso con
+     // MouseOnWindow seteado (mouse sobre la barra de skills).
+-    if (EditFlag != 0 || MouseOnWindow != 0)
++    if (EditFlag != 0 || MouseOnWindow != 0) {
++        s_tapWaiting = 0;
+         goto end_tick;
++    }
++    if (s_tapWaiting > 0) {
++        --s_tapWaiting;
++        if (Pad_StickPushed() || PadControls_ActionHeld()) s_tapWaiting = 0;
++        else MouseLButtonPush = 1;
++    }
+ 
+     // ── Movement debounce gate (controla envío de packets/clicks, NO walker) ─
+     // Desviación: con el walker idle (wp_count == 0) los clicks se aceptan de
+@@ -1037,7 +1183,8 @@ void __cdecl Player_ProcessInput(void)
+     // se fuerza acá porque se observó corrompido (-44) por un buffer adyacente.
+     // Revisar al portar Attack.
+     DAT_07e11dc0 = 0;
+-    if ((MouseUpdateTimeMax <= MouseUpdateTime) && DAT_07e11dc0 == '\0') {
++    // A tap turns a walking hero after 200 ms, not at the end of the pause.
++    if ((MouseUpdateTimeMax <= MouseUpdateTime || (s_tapWaiting > 0 && MouseUpdateTime >= 5)) && DAT_07e11dc0 == '\0') {
+ 
+         // Un click = un GroundClick.
+         //
+@@ -1307,7 +1454,10 @@ void __cdecl Player_ProcessInput(void)
+                 // (Hustle, Provocation, Look around, Cheers, Rush, Dance) tambien
+                 // quedan exceptuados: son gestos, no ataques, y el jugador tiene
+                 // que poder cancelarlos caminando como a los de 93..124.
+-                if ((act < 0x4C || act > 0x50) && (act < 68 || act > 73))
++                // A tap on the ground breaks off a swing, as the stick does.
++                const bool tapGround = s_tapWaiting > 0 && SelectedCharacter == -1 && st != 1 && st != 2 &&
++                    AsCharacter(ent)->Object.Alpha >= 0.69999999f;
++                if (!tapGround && (act < 0x4C || act > 0x50) && (act < 68 || act > 73))
+                     goto end_tick_inc;                 // IDA: goto LABEL_390
+             }
+         }
+@@ -1333,6 +1483,7 @@ void __cdecl Player_ProcessInput(void)
+         // `AsCharacter(ent)->MovementType==3 && AsCharacter(ent)->PathNum==0` nunca se cumplia, Action nunca corria
+         // y el cursor parpadeaba entre ataque y movimiento.
+         MouseUpdateTime = 0;
++        s_tapWaiting = 0;
+ 
+         // ── Movement/attack packet for swimming anim ─────────────────────────
+         // Si la entidad está viva y CanAct y en movimiento de nado:
+@@ -1721,6 +1872,9 @@ void __cdecl Player_ProcessInput(void)
+                         float pickWY = *(float*)&SelectYF;
+                         TargetX = (DWORD)(int)pickWX;
+                         TargetY = (DWORD)(int)pickWY;
++                        // On a touch screen the cursor stays where the tap was:
++                        // a monster that walks under it is not a new target.
++                        if (gWindow.IsTouchHud()) Attacking = -1;
+                         // DontMove es `DontMove` (0x07E11D64 en el binario), NO un
+                         // "walkable": es COSMETICO, sólo elige el sprite del cursor
+                         // (10 = prohibido / 3 = mover) en el render del puntero. No
+@@ -1783,11 +1937,12 @@ void __cdecl Player_ProcessInput(void)
+                             unsigned int ok = Path_FindRoute(srcX, srcY,
+                                                             TargetX, TargetY,
+                                                             FieldAddress(ent, &AsCharacter(ent)->PathCurrent), 0.0f);
+-                            if ((char)ok != '\0') {
++                            if ((char)ok != '\0' && (!gWindow.IsTouchHud() || AsCharacter(ent)->PathNum > 1)) {
+                                 AsCharacter(ent)->MovementType = 0;
+                                 Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));
+                                 goto end_tick_inc;
+                             }
++                            if (gWindow.IsTouchHud()) Pad_BreakOut(AsCharacter(ent), (int)TargetX, (int)TargetY);
+                         }
+                         MouseUpdateTime = 0;
+                     }
 diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
 index 28a61a8..82c382e 100644
 --- a/client/src/platform/Web/shell.html
@@ -238,3 +358,15 @@ index 28a61a8..82c382e 100644
      joyPointer = e.pointerId; joy.classList.add('on');
      try { joy.setPointerCapture(e.pointerId); } catch (_) {}
      joyMove(e);
+diff --git a/client/src/platform/input/Input_WndProc.cpp b/client/src/platform/input/Input_WndProc.cpp
+index 412ef16..1c53d18 100644
+--- a/client/src/platform/input/Input_WndProc.cpp
++++ b/client/src/platform/input/Input_WndProc.cpp
+@@ -89,6 +89,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+         MouseLButtonPop = 0;                    // cancelar "dialog close" anterior
+         if (MouseLButton == 0) {
+             MouseLButtonPush = 1;                // g_ClickFlag = 1
++            TouchControls_WorldTap();
+         }
+         MouseLButton = 1;                    // g_DblClickPending = 1
+         DAT_055ca03c = MouseX;         // snapshot posición al down
