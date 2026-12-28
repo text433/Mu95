@@ -37,7 +37,7 @@ jobs:
           git remote add origin https://github.com/EmanuelCatania/Mu-Linux
           git fetch -q --depth 1 origin "$MULINUX_COMMIT"
           git checkout -q FETCH_HEAD
-          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch ../mulinux/winter.patch ../mulinux/brightness.patch ../mulinux/speed.patch ../mulinux/load.patch ../mulinux/phone.patch ../mulinux/cpu.patch ../mulinux/joystick.patch ../mulinux/items.patch ../mulinux/sound.patch
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch ../mulinux/winter.patch ../mulinux/brightness.patch ../mulinux/speed.patch ../mulinux/load.patch ../mulinux/phone.patch ../mulinux/cpu.patch ../mulinux/joystick.patch ../mulinux/items.patch ../mulinux/sound.patch ../mulinux/loot.patch ../mulinux/lang.patch
           python3 ../mulinux/translate.py client/src/platform/Web/shell.html
 
       - name: Build the browser client
@@ -66,6 +66,11 @@ jobs:
           python3 modeli-3d/riki/viss/detail.py mu-linux/client/bin/Client/Content ui/game/Content item set player skin npc monster map
           # After that, so that the models remade by hand win.
           python3 modeli-3d/riki/viss/game.py mu-linux/client/bin/Client/Content modeli-3d ui/game
+
+      - name: Add the Latvian and Russian texts and the quests
+        run: |
+          python3 mulinux/lang.py check mu-linux/client/bin/Client/Content
+          python3 mulinux/lang.py client mu-linux/client/bin/Client/Content ui/game/Content
 
       - name: Package (without game data)
         run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist ui

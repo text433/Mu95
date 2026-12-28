@@ -83,6 +83,14 @@ services:
         condition: service_started
     volumes:
       - ./web-client:/app/jugar:ro,z
+      # Latvian and Russian for the site.
+      - ./site/i18n.js:/app/lib/i18n.js:ro,z
+      - ./site/language_picker.ejs:/app/views/partials/language_picker.ejs:ro,z
+      - ./site/site_head.ejs:/app/views/partials/site_head.ejs:ro,z
+      - ./site/home.ejs:/app/views/home.ejs:ro,z
+      - ./site/rankings.ejs:/app/views/rankings.ejs:ro,z
+      - ./site/lv.json:/app/locales/lv.json:ro,z
+      - ./site/ru.json:/app/locales/ru.json:ro,z
 
   # Every day a copy of the accounts and characters, and of the server's data, in
   # ./backups. "install.sh backup" makes one now, "install.sh restore" puts one back.

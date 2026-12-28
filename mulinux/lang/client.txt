@@ -1,0 +1,202 @@
+1|Izdošanās: vēl nezināma|Шанс: пока неизвестен
+2|Cena: vēl nezināma|Цена: пока неизвестна
+3|Notikumi|События
+4|Gaida notikumu datus|Ожидание данных о событиях
+5|Notikumu nav|Событий нет
+6|Izslēgts|Отключено
+7|Atvērts|Открыто
+8|Notiek|Идёт
+9|%lu dienas|%lu дн.
+10|Pārvietošanās|Перемещение
+11|Karte|Карта
+12|VIP|VIP
+13|Gaida karšu datus|Ожидание списка карт
+14|Nav, kur doties|Нет доступных карт
+15|< Atpakaļ|< Назад
+16|Tālāk >|Далее >
+17|Noklusēti|По умолчанию
+18|Bez laikapstākļiem|Без погоды
+19|Bez spīduma|Без свечения
+20|Pasaule|Мир
+21|Efekti|Эффекты
+22|Saskarne|Интерфейс
+23|Logā|В окне
+24|Pilnekrāns|Полный экран
+25|Bez malām|Без рамки
+26|Treknraksts|Жирный
+27|Slīpraksts|Курсив
+28|Gluds teksts|Сглаженный текст
+29|Teksta ēna|Тень текста
+30|Teksta kontūra|Контур текста
+31|Krāsaini emocijzīmes|Цветные эмодзи
+32|FPS: %.0f|FPS: %.0f
+33|Brīva zīmēšana|Свободная отрисовка
+34|VSync|VSync
+35|FPS: %d|FPS: %d
+36|FPS: bez ierobežojuma|FPS: без ограничения
+37|VSync nav pieejams|VSync недоступен
+38|Vārti uz %s|Врата в %s
+39|Tuvinājums: %d|Масштаб: %d
+40|Caurspīdīgums: %d%%|Прозрачность: %d%%
+41|Savienojas no jauna...|Переподключение...
+42|Pieslēdzas...|Вход...
+43|Gaida varoņu sarakstu...|Загрузка списка персонажей...
+44|Gaida varoņa datus...|Загрузка персонажа...
+46|Sāksies pēc %s|Начнётся через %s
+47|Zīmēšana: %s|Отрисовка: %s
+48|Stāsies spēkā pēc pārstartēšanas|Вступит в силу после перезапуска
+49|Tekstūras: %s|Текстуры: %s
+50|Asums: %s|Чёткость: %s
+51|Malu gludināšana: %s|Сглаживание: %s
+52|Papildu|Дополнительно
+53|Grafika|Графика
+54|HD tekstūras|HD-текстуры
+55|Ēnas: %s|Тени: %s
+56|Tāluma migla|Туман вдали
+57|Redzamība: %s|Дальность: %s
+58|Atlicis: %s|Осталось: %s
+59|Uzlika: %s|Наложил: %s
+60|Bojājums +%d|Урон +%d
+61|Aizsardzība +%d|Защита +%d
+62|Saņemtais bojājums -%d%%|Получаемый урон -%d%%
+63|Maks. dzīvība +%d%%|Макс. жизнь +%d%%
+64|%s: dzīvi %d no %d|%s: живы %d из %d
+65|Serveris noraidīja kustību|Сервер отклонил движение
+66|Uzbrukums par ātru|Слишком быстрая атака
+67|Pašlaik prasmes lietot nevar|Сейчас навыки недоступны
+68|Drošajā zonā prasmes lietot nevar|В безопасной зоне навыки нельзя
+69|Tev nav šīs prasmes|У вас нет этого навыка
+70|Prasme vēl nav gatava|Навык ещё не готов
+71|Tava klase šo prasmi nevar lietot|Ваш класс не может использовать навык
+72|Serveris noraidīja prasmi|Сервер отклонил навык
+73|Trīskāršajam šāvienam vajag loku un bultas|Для тройного выстрела нужны лук и стрелы
+74|Pārāk tālu, lai tur nomestu mantu|Слишком далеко, чтобы бросить туда
+75|Neviens NPC tevi neapkalpo|Вас не обслуживает ни один NPC
+76|NPC ir pārāk tālu|NPC слишком далеко
+77|Šis NPC neko nelabo|Этот NPC не чинит
+78|Maiņa atcelta: esat pārāk tālu|Обмен отменён: слишком далеко
+79|Lai labotu, atver veikalu|Для починки откройте магазин
+80|Serveris nevarēja pierādīt savu identitāti. Savienojums aizvērts.|Сервер не подтвердил свою подлинность. Соединение закрыто.
+81|Dzīvība par nogalinātu monstru +%d%% no maksimuma|Жизнь за убитого монстра +%d%% от максимума
+82|Mana par nogalinātu monstru +%d%% no maksimuma|Мана за убитого монстра +%d%% от максимума
+83|Maks. AG +%d%%|Макс. AG +%d%%
+84|Uzbrukums un maģija +%d%%|Атака и магия +%d%%
+85|Apgaismojums|Освещение
+86|Dinamiskā gaisma: %s|Динамический свет: %s
+87|Maigs|Мягкое
+88|Kontrastains|Контрастное
+89|Mirdzums: %s|Свечение: %s
+90|Debesis (F10)|Небо (F10)
+91|Zem ūdens: %s|Под водой: %s
+92|Bez viļņošanās|Без колебаний
+93|Labāks ūdens|Улучшенная вода
+96|Jājamais pilsētā kā mīlulis|Скакун в городе как питомец
+103|Receptes|Рецепты
+104|Recepšu nav|Рецептов нет
+105|Krāsoto mantu ieliec haosa kastē vienu pašu|Положите окрашенный предмет в ящик один
+106|Komplekts: bloķēšana +%d%%|Комплект: шанс защиты +%d%%
+107|aizs. +%d%%|защ. +%d%%
+108|Izskati|Облики
+109|Atvērts izskats: komplekts %s +%d|Открыт облик: комплект %s +%d
+110|Atvērta krāsa %s komplektam %s|Открыт цвет %s для комплекта %s
+111|Atvērts izskats: %s|Открыт облик: %s
+112|Kods izmantots|Код принят
+113|Tāda koda nav|Такого кода нет
+114|Šo kodu tu jau izmantoji|Вы уже использовали этот код
+115|Pamēģini pēc brīža|Попробуйте чуть позже
+116|Nav|Нет
+117|Komplekti|Комплекты
+118|Spārni|Крылья
+119|Izmantot|Применить
+120|Izskata kods:|Код облика:
+121|Bez krāsas|Без цвета
+122|Mīluļi|Питомцы
+123|Ieroči|Оружие
+124|Izcils|Отличный
+125|Parasts|Обычный
+126|Reģistrēties|Регистрация
+127|Aizmirsta parole|Забыли пароль
+128|Mainīt paroli|Сменить пароль
+129|Jauns konts|Новый аккаунт
+130|Konts|Аккаунт
+131|Parole|Пароль
+132|Parole vēlreiz|Пароль ещё раз
+133|Pašreizējā parole|Текущий пароль
+134|Jaunā parole|Новый пароль
+135|Jaunā parole vēlreiz|Новый пароль ещё раз
+136|Aizsardzība|Защита
+137|Nav|Нет
+138|Lietotne|Приложение
+139|Otrā parole (4 līdz 10)|Второй пароль (4 до 10)
+140|Otrā parole vai lietotnes kods|Второй пароль или код приложения
+141|Autentifikators|Аутентификатор
+142|Noskenē ar autentifikatora lietotni|Отсканируйте приложением
+143|Lietotnes kods (6 cipari)|Код приложения (6 цифр)
+144|Labi|ОК
+145|Atcelt|Отмена
+146|Atpakaļ|Назад
+147|Uzgaidi...|Подождите...
+148|Konts izveidots. Vari pieslēgties.|Аккаунт создан. Можно входить.
+149|Parole nomainīta.|Пароль изменён.
+150|Tāds konts jau ir|Такой аккаунт уже есть
+151|Pārbaudi laukus: tikai burti un cipari|Проверьте поля: только буквы и цифры
+152|Šodien no šejienes izveidots par daudz kontu|Сегодня отсюда создано слишком много аккаунтов
+153|Nepareiza otrā parole vai kods|Неверный второй пароль или код
+154|Nepareizs konts vai parole|Неверный аккаунт или пароль
+155|Šim kontam nav otrās paroles|У аккаунта нет второго пароля
+156|Tāda konta nav|Такого аккаунта нет
+157|Par daudz mēģinājumu. Pamēģini vēlāk.|Слишком много попыток. Попробуйте позже.
+158|Šeit spēlē kontus neveido|Здесь аккаунты в игре не создают
+159|Neizdevās izpildīt|Не удалось выполнить
+160|Paroles nesakrīt|Пароли не совпадают
+161|Konts 4-10, parole 6-10 zīmes|Аккаунт 4-10, пароль 6-10 знаков
+162|Otrajai parolei vajag 4 līdz 10 zīmes|Второй пароль: от 4 до 10 знаков
+163|Otrā parole|Второй пароль
+164|Ievadi to, lai atļautu šo darbību|Введите его, чтобы разрешить действие
+165|Atslēgts līdz iziešanai|Открыто до выхода
+166|Duelis|Дуэль
+167|%s izaicina tevi uz dueli|%s вызывает вас на дуэль
+168|Pieņemt|Принять
+169|Atteikt|Отказать
+170|Izvēlies veidu|Выберите режим
+171|Likme|Ставка
+172|Punkti|Очки
+173|Treniņš|Тренировка
+174|Likme: abi liek mantas vai zen, uzvarētājs ņem visu|Ставка: предметы или zen, победитель берёт всё
+175|Punkti: uzvarētājs saņem 2 ranga punktus|Очки: победитель получает 2 очка рейтинга
+176|Treniņš: neko nevar ne uzvarēt, ne zaudēt|Тренировка: без выигрыша и потерь
+177|Dažādas izvēles = punkti; kāds izvēlas treniņu = treniņš|Разный выбор = очки; есть тренировка = тренировка
+178|Gaida: %s...|Ожидание: %s...
+179|Veids: %s|Режим: %s
+180|Ieliec likmi un spied Labi|Сделайте ставку и нажмите ОК
+181|Sagatavošanās: %s|Подготовка: %s
+182|Duelis sāksies pēc %d|Дуэль начнётся через %d
+183|Cīņa!|Бой!
+184|Tu uzvarēji duelī|Вы выиграли дуэль
+185|Tu zaudēji duelī|Вы проиграли дуэль
+186|Duelis atcelts: neviens necīnās|Дуэль отменена: нет действий
+187|Duelis atcelts: pazuda savienojums|Дуэль отменена: связь потеряна
+188|Duelis atcelts: laiks beidzies|Дуэль отменена: время вышло
+189|Duelis atcelts: spēlētājs aizgāja|Дуэль отменена: игрок вышел
+190|Duelis atcelts: likme nav salikta|Дуэль отменена: ставка не сделана
+191|Duelis noraidīts|Дуэль отклонена
+192|Duelim vajag %d. līmeni|Для дуэли нужен уровень %d
+193|Spēlētājs ir zem %d. līmeņa|Игрок ниже уровня %d
+194|Pašlaik dueli sākt nevar|Сейчас дуэль невозможна
+195|Spēlētājs ir aizņemts|Игрок занят
+196|Šeit dueli rīkot nevar|Здесь дуэль нельзя
+197|Norādi uz spēlētāju un raksti /duel|Наведите на игрока и введите /duel
+198|Abiem kaut kas jāliek|Оба должны что-то поставить
+199|Kādam nav vietas otra likmei|У кого-то нет места для ставки
+200|Duelis piedāvāts|Вызов на дуэль отправлен
+201|Iziet|Выйти
+202|Dueļu arēna|Арена дуэлей
+45|OpenGL nav pieejams|OpenGL недоступен
+94|Šo serveri spēlē caur palaidēju, bet tas spēles mapē nav atrasts. Lejupielādē to servera mājaslapā.|На этот сервер входят через лаунчер, но в папке игры его нет. Скачайте его на сайте сервера.
+95|MU-Guard aizsardzība nav ieslēgta. Aizver spēli un atver to vēlreiz.|Защита MU-Guard не включена. Закройте игру и откройте снова.
+97|Servera dati atnāca nepilnīgi. Atver spēli un mēģini vēlreiz.|Данные сервера пришли не полностью. Откройте игру ещё раз.
+98|Vadība: %s|Управление: %s
+99|Automātiska|Авто
+100|Klasiska|Классика
+101|Spēļu pults|Геймпад
+102|Skārienekrāns|Касание

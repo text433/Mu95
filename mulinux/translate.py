@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Mu-Linux web client page: Spanish -> English, and English as the default game language.
+"""Mu-Linux web client page: Spanish -> English.
+
+From English the page itself goes to Latvian or Russian (lang.patch, lang/page.txt).
 
 Usage: translate.py <shell.html>   (edits the file in place)
 Every text must be found; a new Mu-Linux version that rewords one stops the build.
@@ -91,10 +93,6 @@ TEXTS = [
     ('La página no quedó aislada (faltan las cabeceras Cross-Origin-Opener-Policy y ', 'The page is not isolated (the headers Cross-Origin-Opener-Policy and '),
     ('Cross-Origin-Embedder-Policy del sitio): el juego no puede arrancar.', 'Cross-Origin-Embedder-Policy are missing): the game cannot start.'),
     ('No se pudo bajar el juego. Recargá la página.', 'Could not download the game. Reload the page.'),
-    # The game itself: English until the player picks another language in its options.
-    ("function readMenu(configText) {\n",
-     "function readMenu(configText) {\n"
-     "  if (!iniGet(configText, 'Language', 'LangSelection')) configText = iniSet(configText, 'Language', 'LangSelection', 'Eng');\n"),
 ]
 
 

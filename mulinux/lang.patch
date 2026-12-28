@@ -1,0 +1,1442 @@
+diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
+index b8f9e9e..f867976 100644
+--- a/client/src/assets/data/ContentCatalog.cpp
++++ b/client/src/assets/data/ContentCatalog.cpp
+@@ -114,7 +114,7 @@ void ApplyQuestRequirements(BYTE* quest, const Proto::CATALOG_QUEST& row)
+ }
+ 
+ // Entradas del registro (18 bytes desde +0x26; sub_403150): +1 pide un item,
+-// +2 sección, +3 índice, +4 cantidad, +6..+9 clases (0 DW .. 3 MG).  El item
++// +2 sección, +3 índice, +4 cantidad, +5 level (0 = any), +6..+9 clases (0 DW .. 3 MG).  El item
+ // del server va en la primera entrada de item de una de sus clases.
+ void ApplyQuestItem(BYTE* quest, const Proto::CATALOG_QUEST& row)
+ {
+@@ -128,6 +128,7 @@ void ApplyQuestItem(BYTE* quest, const Proto::CATALOG_QUEST& row)
+             e[2] = (BYTE)(row.Item / 32);
+             e[3] = (BYTE)(row.Item % 32);
+             e[4] = (BYTE)(std::min)((int)row.Count, 255);
++            e[5] = row.ItemLevel;
+             break;
+         }
+     }
+diff --git a/client/src/assets/text/ClientText.cpp b/client/src/assets/text/ClientText.cpp
+index e4866db..39af2a7 100644
+--- a/client/src/assets/text/ClientText.cpp
++++ b/client/src/assets/text/ClientText.cpp
+@@ -2,6 +2,7 @@
+ #include "platform/Text.h"
+ #include "platform/IFileSystem.h"
+ #include "assets/text/ClientText.h"
++#include "assets/text/ClientTextLang.h"
+ #include "app/config/UserSettings.h"
+ #include "render/text/TextCore.h"
+ #include <string>
+@@ -212,175 +213,28 @@ static_assert(sizeof(English) / sizeof(English[0]) == Count, "Faltan textos en i
+ // Textos del server, por id.  Vacío = no hay: se usa el inglés.
+ std::string s_ServerText[Count];
+ 
+-// Antes de conectar todavía no hay tabla del server. Las opciones deben
+-// respetar el idioma guardado también en esa pantalla.
+-const char* MenuFallback(ClientTextId id, int language)
+-{
+-    struct Entry { ClientTextId id; const char* spanish; const char* portuguese; };
+-    static const Entry entries[] = {
+-        { ClientTextId::AccRegister, "Registrar", "Registrar" },
+-        { ClientTextId::AccLostPassword, "Olvidé la clave", "Esqueci a senha" },
+-        { ClientTextId::AccChangePassword, "Cambiar clave", "Mudar senha" },
+-        { ClientTextId::AccNewAccount, "Cuenta nueva", "Conta nova" },
+-        { ClientTextId::AccAccount, "Cuenta", "Conta" },
+-        { ClientTextId::AccPassword, "Contraseña", "Senha" },
+-        { ClientTextId::AccPasswordAgain, "Repetir contraseña", "Repetir senha" },
+-        { ClientTextId::AccCurrentPassword, "Contraseña actual", "Senha atual" },
+-        { ClientTextId::AccNewPassword, "Contraseña nueva", "Senha nova" },
+-        { ClientTextId::AccNewPasswordAgain, "Repetir contraseña nueva", "Repetir senha nova" },
+-        { ClientTextId::AccProtection, "Protección", "Proteção" },
+-        { ClientTextId::AccNone, "Ninguna", "Nenhuma" },
+-        { ClientTextId::AccApp, "App", "App" },
+-        { ClientTextId::AccSecondary, "Contraseña secundaria (4 a 10)", "Senha secundária (4 a 10)" },
+-        { ClientTextId::AccSecondaryOrCode, "Secundaria o código de la app", "Secundária ou código do app" },
+-        { ClientTextId::AccAuthenticator, "Autenticador", "Autenticador" },
+-        { ClientTextId::AccScan, "Escanealo con una app autenticadora", "Escaneie com um app autenticador" },
+-        { ClientTextId::AccAppCode, "Código de la app (6 dígitos)", "Código do app (6 dígitos)" },
+-        { ClientTextId::AccOk, "OK", "OK" },
+-        { ClientTextId::AccCancel, "Cancelar", "Cancelar" },
+-        { ClientTextId::AccBack, "Volver", "Voltar" },
+-        { ClientTextId::AccWait, "Esperá un momento...", "Aguarde..." },
+-        { ClientTextId::AccCreated, "Cuenta creada. Ya podés entrar.", "Conta criada. Já pode entrar." },
+-        { ClientTextId::AccPasswordChanged, "Contraseña cambiada.", "Senha alterada." },
+-        { ClientTextId::AccErrExists, "Esa cuenta ya existe", "Essa conta já existe" },
+-        { ClientTextId::AccErrSyntax, "Revisá los campos: sólo letras y números", "Confira os campos: só letras e números" },
+-        { ClientTextId::AccErrIpLimit, "Demasiadas cuentas creadas desde acá hoy", "Muitas contas criadas daqui hoje" },
+-        { ClientTextId::AccErrSecondary, "Secundaria o código incorrecto", "Secundária ou código incorreto" },
+-        { ClientTextId::AccErrPassword, "Cuenta o contraseña incorrecta", "Conta ou senha incorreta" },
+-        { ClientTextId::AccErrNoSecondary, "Esa cuenta no tiene secundaria", "Essa conta não tem secundária" },
+-        { ClientTextId::AccErrNoAccount, "Esa cuenta no existe", "Essa conta não existe" },
+-        { ClientTextId::AccErrTries, "Demasiados intentos. Probá más tarde.", "Muitas tentativas. Tente mais tarde." },
+-        { ClientTextId::AccErrDisabled, "Este server no acepta altas desde el juego", "Este servidor não aceita contas pelo jogo" },
+-        { ClientTextId::AccErrGeneric, "No se pudo completar el pedido", "Não foi possível concluir o pedido" },
+-        { ClientTextId::AccErrMismatch, "Las contraseñas no coinciden", "As senhas não coincidem" },
+-        { ClientTextId::AccErrLength, "Cuenta de 4 a 10, contraseña de 6 a 10", "Conta de 4 a 10, senha de 6 a 10" },
+-        { ClientTextId::AccErrSecondaryLength, "La secundaria lleva de 4 a 10 caracteres", "A secundária tem de 4 a 10 caracteres" },
+-        { ClientTextId::SecTitle, "Contraseña secundaria", "Senha secundária" },
+-        { ClientTextId::SecPrompt, "Escribila para desbloquear esta acción", "Digite para liberar esta ação" },
+-        { ClientTextId::SecUnlocked, "Desbloqueado hasta que salgas", "Liberado até você sair" },
+-        { ClientTextId::DuelTitle, "Duelo", "Duelo" },
+-        { ClientTextId::DuelRequest, "%s te reta a un duelo", "%s desafia você para um duelo" },
+-        { ClientTextId::DuelAccept, "Aceptar", "Aceitar" },
+-        { ClientTextId::DuelDecline, "Rechazar", "Recusar" },
+-        { ClientTextId::DuelChoose, "Elegí el modo", "Escolha o modo" },
+-        { ClientTextId::DuelBet, "Apuesta", "Aposta" },
+-        { ClientTextId::DuelPoints, "Puntos", "Pontos" },
+-        { ClientTextId::DuelPractice, "Práctica", "Prática" },
+-        { ClientTextId::DuelBetHelp, "Apuesta: cada uno deja ítems o zen; gana todo", "Aposta: cada um deixa itens ou zen; leva tudo" },
+-        { ClientTextId::DuelPointsHelp, "Puntos: el ganador suma 2 puntos de ranking", "Pontos: o vencedor ganha 2 pontos de ranking" },
+-        { ClientTextId::DuelPracticeHelp, "Práctica: no se gana ni se pierde nada", "Prática: nada se ganha nem se perde" },
+-        { ClientTextId::DuelRuleHelp, "Distinto = Puntos; si uno elige Práctica, Práctica", "Diferente = Pontos; com uma Prática, Prática" },
+-        { ClientTextId::DuelWaiting, "Esperando a %s...", "Esperando %s..." },
+-        { ClientTextId::DuelModeIs, "Modo: %s", "Modo: %s" },
+-        { ClientTextId::DuelBetHint, "Dejá tu apuesta y dale OK", "Coloque sua aposta e aperte OK" },
+-        { ClientTextId::DuelPrepTime, "Preparación: %s", "Preparação: %s" },
+-        { ClientTextId::DuelStartsIn, "El duelo empieza en %d", "O duelo começa em %d" },
+-        { ClientTextId::DuelFight, "¡A pelear!", "Lutem!" },
+-        { ClientTextId::DuelWon, "Ganaste el duelo", "Você venceu o duelo" },
+-        { ClientTextId::DuelLost, "Perdiste el duelo", "Você perdeu o duelo" },
+-        { ClientTextId::DuelCancelIdle, "Duelo cancelado: sin actividad", "Duelo cancelado: sem atividade" },
+-        { ClientTextId::DuelCancelDisconnect, "Duelo cancelado: se cortó la conexión", "Duelo cancelado: conexão perdida" },
+-        { ClientTextId::DuelCancelTimeout, "Duelo cancelado: se acabó el tiempo", "Duelo cancelado: o tempo acabou" },
+-        { ClientTextId::DuelCancelLeft, "Duelo cancelado: un jugador se fue", "Duelo cancelado: um jogador saiu" },
+-        { ClientTextId::DuelCancelBet, "Duelo cancelado: la apuesta no se completó", "Duelo cancelado: a aposta não foi concluída" },
+-        { ClientTextId::DuelDeclined, "No aceptaron el duelo", "O duelo foi recusado" },
+-        { ClientTextId::DuelErrLevel, "Necesitás nivel %d para un duelo", "Você precisa de nível %d para duelar" },
+-        { ClientTextId::DuelErrTargetLevel, "Ese jugador no llega a nivel %d", "Esse jogador não tem nível %d" },
+-        { ClientTextId::DuelErrBusy, "Ahora no podés retar a duelo", "Você não pode duelar agora" },
+-        { ClientTextId::DuelErrTargetBusy, "Ese jugador está ocupado", "Esse jogador está ocupado" },
+-        { ClientTextId::DuelErrPlace, "Acá no se puede retar a duelo", "Não é possível duelar aqui" },
+-        { ClientTextId::DuelErrNoTarget, "Apuntá a un jugador y escribí /duel", "Aponte para um jogador e digite /duel" },
+-        { ClientTextId::DuelErrStake, "Los dos tienen que apostar algo", "Os dois precisam apostar algo" },
+-        { ClientTextId::DuelErrSpace, "A alguno no le entra la apuesta del otro", "Alguém não tem espaço para a aposta" },
+-        { ClientTextId::DuelRequestSent, "Reto enviado", "Desafio enviado" },
+-        { ClientTextId::DuelLeave, "Abandonar", "Abandonar" },
+-        { ClientTextId::MapDuelArena, "Arena de duelos", "Arena de duelos" },
+-        { ClientTextId::LanguageDefault, "Predeterminado", "Padr\xC3\xA3" "o" },
+-        { ClientTextId::ScreenWindowed, "Ventana", "Janela" },
+-        { ClientTextId::ScreenFullscreen, "Pantalla completa", "Tela cheia" },
+-        { ClientTextId::ScreenBorderless, "Sin bordes", "Sem bordas" },
+-        { ClientTextId::RenderDecoupled, "Render libre", "Render livre" },
+-        { ClientTextId::RenderVSync, "VSync", "VSync" },
+-        { ClientTextId::RenderBackend, "Render: %s", "Render: %s" },
+-        { ClientTextId::TextureQuality, "Texturas: %s", "Texturas: %s" },
+-        { ClientTextId::Sharpness, "Nitidez: %s", "Nitidez: %s" },
+-        { ClientTextId::Antialiasing, "Antialiasing: %s", "Antialiasing: %s" },
+-        { ClientTextId::OptionsAdvanced, "Avanzado", "Avançado" },
+-        { ClientTextId::OptionsGraphics, "Gráficos", "Gráficos" },
+-        { ClientTextId::HDTextures, "Texturas HD", "Texturas HD" },
+-        { ClientTextId::Shadows, "Sombras: %s", "Sombras: %s" },
+-        { ClientTextId::DepthFog, "Niebla de profundidad", "N\xC3\xA9voa de profundidade" },
+-        { ClientTextId::DrawDistance, "Distancia: %s", "Dist\xC3\xA2ncia: %s" },
+-        { ClientTextId::OptionsLighting, "Iluminaci\xC3\xB3n", "Ilumina\xC3\xA7\xC3\xA3o" },
+-        { ClientTextId::DynamicLights, "Luces din\xC3\xA1micas: %s", "Luzes din\xC3\xA2micas: %s" },
+-        { ClientTextId::LightsConservative, "Suaves", "Suaves" },
+-        { ClientTextId::LightsContrast, "Contrastadas", "Contrastadas" },
+-        { ClientTextId::Bloom, "Resplandor: %s", "Brilho: %s" },
+-        { ClientTextId::Sky, "Cielo (F10)", "C\xC3\xA9u (F10)" },
+-        { ClientTextId::Underwater, "Bajo el agua: %s", "Debaixo d'\xC3\xA1gua: %s" },
+-        { ClientTextId::UnderwaterNoWobble, "Sin ondulaci\xC3\xB3n", "Sem ondula\xC3\xA7\xC3\xA3o" },
+-        { ClientTextId::WorldWater, "Agua mejorada", "\xC3\x81gua melhorada" },
+-        { ClientTextId::MountAsPet, "Monturas como pet en zona segura", "Montarias como pet na zona segura" },
+-        { ClientTextId::BuffTimeLeft, "Tiempo restante: %s", "Tempo restante: %s" },
+-        { ClientTextId::BuffCaster, "Lanzado por: %s", "Lan\xC3\xA7" "ado por: %s" },
+-        { ClientTextId::BuffDamage, "Da\xC3\xB1" "o +%d", "Dano +%d" },
+-        { ClientTextId::BuffDefense, "Defensa +%d", "Defesa +%d" },
+-        { ClientTextId::BuffDamageReduction, "Da\xC3\xB1" "o recibido -%d%%", "Dano recebido -%d%%" },
+-        { ClientTextId::BuffMaxLife, "Vida m\xC3\xA1" "xima +%d%%", "Vida m\xC3\xA1" "xima +%d%%" },
+-        { ClientTextId::InvasionAlive, "%s: %d de %d vivos", "%s: %d de %d vivos" },
+-        { ClientTextId::RenderBackendRestart, "Se aplica al reiniciar", "Aplica ao reiniciar" },
+-        { ClientTextId::RenderFps, "FPS: %d", "FPS: %d" },
+-        { ClientTextId::RenderUnlimited, "FPS: sin l\xC3\xAD" "mite", "FPS: sem limite" },
+-        { ClientTextId::RejectMove, "El server rechaz\xC3\xB3 el movimiento", "O servidor rejeitou o movimento" },
+-        { ClientTextId::RejectAttackSpeed, "Ataque demasiado r\xC3\xA1pido", "Ataque r\xC3\xA1pido demais" },
+-        { ClientTextId::RejectSkillState, "No se pueden usar skills ahora", "N\xC3\xA3o \xC3\xA9 poss\xC3\xADvel usar skills agora" },
+-        { ClientTextId::RejectSkillSafeZone, "No se pueden usar skills en zona segura", "N\xC3\xA3o \xC3\xA9 poss\xC3\xADvel usar skills na zona segura" },
+-        { ClientTextId::RejectSkillNotLearned, "No ten\xC3\xA9s ese skill", "Voc\xC3\xAA n\xC3\xA3o tem essa skill" },
+-        { ClientTextId::RejectSkillDelay, "El skill todav\xC3\xAD" "a no est\xC3\xA1 listo", "A skill ainda n\xC3\xA3o est\xC3\xA1 pronta" },
+-        { ClientTextId::RejectSkillClass, "Tu clase no puede usar ese skill", "Sua classe n\xC3\xA3o pode usar essa skill" },
+-        { ClientTextId::RejectSkillSequence, "El server rechaz\xC3\xB3 el skill", "O servidor rejeitou a skill" },
+-        { ClientTextId::RejectSkillNoArrows, "Triple Shot necesita arco y flechas", "Triple Shot precisa de arco e flechas" },
+-        { ClientTextId::RejectDropRange, "Demasiado lejos para tirar el item ah\xC3\xAD", "Longe demais para largar o item a\xC3\xAD" },
+-        { ClientTextId::RejectNpcMissing, "Ning\xC3\xBAn NPC te est\xC3\xA1 atendiendo", "Nenhum NPC est\xC3\xA1 te atendendo" },
+-        { ClientTextId::RejectNpcRange, "El NPC est\xC3\xA1 demasiado lejos", "O NPC est\xC3\xA1 longe demais" },
+-        { ClientTextId::RejectNpcNoRepair, "Ese NPC no repara", "Esse NPC n\xC3\xA3o conserta" },
+-        { ClientTextId::RejectTradeRange, "Trade cancelado: est\xC3\xA1n demasiado lejos", "Troca cancelada: longe demais" },
+-        { ClientTextId::RejectRepairNoShop, "Abr\xC3\xAD la tienda para reparar", "Abra a loja para consertar" },
+-        { ClientTextId::ServerKeyMismatch, "Este server no pudo demostrar su identidad. Se cerr\xC3\xB3 la conexi\xC3\xB3n.", "Este servidor n\xC3\xA3o conseguiu provar sua identidade. A conex\xC3\xA3o foi fechada." },
+-        { ClientTextId::ItemOptionHuntLife, "Incrementa la vida obtenida al matar monstruos +%d%% de la vida m\xC3\xA1" "xima", "Aumenta a vida obtida ao matar monstros +%d%% da vida m\xC3\xA1" "xima" },
+-        { ClientTextId::ItemOptionHuntMana, "Incrementa el mana obtenido al matar monstruos +%d%% del mana m\xC3\xA1" "ximo", "Aumenta a mana obtida ao matar monstros +%d%% da mana m\xC3\xA1" "xima" },
+-        { ClientTextId::ItemOptionMaxAG, "Incrementa el AG m\xC3\xA1" "ximo +%d%%", "Aumenta o AG m\xC3\xA1" "ximo +%d%%" },
+-        { ClientTextId::HelperDamageIncrease, "Poder de ataque y poder m\xC3\xA1" "gico incrementado en %d%%", "Poder de ataque e poder m\xC3\xA1" "gico aumentados em %d%%" },
+-        { ClientTextId::RenderVSyncUnavailable, "VSync no disponible", "VSync indispon\xC3\xAD" "vel" },
+-        { ClientTextId::LauncherRequired, "Este server se juega desde el launcher, y no se encontr\xC3\xB3 en la carpeta del juego. Bajalo del sitio del server.",
+-          "Este servidor \xC3\xA9 jogado pelo launcher, e ele n\xC3\xA3o foi encontrado na pasta do jogo. Baixe-o do site do servidor." },
+-        { ClientTextId::CatalogIncomplete, "Los datos del server no llegaron completos. Abr\xC3\xAD el juego y volv\xC3\xA9 a intentarlo.",
+-          "Os dados do servidor n\xC3\xA3o chegaram completos. Abra o jogo e tente novamente." },
+-        { ClientTextId::ControlMode, "Controles: %s", "Controles: %s" },
+-        { ClientTextId::ControlAuto, "Autom\xC3\xA1tico", "Autom\xC3\xA1tico" },
+-        { ClientTextId::ControlClassic, "Cl\xC3\xA1sico", "Cl\xC3\xA1ssico" },
+-        { ClientTextId::ControlGamepad, "Joystick", "Joystick" },
+-        { ClientTextId::ControlTouch, "T\xC3\xA1" "ctil", "Toque" },
+-        { ClientTextId::GuardRequired, "La protecci\xC3\xB3n MU-Guard no est\xC3\xA1 activa. Cerr\xC3\xA1 el juego y volv\xC3\xA9 a abrirlo.",
+-          "A prote\xC3\xA7\xC3\xA3o MU-Guard n\xC3\xA3o est\xC3\xA1 ativa. Feche o jogo e abra-o novamente." },
+-    };
+-    for (const Entry& entry : entries) {
+-        if (entry.id != id) continue;
+-        if (language == USER_LANG_SPANISH) return entry.spanish;
+-        if (language == USER_LANG_PORTUGUESE) return entry.portuguese;
+-        break;
+-    }
+-    return nullptr;
+-}
+ }
+ 
+ const char* CClientText::Get(ClientTextId id) const
+ {
+     const size_t index = (size_t)id;
+     if (index >= Count) return "";
++    // Latvian (in the place of Spanish) and Russian (of Portuguese) are here whole: ClientTextLang.h.
++    const int language = gUserSettings.GetLanguage();
++    if (language == USER_LANG_SPANISH || language == USER_LANG_PORTUGUESE)
++        for (const ClientTextRow& row : kClientTextRows)
++            if (row.id == (int)index) return language == USER_LANG_SPANISH ? row.latvian : row.russian;
+     if (!s_ServerText[index].empty()) return s_ServerText[index].c_str();
+-    const char* local = MenuFallback(id, gUserSettings.GetLanguage());
+-    return local ? local : English[index];
++    return English[index];
++}
++
++const char* OwnText(const char* english)
++{
++    const int language = gUserSettings.GetLanguage();
++    if (language == USER_LANG_SPANISH || language == USER_LANG_PORTUGUESE)
++        for (const OwnTextRow& row : kOwnTextRows)
++            if (strcmp(row.english, english) == 0) return language == USER_LANG_SPANISH ? row.latvian : row.russian;
++    return english;
+ }
+ 
+ bool CClientText::SetServerText(size_t id, const char* utf8)
+diff --git a/client/src/assets/text/ClientText.h b/client/src/assets/text/ClientText.h
+index 443246b..a5df801 100644
+--- a/client/src/assets/text/ClientText.h
++++ b/client/src/assets/text/ClientText.h
+@@ -190,5 +190,8 @@ public:
+ };
+ extern CClientText gClientText;
+ 
++// The texts of our own patches, by their English version (lang/own.txt).
++const char* OwnText(const char* english);
++
+ // Ruta de un archivo de Data/Local según el idioma elegido (ver ClientText.cpp).
+ const char* LocalizedDataPath(const char* base, const char* ext, char* out, size_t capacity);
+diff --git a/client/src/assets/text/ClientTextLang.h b/client/src/assets/text/ClientTextLang.h
+new file mode 100644
+index 0000000..00fe8fd
+--- /dev/null
++++ b/client/src/assets/text/ClientTextLang.h
+@@ -0,0 +1,253 @@
++// Latvian and Russian texts of the client. Made by mulinux/lang.py from lang/client.txt and lang/own.txt.
++#pragma once
++
++struct ClientTextRow { int id; const char* latvian; const char* russian; };
++static const ClientTextRow kClientTextRows[] = {
++    { 1, "Izdošanās: vēl nezināma", "Шанс: пока неизвестен" },
++    { 2, "Cena: vēl nezināma", "Цена: пока неизвестна" },
++    { 3, "Notikumi", "События" },
++    { 4, "Gaida notikumu datus", "Ожидание данных о событиях" },
++    { 5, "Notikumu nav", "Событий нет" },
++    { 6, "Izslēgts", "Отключено" },
++    { 7, "Atvērts", "Открыто" },
++    { 8, "Notiek", "Идёт" },
++    { 9, "%lu dienas", "%lu дн." },
++    { 10, "Pārvietošanās", "Перемещение" },
++    { 11, "Karte", "Карта" },
++    { 12, "VIP", "VIP" },
++    { 13, "Gaida karšu datus", "Ожидание списка карт" },
++    { 14, "Nav, kur doties", "Нет доступных карт" },
++    { 15, "< Atpakaļ", "< Назад" },
++    { 16, "Tālāk >", "Далее >" },
++    { 17, "Noklusēti", "По умолчанию" },
++    { 18, "Bez laikapstākļiem", "Без погоды" },
++    { 19, "Bez spīduma", "Без свечения" },
++    { 20, "Pasaule", "Мир" },
++    { 21, "Efekti", "Эффекты" },
++    { 22, "Saskarne", "Интерфейс" },
++    { 23, "Logā", "В окне" },
++    { 24, "Pilnekrāns", "Полный экран" },
++    { 25, "Bez malām", "Без рамки" },
++    { 26, "Treknraksts", "Жирный" },
++    { 27, "Slīpraksts", "Курсив" },
++    { 28, "Gluds teksts", "Сглаженный текст" },
++    { 29, "Teksta ēna", "Тень текста" },
++    { 30, "Teksta kontūra", "Контур текста" },
++    { 31, "Krāsaini emocijzīmes", "Цветные эмодзи" },
++    { 32, "FPS: %.0f", "FPS: %.0f" },
++    { 33, "Brīva zīmēšana", "Свободная отрисовка" },
++    { 34, "VSync", "VSync" },
++    { 35, "FPS: %d", "FPS: %d" },
++    { 36, "FPS: bez ierobežojuma", "FPS: без ограничения" },
++    { 37, "VSync nav pieejams", "VSync недоступен" },
++    { 38, "Vārti uz %s", "Врата в %s" },
++    { 39, "Tuvinājums: %d", "Масштаб: %d" },
++    { 40, "Caurspīdīgums: %d%%", "Прозрачность: %d%%" },
++    { 41, "Savienojas no jauna...", "Переподключение..." },
++    { 42, "Pieslēdzas...", "Вход..." },
++    { 43, "Gaida varoņu sarakstu...", "Загрузка списка персонажей..." },
++    { 44, "Gaida varoņa datus...", "Загрузка персонажа..." },
++    { 45, "OpenGL nav pieejams", "OpenGL недоступен" },
++    { 46, "Sāksies pēc %s", "Начнётся через %s" },
++    { 47, "Zīmēšana: %s", "Отрисовка: %s" },
++    { 48, "Stāsies spēkā pēc pārstartēšanas", "Вступит в силу после перезапуска" },
++    { 49, "Tekstūras: %s", "Текстуры: %s" },
++    { 50, "Asums: %s", "Чёткость: %s" },
++    { 51, "Malu gludināšana: %s", "Сглаживание: %s" },
++    { 52, "Papildu", "Дополнительно" },
++    { 53, "Grafika", "Графика" },
++    { 54, "HD tekstūras", "HD-текстуры" },
++    { 55, "Ēnas: %s", "Тени: %s" },
++    { 56, "Tāluma migla", "Туман вдали" },
++    { 57, "Redzamība: %s", "Дальность: %s" },
++    { 58, "Atlicis: %s", "Осталось: %s" },
++    { 59, "Uzlika: %s", "Наложил: %s" },
++    { 60, "Bojājums +%d", "Урон +%d" },
++    { 61, "Aizsardzība +%d", "Защита +%d" },
++    { 62, "Saņemtais bojājums -%d%%", "Получаемый урон -%d%%" },
++    { 63, "Maks. dzīvība +%d%%", "Макс. жизнь +%d%%" },
++    { 64, "%s: dzīvi %d no %d", "%s: живы %d из %d" },
++    { 65, "Serveris noraidīja kustību", "Сервер отклонил движение" },
++    { 66, "Uzbrukums par ātru", "Слишком быстрая атака" },
++    { 67, "Pašlaik prasmes lietot nevar", "Сейчас навыки недоступны" },
++    { 68, "Drošajā zonā prasmes lietot nevar", "В безопасной зоне навыки нельзя" },
++    { 69, "Tev nav šīs prasmes", "У вас нет этого навыка" },
++    { 70, "Prasme vēl nav gatava", "Навык ещё не готов" },
++    { 71, "Tava klase šo prasmi nevar lietot", "Ваш класс не может использовать навык" },
++    { 72, "Serveris noraidīja prasmi", "Сервер отклонил навык" },
++    { 73, "Trīskāršajam šāvienam vajag loku un bultas", "Для тройного выстрела нужны лук и стрелы" },
++    { 74, "Pārāk tālu, lai tur nomestu mantu", "Слишком далеко, чтобы бросить туда" },
++    { 75, "Neviens NPC tevi neapkalpo", "Вас не обслуживает ни один NPC" },
++    { 76, "NPC ir pārāk tālu", "NPC слишком далеко" },
++    { 77, "Šis NPC neko nelabo", "Этот NPC не чинит" },
++    { 78, "Maiņa atcelta: esat pārāk tālu", "Обмен отменён: слишком далеко" },
++    { 79, "Lai labotu, atver veikalu", "Для починки откройте магазин" },
++    { 80, "Serveris nevarēja pierādīt savu identitāti. Savienojums aizvērts.", "Сервер не подтвердил свою подлинность. Соединение закрыто." },
++    { 81, "Dzīvība par nogalinātu monstru +%d%% no maksimuma", "Жизнь за убитого монстра +%d%% от максимума" },
++    { 82, "Mana par nogalinātu monstru +%d%% no maksimuma", "Мана за убитого монстра +%d%% от максимума" },
++    { 83, "Maks. AG +%d%%", "Макс. AG +%d%%" },
++    { 84, "Uzbrukums un maģija +%d%%", "Атака и магия +%d%%" },
++    { 85, "Apgaismojums", "Освещение" },
++    { 86, "Dinamiskā gaisma: %s", "Динамический свет: %s" },
++    { 87, "Maigs", "Мягкое" },
++    { 88, "Kontrastains", "Контрастное" },
++    { 89, "Mirdzums: %s", "Свечение: %s" },
++    { 90, "Debesis (F10)", "Небо (F10)" },
++    { 91, "Zem ūdens: %s", "Под водой: %s" },
++    { 92, "Bez viļņošanās", "Без колебаний" },
++    { 93, "Labāks ūdens", "Улучшенная вода" },
++    { 94, "Šo serveri spēlē caur palaidēju, bet tas spēles mapē nav atrasts. Lejupielādē to servera mājaslapā.", "На этот сервер входят через лаунчер, но в папке игры его нет. Скачайте его на сайте сервера." },
++    { 95, "MU-Guard aizsardzība nav ieslēgta. Aizver spēli un atver to vēlreiz.", "Защита MU-Guard не включена. Закройте игру и откройте снова." },
++    { 96, "Jājamais pilsētā kā mīlulis", "Скакун в городе как питомец" },
++    { 97, "Servera dati atnāca nepilnīgi. Atver spēli un mēģini vēlreiz.", "Данные сервера пришли не полностью. Откройте игру ещё раз." },
++    { 98, "Vadība: %s", "Управление: %s" },
++    { 99, "Automātiska", "Авто" },
++    { 100, "Klasiska", "Классика" },
++    { 101, "Spēļu pults", "Геймпад" },
++    { 102, "Skārienekrāns", "Касание" },
++    { 103, "Receptes", "Рецепты" },
++    { 104, "Recepšu nav", "Рецептов нет" },
++    { 105, "Krāsoto mantu ieliec haosa kastē vienu pašu", "Положите окрашенный предмет в ящик один" },
++    { 106, "Komplekts: bloķēšana +%d%%", "Комплект: шанс защиты +%d%%" },
++    { 107, "aizs. +%d%%", "защ. +%d%%" },
++    { 108, "Izskati", "Облики" },
++    { 109, "Atvērts izskats: komplekts %s +%d", "Открыт облик: комплект %s +%d" },
++    { 110, "Atvērta krāsa %s komplektam %s", "Открыт цвет %s для комплекта %s" },
++    { 111, "Atvērts izskats: %s", "Открыт облик: %s" },
++    { 112, "Kods izmantots", "Код принят" },
++    { 113, "Tāda koda nav", "Такого кода нет" },
++    { 114, "Šo kodu tu jau izmantoji", "Вы уже использовали этот код" },
++    { 115, "Pamēģini pēc brīža", "Попробуйте чуть позже" },
++    { 116, "Nav", "Нет" },
++    { 117, "Komplekti", "Комплекты" },
++    { 118, "Spārni", "Крылья" },
++    { 119, "Izmantot", "Применить" },
++    { 120, "Izskata kods:", "Код облика:" },
++    { 121, "Bez krāsas", "Без цвета" },
++    { 122, "Mīluļi", "Питомцы" },
++    { 123, "Ieroči", "Оружие" },
++    { 124, "Izcils", "Отличный" },
++    { 125, "Parasts", "Обычный" },
++    { 126, "Reģistrēties", "Регистрация" },
++    { 127, "Aizmirsta parole", "Забыли пароль" },
++    { 128, "Mainīt paroli", "Сменить пароль" },
++    { 129, "Jauns konts", "Новый аккаунт" },
++    { 130, "Konts", "Аккаунт" },
++    { 131, "Parole", "Пароль" },
++    { 132, "Parole vēlreiz", "Пароль ещё раз" },
++    { 133, "Pašreizējā parole", "Текущий пароль" },
++    { 134, "Jaunā parole", "Новый пароль" },
++    { 135, "Jaunā parole vēlreiz", "Новый пароль ещё раз" },
++    { 136, "Aizsardzība", "Защита" },
++    { 137, "Nav", "Нет" },
++    { 138, "Lietotne", "Приложение" },
++    { 139, "Otrā parole (4 līdz 10)", "Второй пароль (4 до 10)" },
++    { 140, "Otrā parole vai lietotnes kods", "Второй пароль или код приложения" },
++    { 141, "Autentifikators", "Аутентификатор" },
++    { 142, "Noskenē ar autentifikatora lietotni", "Отсканируйте приложением" },
++    { 143, "Lietotnes kods (6 cipari)", "Код приложения (6 цифр)" },
++    { 144, "Labi", "ОК" },
++    { 145, "Atcelt", "Отмена" },
++    { 146, "Atpakaļ", "Назад" },
++    { 147, "Uzgaidi...", "Подождите..." },
++    { 148, "Konts izveidots. Vari pieslēgties.", "Аккаунт создан. Можно входить." },
++    { 149, "Parole nomainīta.", "Пароль изменён." },
++    { 150, "Tāds konts jau ir", "Такой аккаунт уже есть" },
++    { 151, "Pārbaudi laukus: tikai burti un cipari", "Проверьте поля: только буквы и цифры" },
++    { 152, "Šodien no šejienes izveidots par daudz kontu", "Сегодня отсюда создано слишком много аккаунтов" },
++    { 153, "Nepareiza otrā parole vai kods", "Неверный второй пароль или код" },
++    { 154, "Nepareizs konts vai parole", "Неверный аккаунт или пароль" },
++    { 155, "Šim kontam nav otrās paroles", "У аккаунта нет второго пароля" },
++    { 156, "Tāda konta nav", "Такого аккаунта нет" },
++    { 157, "Par daudz mēģinājumu. Pamēģini vēlāk.", "Слишком много попыток. Попробуйте позже." },
++    { 158, "Šeit spēlē kontus neveido", "Здесь аккаунты в игре не создают" },
++    { 159, "Neizdevās izpildīt", "Не удалось выполнить" },
++    { 160, "Paroles nesakrīt", "Пароли не совпадают" },
++    { 161, "Konts 4-10, parole 6-10 zīmes", "Аккаунт 4-10, пароль 6-10 знаков" },
++    { 162, "Otrajai parolei vajag 4 līdz 10 zīmes", "Второй пароль: от 4 до 10 знаков" },
++    { 163, "Otrā parole", "Второй пароль" },
++    { 164, "Ievadi to, lai atļautu šo darbību", "Введите его, чтобы разрешить действие" },
++    { 165, "Atslēgts līdz iziešanai", "Открыто до выхода" },
++    { 166, "Duelis", "Дуэль" },
++    { 167, "%s izaicina tevi uz dueli", "%s вызывает вас на дуэль" },
++    { 168, "Pieņemt", "Принять" },
++    { 169, "Atteikt", "Отказать" },
++    { 170, "Izvēlies veidu", "Выберите режим" },
++    { 171, "Likme", "Ставка" },
++    { 172, "Punkti", "Очки" },
++    { 173, "Treniņš", "Тренировка" },
++    { 174, "Likme: abi liek mantas vai zen, uzvarētājs ņem visu", "Ставка: предметы или zen, победитель берёт всё" },
++    { 175, "Punkti: uzvarētājs saņem 2 ranga punktus", "Очки: победитель получает 2 очка рейтинга" },
++    { 176, "Treniņš: neko nevar ne uzvarēt, ne zaudēt", "Тренировка: без выигрыша и потерь" },
++    { 177, "Dažādas izvēles = punkti; kāds izvēlas treniņu = treniņš", "Разный выбор = очки; есть тренировка = тренировка" },
++    { 178, "Gaida: %s...", "Ожидание: %s..." },
++    { 179, "Veids: %s", "Режим: %s" },
++    { 180, "Ieliec likmi un spied Labi", "Сделайте ставку и нажмите ОК" },
++    { 181, "Sagatavošanās: %s", "Подготовка: %s" },
++    { 182, "Duelis sāksies pēc %d", "Дуэль начнётся через %d" },
++    { 183, "Cīņa!", "Бой!" },
++    { 184, "Tu uzvarēji duelī", "Вы выиграли дуэль" },
++    { 185, "Tu zaudēji duelī", "Вы проиграли дуэль" },
++    { 186, "Duelis atcelts: neviens necīnās", "Дуэль отменена: нет действий" },
++    { 187, "Duelis atcelts: pazuda savienojums", "Дуэль отменена: связь потеряна" },
++    { 188, "Duelis atcelts: laiks beidzies", "Дуэль отменена: время вышло" },
++    { 189, "Duelis atcelts: spēlētājs aizgāja", "Дуэль отменена: игрок вышел" },
++    { 190, "Duelis atcelts: likme nav salikta", "Дуэль отменена: ставка не сделана" },
++    { 191, "Duelis noraidīts", "Дуэль отклонена" },
++    { 192, "Duelim vajag %d. līmeni", "Для дуэли нужен уровень %d" },
++    { 193, "Spēlētājs ir zem %d. līmeņa", "Игрок ниже уровня %d" },
++    { 194, "Pašlaik dueli sākt nevar", "Сейчас дуэль невозможна" },
++    { 195, "Spēlētājs ir aizņemts", "Игрок занят" },
++    { 196, "Šeit dueli rīkot nevar", "Здесь дуэль нельзя" },
++    { 197, "Norādi uz spēlētāju un raksti /duel", "Наведите на игрока и введите /duel" },
++    { 198, "Abiem kaut kas jāliek", "Оба должны что-то поставить" },
++    { 199, "Kādam nav vietas otra likmei", "У кого-то нет места для ставки" },
++    { 200, "Duelis piedāvāts", "Вызов на дуэль отправлен" },
++    { 201, "Iziet", "Выйти" },
++    { 202, "Dueļu arēna", "Арена дуэлей" },
++};
++
++struct OwnTextRow { const char* english; const char* latvian; const char* russian; };
++static const OwnTextRow kOwnTextRows[] = {
++    { "On", "Jā", "Да" },
++    { "Off", "Nē", "Нет" },
++    { "Glow", "Spīdums", "Сияние" },
++    { "Tap twice: take off", "Uzspied divreiz: noņemt", "Нажмите дважды: снять" },
++    { "Tap twice: buy", "Uzspied divreiz: pirkt", "Нажмите дважды: купить" },
++    { "Tap twice: wear", "Uzspied divreiz: uzvilkt", "Нажмите дважды: надеть" },
++    { "You are wearing", "Tev ir virsū", "На вас надето" },
++    { "Same basic values", "Pamatvērtības vienādas", "Основные значения равны" },
++    { "Damage", "Bojājums", "Урон" },
++    { "Defense", "Aizsardzība", "Защита" },
++    { "Block", "Bloķēšana", "Шанс защиты" },
++    { "Magic defense", "Maģijas aizsardzība", "Защита от магии" },
++    { "Attack speed", "Uzbrukuma ātrums", "Скорость атаки" },
++    { "Your character can't wear this item.", "Tavs varonis šo mantu nevar uzvilkt.", "Ваш персонаж не может это надеть." },
++    { "This can't be changed in Icarus.", "Icarus kartē to mainīt nevar.", "В Icarus это снять нельзя." },
++    { "No room in the inventory for the item you are wearing.", "Somā nav vietas mantai, kas tev ir virsū.", "В инвентаре нет места для надетого предмета." },
++    { "Nothing to pick up nearby.", "Tuvumā nav ko pacelt.", "Рядом нечего поднять." },
++    { "Cyan", "Ciāns", "Голубой" },
++    { "Green", "Zaļš", "Зелёный" },
++    { "Purple", "Violets", "Фиолетовый" },
++    { "Gold", "Zelta", "Золотой" },
++    { "Orange", "Oranžs", "Оранжевый" },
++    { "Red", "Sarkans", "Красный" },
++    { "Blue", "Zils", "Синий" },
++    { "White", "Balts", "Белый" },
++    { "Yellow", "Dzeltens", "Жёлтый" },
++    { "Magenta", "Fuksīns", "Пурпурный" },
++    { "Lime", "Laima zaļš", "Лаймовый" },
++    { "Black", "Melns", "Чёрный" },
++    { "Pink", "Rozā", "Розовый" },
++    { "Sky Blue", "Debeszils", "Небесный" },
++    { "Lilac", "Ceriņu", "Сиреневый" },
++    { "Mint", "Piparmētru", "Мятный" },
++    { "Peach", "Persiku", "Персиковый" },
++    { "Turquoise", "Tirkīza", "Бирюзовый" },
++    { "Indigo", "Indigo", "Индиго" },
++    { "Coral", "Koraļļu", "Коралловый" },
++    { "Amber", "Dzintara", "Янтарный" },
++    { "Fuchsia", "Fuksiju", "Фуксия" },
++    { "Sapphire", "Safīra", "Сапфировый" },
++    { "Cream", "Krēmkrāsas", "Кремовый" },
++};
+diff --git a/client/src/assets/text/Text_Data.cpp b/client/src/assets/text/Text_Data.cpp
+index 2216ceb..027f07e 100644
+--- a/client/src/assets/text/Text_Data.cpp
++++ b/client/src/assets/text/Text_Data.cpp
+@@ -122,11 +122,11 @@ void __cdecl OpenTextData(void)
+ void ComposeGlobalTextLabels(void)
+ {
+     if (GlobalText[386][0]) {
+-        Platform::TextFormat(s__s_On_0056184c,  "%s  On",  GlobalText[386]);  // Auto-attack
+-        Platform::TextFormat(s__s_Off_00561854, "%s  Off", GlobalText[386]);
++        Platform::TextFormat(s__s_On_0056184c,  "%s  %s",  GlobalText[386], OwnText("On"));  // Auto-attack
++        Platform::TextFormat(s__s_Off_00561854, "%s  %s", GlobalText[386], OwnText("Off"));
+     }
+     if (GlobalText[387][0]) {
+-        Platform::TextFormat(s__s_On_0056185c,  "%s  On",  GlobalText[387]);  // Whisper sound
+-        Platform::TextFormat(s__s_Off_00561864, "%s  Off", GlobalText[387]);
++        Platform::TextFormat(s__s_On_0056185c,  "%s  %s",  GlobalText[387], OwnText("On"));  // Whisper sound
++        Platform::TextFormat(s__s_Off_00561864, "%s  %s", GlobalText[387], OwnText("Off"));
+     }
+ }
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 419bf03..be49f22 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -1,5 +1,6 @@
+ #include <cstdint>
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
+ #include "ui/SkinWindow.h"
+ #include "ui/EmojiPicker.h"
+ #include "ui/EmoteMenu.h"
+@@ -964,7 +965,7 @@ static void Loot_Tick(CHARACTER* hero) {
+     if (i < 0) {
+         s_loot.active = false;
+         if (s_loot.full) UIChatLogWindow_AddText("", GlobalText[375], 2);
+-        else if (s_loot.taken == 0 && s_loot.only < 0) UIChatLogWindow_AddText("", "Nothing to pick up nearby.", 2);
++        else if (s_loot.taken == 0 && s_loot.only < 0) UIChatLogWindow_AddText("", OwnText("Nothing to pick up nearby."), 2);
+         return;
+     }
+     if (i != s_loot.target) s_loot.idle = 0;
+diff --git a/client/src/game/item/ItemGlow.cpp b/client/src/game/item/ItemGlow.cpp
+index 19f211f..4ac2157 100644
+--- a/client/src/game/item/ItemGlow.cpp
++++ b/client/src/game/item/ItemGlow.cpp
+@@ -1,7 +1,7 @@
+ #include "stdafx.h"
+ #include "game/item/ItemGlow.h"
+ #include "game/item/Skins.h"
+-#include "app/config/UserSettings.h"
++#include "assets/text/ClientText.h"
+ #include "game/entity/EntityTypes.h"
+ #include "globals.h"
+ #include "functions.h"
+@@ -41,10 +41,8 @@ const float kColors[kMax][3] = {
+ };
+ 
+ // Eng, Spn, Por (eUserLanguage); sin idioma elegido, inglés.
+-const char* const kNames[3][kMax] = {
+-    { "Cyan", "Green", "Purple", "Gold", "Orange", "Red", "Blue", "White", "Yellow", "Magenta", "Lime", "Black", "Pink", "Sky Blue", "Lilac", "Mint", "Peach", "Turquoise", "Indigo", "Coral", "Amber", "Fuchsia", "Sapphire", "Cream" },
+-    { "Cian", "Verde", "Violeta", "Dorado", "Naranja", "Rojo", "Azul", "Blanco", "Amarillo", "Magenta", "Lima", "Negro", "Rosa", "Celeste", "Lila", "Menta", "Durazno", "Turquesa", "Índigo", "Coral", "Ámbar", "Fucsia", "Zafiro", "Crema" },
+-    { "Ciano", "Verde", "Violeta", "Dourado", "Laranja", "Vermelho", "Azul", "Branco", "Amarelo", "Magenta", "Lima", "Preto", "Rosa", "Celeste", "Lilás", "Menta", "Pêssego", "Turquesa", "Índigo", "Coral", "Âmbar", "Fúcsia", "Safira", "Creme" },
++const char* const kNames[kMax] = {
++    "Cyan", "Green", "Purple", "Gold", "Orange", "Red", "Blue", "White", "Yellow", "Magenta", "Lime", "Black", "Pink", "Sky Blue", "Lilac", "Mint", "Peach", "Turquoise", "Indigo", "Coral", "Amber", "Fuchsia", "Sapphire", "Cream",
+ };
+ 
+ int s_Current = kNone;
+@@ -68,21 +66,16 @@ bool GetColor(int glow, float rgb[3])
+ 
+ const char* GetTooltip(int glow)
+ {
+-    static const char* const kLabel[3] = { "Glow", "Brillo", "Brilho" };
+     static char line[64];
+     if (Sanitize(glow) == kNone) return "";
+-    int lang = gUserSettings.GetLanguage();
+-    if (lang < USER_LANG_ENGLISH || lang >= MAX_USER_LANGUAGE) lang = USER_LANG_ENGLISH;
+-    snprintf(line, sizeof(line), "%s: %s", kLabel[lang], kNames[lang][glow - 1]);
++    snprintf(line, sizeof(line), "%s: %s", OwnText("Glow"), OwnText(kNames[glow - 1]));
+     return line;
+ }
+ 
+ const char* ColorName(int glow)
+ {
+     if (Sanitize(glow) == kNone) return "";
+-    int lang = gUserSettings.GetLanguage();
+-    if (lang < USER_LANG_ENGLISH || lang >= MAX_USER_LANGUAGE) lang = USER_LANG_ENGLISH;
+-    return kNames[lang][glow - 1];
++    return OwnText(kNames[glow - 1]);
+ }
+ 
+ int Current()
+@@ -144,15 +137,9 @@ const char* CrystalName(int itemType, int level)
+ {
+     const int glow = CrystalGlow(itemType, level);
+     if (glow == kNone) return nullptr;
+-    // El nombre base lo manda el server en el idioma del jugador ("Glow
+-    // Crystal", "Cristal de Brillo"); el color va antes en inglés y después
+-    // en español y portugués.
++    // The color goes first in the three languages.
+     static char name[96];
+-    int lang = gUserSettings.GetLanguage();
+-    if (lang < USER_LANG_ENGLISH || lang >= MAX_USER_LANGUAGE) lang = USER_LANG_ENGLISH;
+-    const char* base = gContentCatalog.GetItemName(itemType);
+-    if (lang == USER_LANG_ENGLISH) snprintf(name, sizeof(name), "%s %s", kNames[lang][glow - 1], base);
+-    else                           snprintf(name, sizeof(name), "%s %s", base, kNames[lang][glow - 1]);
++    snprintf(name, sizeof(name), "%s %s", OwnText(kNames[glow - 1]), gContentCatalog.GetItemName(itemType));
+     return name;
+ }
+ 
+diff --git a/client/src/game/item/RightClickMove.cpp b/client/src/game/item/RightClickMove.cpp
+index 15411b6..a28c90a 100644
+--- a/client/src/game/item/RightClickMove.cpp
++++ b/client/src/game/item/RightClickMove.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
+ #include "game/item/ItemDefines.h"
+ #include "game/item/RightClickMove.h"
+ #include "globals.h"
+@@ -133,7 +134,7 @@ struct {
+     DWORD since = 0;
+ } s_swap;
+ 
+-void Say(const char* text) { UIChatLogWindow_AddText("", text, 2); }
++void Say(const char* text) { UIChatLogWindow_AddText("", OwnText(text), 2); }
+ }
+ 
+ bool EquipSwap_IsWearable(const ITEM* item)
+diff --git a/client/src/globals.cpp b/client/src/globals.cpp
+index e17ced8..be32bb6 100644
+--- a/client/src/globals.cpp
++++ b/client/src/globals.cpp
+@@ -1047,7 +1047,7 @@ DWORD    DAT_083a7c2c  = 0;
+ int      g_iNumLineMessageBoxCustom = 0;   // IDA: g_iNumLineMessageBoxCustom (0x083A4324)
+ // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 0x26 que llenan
+ // CreateOkMessageBox, CreateDialogInterface y los diálogos de quest.
+-char     g_lpszMessageBoxCustom[7][0x26] = {};
++char     g_lpszMessageBoxCustom[7][DIALOG_LINE] = {};
+ // DAT_07d566d0 (fallback char name string) es GlobalText[609] (ver el bloque de
+ // alias al final de globals.h).
+ int      g_iCurrentDialogScript = 0;   // IDA: g_iCurrentDialogScript (0x005615DC)
+@@ -1254,7 +1254,7 @@ char     m_bWhisperSound  = 0;
+ // DAT_07d46e60 es GlobalText[397] (ver el bloque de alias al final de globals.h).
+ // DAT_07d493e0 es GlobalText[429] (ver el bloque de alias al final de globals.h).
+ // DAT_083a4304 — ahora macro dentro de DAT_083a42f8 (dialog button rects)
+-char     g_lpszDialogAnswer[10][1][38] = {};  // IDA: g_lpszDialogAnswer (0x083A4348) - 10 x 38 = 380
++char     g_lpszDialogAnswer[10][1][DIALOG_LINE] = {};  // IDA: g_lpszDialogAnswer (0x083A4348) - 10 x 38 = 380
+ // DAT_083a7c08 — defined above (DWORD)
+ // DAT_083a7c09 — defined above (char)
+ // g_iNumAnswer — defined above (DWORD)
+@@ -1267,10 +1267,10 @@ char     g_lpszDialogAnswer[10][1][38] = {};  // IDA: g_lpszDialogAnswer (0x083A
+ // son master-sound/master-music toggles:
+ //   m_bAutoAttack    — auto-ataque en combate (Combat.cpp / Player_InputTick)
+ //   m_bWhisperSound  — notificación sonora de whisper (Font_Text.cpp config bits)
+-char     s__s_On_0056184c[32]  = "Auto-ataque : On";
+-char     s__s_Off_00561854[32] = "Auto-ataque : Off";
+-char     s__s_On_0056185c[32]  = "Susurros : On";
+-char     s__s_Off_00561864[32] = "Susurros : Off";
++char     s__s_On_0056184c[320]  = "Auto-ataque : On";
++char     s__s_Off_00561854[320] = "Auto-ataque : Off";
++char     s__s_On_0056185c[320]  = "Susurros : On";
++char     s__s_Off_00561864[320] = "Susurros : Off";
+ char     szServerMigrationError[32] = {};   // IDA: byte_56186C (sin nombre) — "error al migrar de servidor" en coreano; acá vacío
+ // In the original binary these are 300-byte slots inside a GlobalText[] pool
+ // loaded from Data/Local/Text.bmd by sub_479830 (@0x00479830).
+diff --git a/client/src/globals.h b/client/src/globals.h
+index cf83f38..e80671b 100644
+--- a/client/src/globals.h
++++ b/client/src/globals.h
+@@ -730,7 +730,9 @@ extern float   CurrentCameraPosition[3];
+ extern DWORD&  DAT_083a432c;   // alias → CurrentCameraPosition[0]
+ extern DWORD&  DAT_083a4330;   // alias → CurrentCameraPosition[1]
+ extern float&  _DAT_083a4334;  // alias → CurrentCameraPosition[2]
+-extern char    g_lpszMessageBoxCustom[7][0x26];   // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 38
++// A line of a talk or a message: up to 37 letters, of 1 or 2 bytes.
++constexpr int DIALOG_LINE = 0x26 * 2;
++extern char    g_lpszMessageBoxCustom[7][DIALOG_LINE];   // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 38
+ extern float   DAT_083a45d4;   // login background animation angle (Scene_Dispatch)
+ // Local server-name table poblada por F4/04 (custom list); stride 300 por grupo.
+ extern char    DAT_07d52c34[24 * 300];
+@@ -1210,7 +1212,7 @@ extern char    m_bWhisperSound;   // IDA: m_bWhisperSound (0x07E11D80) — aviso
+ // dialogo, 38 (0x26) bytes cada una.  Disassembly 0x401812:
+ // `bf 48 43 3a 08` = `mov edi, 0x083A4348` seguido de `mov ecx, 5Fh; rep stosd`
+ // = 0x5F dwords = 380 bytes = 10 * 38, que fija el tamano real.
+-extern char    g_lpszDialogAnswer[10][1][38];  // IDA: g_lpszDialogAnswer (0x083A4348)
++extern char    g_lpszDialogAnswer[10][1][DIALOG_LINE];  // IDA: g_lpszDialogAnswer (0x083A4348)
+ // Guild message decode state
+ // DAT_083a7c08 — declared above as DWORD
+ extern char    DAT_083a7c09;   // guild dialog flag B
+diff --git a/client/src/net/Crypto.cpp b/client/src/net/Crypto.cpp
+index 3259682..91ac4d7 100644
+--- a/client/src/net/Crypto.cpp
++++ b/client/src/net/Crypto.cpp
+@@ -522,6 +522,7 @@ closeButton:
+     if (Ui::QuestClose(gWindow.GetRightShift()).Contains((int)MouseX, (int)MouseY) &&
+         (IsClickPushed())) {
+         MouseLButtonPush = 0;
++        MouseLButton = 0;
+         MouseUpdateTime = 0;
+         MouseUpdateTimeMax = 6;
+         CSQuest_clearQuest(param_1);
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 5c55f3c..2cc7c2f 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -93,6 +93,7 @@ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double
+ // cuando el jugador cambia los controles en Opciones.
+ EM_JS(void, mu_page_set_touch, (int on), { if (window.muSetTouch) window.muSetTouch(!!on); });
+ // muSetFullscreen es de la página (shell.html): la misma que usa su botón.
++EM_JS(void, mu_page_set_language, (const char* code), { if (window.muSetLanguage) window.muSetLanguage(UTF8ToString(code)); });
+ EM_JS(void, mu_page_set_fullscreen, (int on), { if (window.muSetFullscreen) window.muSetFullscreen(!!on); });
+ 
+ extern "C" int __cdecl sub_482E40(int a1);
+@@ -339,5 +340,6 @@ bool IsTouch() { return gUserSettings.GetEffectiveControlMode() == CONTROL_TOUCH
+ bool IsFullscreen() { return mu_page_fullscreen() != 0; }
+ 
+ void SetFullscreen(bool on) { mu_page_set_fullscreen(on ? 1 : 0); }
++void SetLanguage(const char* code) { mu_page_set_language(code); }
+ }
+ #endif
+diff --git a/client/src/platform/Web/WebPage.h b/client/src/platform/Web/WebPage.h
+index c081dbc..cc2e121 100644
+--- a/client/src/platform/Web/WebPage.h
++++ b/client/src/platform/Web/WebPage.h
+@@ -24,6 +24,8 @@ bool IsTouch();
+ // jugador: se llama desde el click en Opciones, que lo es.
+ bool IsFullscreen();
+ void SetFullscreen(bool on);
++// The language chosen in the game ("Eng", "Spn" or "Por"): the page follows it.
++void SetLanguage(const char* code);
+ // El juego terminó (Salir del juego): la página guarda lo pendiente y vuelve
+ // al inicio del sitio.
+ void Exited();
+@@ -39,6 +41,7 @@ void TextFieldDrawn(int x, int y);
+ constexpr bool IsWeb() { return false; }
+ inline bool DetectedTouch() { return false; }
+ inline bool IsTouch() { return false; }
++inline void SetLanguage(const char*) {}
+ inline int LoginAgain(char*) { return 1; }
+ inline void ConnectionLost() {}
+ inline void TextFieldDrawn(int, int) {}
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 82c382e..ad9c9c9 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -260,6 +260,161 @@ const ROOT = '/mu';
+ const BASE = new URL('game/', document.baseURI).href;
+ const CONFIG = ROOT + '/Config.ini', SAVED_CONFIG = ROOT + '/User/Config.ini';
+ 
++// ── Language ────────────────────────────────────────────────────────────────
++// The page is written in English; its Latvian and Russian are here, by the English text ({} stands for anything).
++// The choice is one for the site and the game: the cookie mu_lang, or else the language of the phone.
++// The game knows Latvian as "Spn" and Russian as "Por" (the places of the languages it had).
++const LANGUAGES = { en: ['Eng', 'English'], lv: ['Spn', 'Latviešu'], ru: ['Por', 'Русский'] };
++const WORDS = [
++  ["Language", "Valoda", "Язык"],
++  ["Full screen", "Pilnekrāns", "Во весь экран"],
++  ["Choose your options while the game loads", "Izvēlies iestatījumus, kamēr spēle lādējas", "Выберите настройки, пока игра загружается"],
++  ["Loading…", "Lādējas…", "Загрузка…"],
++  ["Loading data…", "Lādē datus…", "Загрузка данных…"],
++  ["Play", "Spēlēt", "Играть"],
++  ["Ready", "Gatavs", "Готово"],
++  ["Ready (lowest graphics for this phone; change them above)", "Gatavs (šim telefonam zemākā grafika; to var mainīt augstāk)", "Готово (для этого телефона низкая графика; её можно изменить выше)"],
++  ["Downloading in the background; you can play now", "Pārējais lādējas fonā; vari jau spēlēt", "Остальное загружается в фоне; уже можно играть"],
++  ["Could not load the file list ({}). Reload the page.", "Neizdevās ielādēt failu sarakstu ({}). Pārlādē lapu.", "Не удалось загрузить список файлов ({}). Обновите страницу."],
++  ["Could not download the game. Reload the page.", "Spēli neizdevās lejupielādēt. Pārlādē lapu.", "Не удалось скачать игру. Обновите страницу."],
++  ["The game stopped because of an error{}. Reload the page to play again.", "Spēle apstājās kļūdas dēļ{}. Lai spēlētu tālāk, pārlādē lapu.", "Игра остановилась из-за ошибки{}. Чтобы играть дальше, обновите страницу."],
++  ["This browser or device has no WebGPU, which the game needs. Use an up-to-date Chrome or Edge; on a phone, Android 12 or newer.", "Šim pārlūkam vai ierīcei nav WebGPU, bez kā spēle neiet. Lieto jaunāko Chrome vai Edge; telefonā vajag Android 12 vai jaunāku.", "В этом браузере или устройстве нет WebGPU, нужного для игры. Используйте новый Chrome или Edge; на телефоне нужен Android 12 или новее."],
++  ["The page is not isolated{}: the game cannot start.", "Lapai trūkst drošības iestatījumu{}: spēle nevar sākties.", "Странице не хватает настроек безопасности{}: игра не может начаться."],
++  ["The page was opened over HTTP and the game needs HTTPS: {}", "Lapa atvērta ar HTTP, bet spēlei vajag HTTPS adresi.", "Страница открыта по HTTP, а игре нужен адрес HTTPS."],
++  ["Connection lost. Tap to play again.", "Savienojums pazuda. Pieskaries, lai spēlētu tālāk.", "Связь потеряна. Нажмите, чтобы играть дальше."],
++  ["Turn your phone sideways to play.", "Lai spēlētu, pagriez telefonu sāniski.", "Чтобы играть, поверните телефон боком."],
++  ["Stand next to the player and tap them.", "Nostājies blakus spēlētājam un pieskaries viņam.", "Встаньте рядом с игроком и нажмите на него."],
++  ["Tap a skill to choose it.  Then tap a circle on the ring to keep it there.", "Pieskaries prasmei, lai to izvēlētos. Tad pieskaries aplim, kurā to glabāt.", "Нажмите на навык, чтобы выбрать его. Затем нажмите на круг, где его хранить."],
++  ["This character has no skills yet.", "Šim varonim vēl nav prasmju.", "У этого персонажа пока нет навыков."],
++  ["Pick up the nearest item; hold: item names", "Pacelt mantas; turi nospiestu: mantu nosaukumi", "Поднять предметы; удерживать: названия предметов"],
++  ["Use the chosen skill on the nearest monster", "Lietot izvēlēto prasmi pret tuvāko monstru", "Применить навык к ближайшему монстру"],
++  ["Basic attack", "Parasts uzbrukums", "Обычная атака"],
++  ["Inventory", "Soma", "Инвентарь"],
++  ["Character", "Varonis", "Персонаж"],
++  ["Choose a skill", "Izvēlēties prasmi", "Выбрать навык"],
++  ["Party, guild and trade", "Komanda, ģilde un maiņa", "Группа, гильдия и обмен"],
++  ["Event times", "Notikumu laiki", "Время событий"],
++  ["Open the keyboard", "Atvērt tastatūru", "Открыть клавиатуру"],
++  ["Game menu", "Spēles izvēlne", "Меню игры"],
++  ["Show or hide the buttons", "Rādīt vai slēpt pogas", "Показать или скрыть кнопки"],
++  ["Hide what you type (passwords)", "Slēpt rakstīto (parolēm)", "Скрыть ввод (для паролей)"],
++  ["Next field", "Nākamais lauks", "Следующее поле"],
++  ["Close the keyboard", "Aizvērt tastatūru", "Закрыть клавиатуру"],
++  ["Bag", "Soma", "Сумка"],
++  ["Char", "Varonis", "Герой"],
++  ["Skills", "Prasmes", "Навыки"],
++  ["Social", "Kopā", "Вместе"],
++  ["Maps", "Kartes", "Карты"],
++  ["Events", "Notikumi", "События"],
++  ["Chat", "Čats", "Чат"],
++  ["Menu", "Izvēlne", "Меню"],
++  ["Invite to party", "Aicināt komandā", "Пригласить в группу"],
++  ["Trade", "Mainīties", "Обмен"],
++  ["Invite to guild", "Lūgt uzņemt ģildē", "Вступить в гильдию"],
++  ["Show party", "Rādīt komandu", "Показать группу"],
++  ["Show guild", "Rādīt ģildi", "Показать гильдию"],
++  ["Screen", "Ekrāns", "Экран"],
++  ["Resolution", "Izšķirtspēja", "Разрешение"],
++  ["Automatic (page size)", "Automātiska (lapas izmērs)", "Автоматически (размер страницы)"],
++  ["480 lines", "480 rindas", "480 строк"],
++  ["600 lines", "600 rindas", "600 строк"],
++  ["720 lines", "720 rindas", "720 строк"],
++  ["768 lines", "768 rindas", "768 строк"],
++  ["900 lines", "900 rindas", "900 строк"],
++  ["1080 lines", "1080 rindas", "1080 строк"],
++  ["Start in full screen", "Sākt pilnekrānā", "Начинать во весь экран"],
++  ["FPS limit", "Kadri sekundē", "Кадры в секунду"],
++  ["No limit", "Bez ierobežojuma", "Без ограничения"],
++  ["Graphics", "Grafika", "Графика"],
++  ["Automatic graphics (lowers effects when the game stutters)", "Automātiska grafika (samazina efektus, ja spēle raustās)", "Автоматическая графика (снижает эффекты, если игра тормозит)"],
++  ["Camera", "Kamera", "Камера"],
++  ["Closest", "Ļoti tuvu", "Очень близко"],
++  ["Close (as in MU 0.97)", "Tuvu (kā MU 0.97)", "Близко (как в MU 0.97)"],
++  ["Medium", "Vidēji", "Средне"],
++  ["Far", "Tālu", "Далеко"],
++  ["Shine on metal and jewels", "Metāla un dārgakmeņu spīdums", "Блеск металла и камней"],
++  ["Off", "Izslēgts", "Выключено"],
++  ["Normal", "Parasts", "Обычно"],
++  ["Strong", "Stiprs", "Сильно"],
++  ["Brightness", "Gaišums", "Яркость"],
++  ["As in the original", "Kā oriģinālā", "Как в оригинале"],
++  ["Lighter", "Gaišāk", "Светлее"],
++  ["Light", "Gaiši", "Светло"],
++  ["Very light", "Ļoti gaiši", "Очень светло"],
++  ["Relief on models", "Reljefs uz modeļiem", "Рельеф на моделях"],
++  ["Winter in Lorencia", "Ziema Lorencia", "Зима в Lorencia"],
++  ["Texture quality", "Tekstūru kvalitāte", "Качество текстур"],
++  ["HD textures", "HD tekstūras", "HD-текстуры"],
++  ["Antialiasing", "Malu gludināšana", "Сглаживание"],
++  ["No", "Nē", "Нет"],
++  ["Shadows", "Ēnas", "Тени"],
++  ["Dynamic lights", "Dinamiskā gaisma", "Динамический свет"],
++  ["High", "Augsts", "Высоко"],
++  ["Bloom", "Mirdzums", "Свечение"],
++  ["Draw distance", "Redzamība", "Дальность обзора"],
++  ["Better water", "Labāks ūdens", "Улучшенная вода"],
++  ["Underwater effect (Atlans)", "Zemūdens efekts (Atlans)", "Подводный эффект (Atlans)"],
++  ["Without waves", "Bez viļņiem", "Без волн"],
++  ["Full", "Pilns", "Полный"],
++  ["Depth fog", "Tāluma migla", "Туман вдали"],
++  ["Controls", "Vadība", "Управление"],
++  ["Automatic", "Automātiska", "Автоматически"],
++  ["Classic (mouse and keyboard)", "Klasiska (pele un tastatūra)", "Классика (мышь и клавиатура)"],
++  ["Gamepad + mouse and keyboard", "Spēļu pults + pele un tastatūra", "Геймпад + мышь и клавиатура"],
++  ["Touch + joystick", "Pieskārieni + kursorsvira", "Касания + джойстик"],
++  ["Account", "Konts", "Аккаунт"],
++  ["User name", "Lietotājvārds", "Имя пользователя"],
++  ["Sound", "Skaņa", "Звук"],
++  ["Music", "Mūzika", "Музыка"]
++];
++let language = (/(?:^|; )mu_lang=(en|lv|ru)(?:;|$)/.exec(document.cookie) || [])[1]
++  || (/^(lv|ru)\b/i.exec(navigator.language) || [])[1] || 'en';
++language = language.toLowerCase();
++const wordTable = new Map(WORDS.map((row) => [row[0], row]));
++const wordPatterns = WORDS.filter((row) => row[0].includes('{}')).map((row) =>
++  [new RegExp('^' + row[0].split('{}').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^]*)') + '$'), row]);
++function word(english) {
++  const column = ['en', 'lv', 'ru'].indexOf(language), key = english.trim();
++  if (!column || !key) return english;
++  if (wordTable.has(key)) return wordTable.get(key)[column];
++  for (const [pattern, row] of wordPatterns) {
++    const match = pattern.exec(key);
++    if (match) return row[column].replace('{}', () => match[1]);
++  }
++  return english;
++}
++// What the page wrote in English is kept, for when the language changes.
++const wordsShown = new WeakMap();
++function translateText(node, get, set) {
++  const now = get(), before = wordsShown.get(node);
++  const english = before && before.shown === now ? before.english : now;
++  const shown = word(english);
++  wordsShown.set(node, { english, shown });
++  if (shown !== now) set(shown);
++}
++function translatePage(root) {
++  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
++  for (let node = walker.currentNode; node; node = walker.nextNode()) {
++    if (node.nodeType === 3) {
++      if (!/^(SCRIPT|STYLE)$/.test(node.parentNode.nodeName)) translateText(node, () => node.data, (text) => { node.data = text; });
++    } else if (node.title) translateText(node, () => node.title, (text) => { node.title = text; });
++  }
++}
++function setLanguage(id) {
++  if (!LANGUAGES[id]) return;
++  language = id;
++  document.cookie = 'mu_lang=' + id + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
++  document.documentElement.lang = id;
++  translatePage(document.body);
++}
++// From the options of the game (OptionsMenu.cpp).
++window.muSetLanguage = (code) => setLanguage(Object.keys(LANGUAGES).find((id) => LANGUAGES[id][0] === code));
++document.documentElement.lang = language;
++translatePage(document.body);
++for (const id of ['status', 'menu', 'toast', 'skillpick', 'lost'])
++  new MutationObserver((changes) => { for (const change of changes) translatePage(change.target); })
++    .observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
++
+ function setStatus(text) { document.getElementById('status').textContent = text || ''; }
+ // Un motivo por el que el juego no puede arrancar queda fijo en la nota.
+ let blockedNote = '';
+@@ -444,6 +599,17 @@ function buildMenu(configText) {
+   const newTouchLook = isTouchClient() && storageGet('mu-touch-look') !== TOUCH_LOOK;
+   const box = document.getElementById('options');
+   box.textContent = '';
++  {
++    const row = document.createElement('label'); row.className = 'row';
++    const name = document.createElement('span'); name.textContent = 'Language'; row.appendChild(name);
++    const input = document.createElement('select');
++    for (const id in LANGUAGES) {
++      const o = document.createElement('option'); o.value = id; o.textContent = LANGUAGES[id][1]; o.selected = id === language;
++      input.appendChild(o);
++    }
++    input.addEventListener('change', () => setLanguage(input.value));
++    row.appendChild(input); box.appendChild(row);
++  }
+   for (const option of OPTIONS) {
+     if (option.title) {
+       const h = document.createElement('h2'); h.textContent = option.title; box.appendChild(h); continue;
+@@ -486,6 +652,7 @@ function buildMenu(configText) {
+ }
+ 
+ function readMenu(configText) {
++  configText = iniSet(configText, 'Language', 'LangSelection', LANGUAGES[language][0]);
+   storageSet('mu-look', LOOK);
+   if (isTouchClient()) storageSet('mu-touch-look', TOUCH_LOOK);
+   let changed = false;
+@@ -537,7 +704,7 @@ function showFatal(text) {
+       'padding:24px;text-align:center;font:16px sans-serif;color:#e8d8a8;background:rgba(0,0,0,.88)';
+     document.body.appendChild(box);
+   }
+-  box.textContent = text;
++  box.textContent = word(text);
+ }
+ 
+ var Module = {
+diff --git a/client/src/render/HUD_Pass6.cpp b/client/src/render/HUD_Pass6.cpp
+index 10e06c3..ec5767e 100644
+--- a/client/src/render/HUD_Pass6.cpp
++++ b/client/src/render/HUD_Pass6.cpp
+@@ -2060,11 +2060,11 @@ extern "C" void __cdecl RenderEventWindow(void)
+ 
+     if (bloodCastle) {
+         // GlobalText[832] partido en hasta 7 lineas de 26 caracteres.
+-        char lines[7 * 26 + 8];
++        char lines[7 * 52];
+         memset(lines, 0, sizeof(lines));
+-        const int n = SeparateTextIntoLines(GlobalText[832], lines, 7, 26);
++        const int n = SeparateTextIntoLines(GlobalText[832], lines, 7, 52);
+         for (int i = 0, dy = 0; i < n; ++i, dy += 20)
+-            RenderText(dword_7EAA0C8 + 30, dy + dword_7EAA0CC + 64, lines + i * 26,
++            RenderText(dword_7EAA0C8 + 30, dy + dword_7EAA0CC + 64, lines + i * 52,
+                        130 * (int)gWindow.GetWidth() / 0x280, 1, (SIZE*)3);
+     } else {
+         // Seis filas consecutivas de GlobalText a partir de la 670.
+diff --git a/client/src/scenes/Scene_CharSelect_Nav.cpp b/client/src/scenes/Scene_CharSelect_Nav.cpp
+index 94c4369..acf3726 100644
+--- a/client/src/scenes/Scene_CharSelect_Nav.cpp
++++ b/client/src/scenes/Scene_CharSelect_Nav.cpp
+@@ -67,11 +67,11 @@ void __fastcall CSQuest_GetQuestState(void *pThis, int param_1)
+     BYTE* quest = static_cast<BYTE*>(pThis);
+     uint uVar2;
+     if (param_1 == -1) {
+-        uVar2 = 0;
++        uVar2 = (uint)(*(quest + 0x1c87a) >> 2);   // 0 is right only for the first four
+     } else {
+         uVar2 = (uint)(*(quest + 0x1c87a) >> 2);
+     }
+-    int iVar3 = *(quest + 0x1c87a) - (int)uVar2;
++    int iVar3 = *(quest + 0x1c87a) & 3;   // 4 quests of 2 bits in a byte: with the game's own 0 and 1 it did not matter
+     BYTE bVar1;
+     if (iVar3 == 0) {
+         bVar1 = *(quest + uVar2 + 0x1c848);
+@@ -99,7 +99,7 @@ uint __fastcall CSQuest_CheckActCondition(void *pThis, short *param_1)
+                 ((legacyResult = static_cast<uint>(pbVar4[-1] - 1)), legacyResult == 0)) {
+                 int iVar2 = CSQuest_FindQuestItemsInInven(
+                     (uint)pbVar4[1] + (uint)*pbVar4 * 0x20,
+-                    (uint)pbVar4[2], 0xffffffff);
++                    (uint)pbVar4[2], pbVar4[3] ? (uint)pbVar4[3] : 0xffffffff);
+                 if (iVar2 != 0) {
+                     short sVar1 = CSQuest_FindQuestContext(pThis, param_1, 1);
+                     *(short *)(quest + 0x1c880) = sVar1;
+@@ -152,12 +152,13 @@ uint __fastcall CSQuest_CheckRequestCondition(void *pThis, short *param_1, char
+     BYTE* record = reinterpret_cast<BYTE*>(param_1);
+     int iVar8 = 0;
+     int local_8 = 0;
++    if (param_2 == '\0') *(int *)(quest + 0x1c884) = 0;   // not the price of the quest before
+     if (0 < *param_1) {
+         int local_10 = 0;
+         char *local_c = reinterpret_cast<char*>(record + 0x2b);
+         do {
+-            if ((uint)*(record + *(quest + 4) + local_10 + 0x2c) ==
+-                *(quest + 5) + 1) {
++            const uint forClass = *(record + *(quest + 4) + local_10 + 0x2c);
++            if (forClass != 0 && forClass <= *(quest + 5) + 1u) {   // the server too: also after the change of class
+                 iVar8 = 0;
+                 char cVar1 = *local_c;
+                 if (0 < param_1[1]) {
+@@ -1113,12 +1114,10 @@ void __fastcall CSQuest_ShowDialogText(int param_1)
+     g_iCurrentDialogScript = param_1;
+     g_iNumLineMessageBoxCustom = SeparateTextIntoLines(
+         dlg->m_lpszText,
+-        g_lpszMessageBoxCustom[0], 7, 0x26);
++        g_lpszMessageBoxCustom[0], 7, DIALOG_LINE);
+ 
+     // Zero the name display buffer (0x5f DWORD-slots = 0x17c bytes)
+-    int *puVar8 = (int *)g_lpszDialogAnswer;
+-    for (int i = 0x5f; i != 0; i--)
+-        *puVar8++ = 0;
++    memset(g_lpszDialogAnswer, 0, sizeof(g_lpszDialogAnswer));
+ 
+     int iVar3 = 0;
+     g_iNumAnswer = 0;
+@@ -1132,12 +1131,12 @@ void __fastcall CSQuest_ShowDialogText(int param_1)
+             iVar3 = iVar7 + 1;
+             Platform::TextFormat((LPSTR)local_48, "%d) %s", iVar3,
+                       dlg->m_lpszAnswer[iVar7]);
+-            int iVar2 = SeparateTextIntoLines(local_48, pbVar6, 1, 0x26);
++            int iVar2 = SeparateTextIntoLines(local_48, pbVar6, 1, DIALOG_LINE);
+             if (iVar2 < 0) {
+-                ((char *)g_lpszDialogAnswer)[(iVar2 + iVar7) * 0x26] = 0;
++                ((char *)g_lpszDialogAnswer)[(iVar2 + iVar7) * DIALOG_LINE] = 0;
+             }
+             g_iNumAnswer = g_iNumAnswer + 1;
+-            pbVar6 += 0x26;
++            pbVar6 += DIALOG_LINE;
+             iVar7 = iVar3;
+         } while (iVar3 < charCount);
+     }
+@@ -1176,6 +1175,7 @@ unsigned int __cdecl Packet_ParseType2(void *param_1) {
+     if (Ui::QuestClose(gWindow.GetRightShift()).Contains((int)MouseX, (int)MouseY) &&
+         (IsClickPushed())) {
+         MouseLButtonPush = '\0';
++        MouseLButton = 0;
+         MouseUpdateTime = 0;
+         MouseUpdateTimeMax = 6;
+         CSQuest_clearQuest(param_1);
+diff --git a/client/src/ui/GoldenArcher.cpp b/client/src/ui/GoldenArcher.cpp
+index d6a577a..e8f9951 100644
+--- a/client/src/ui/GoldenArcher.cpp
++++ b/client/src/ui/GoldenArcher.cpp
+@@ -512,11 +512,11 @@ static void RenderBox(float x, float y, float w, float h, const char* text, bool
+ 
+ static void DrawSeparatedLines(int x, int& y, const char* text, int step)
+ {
+-    char lines[7 * 38 + 1];
++    char lines[7 * DIALOG_LINE];
+     memset(lines, 0, sizeof(lines));
+-    const int n = SeparateTextIntoLines(text, lines, 7, 38);
++    const int n = SeparateTextIntoLines(text, lines, 7, DIALOG_LINE);
+     for (int i = 0; i < n; ++i, y += step)
+-        TextC(x, y, lines + i * 38, 190);
++        TextC(x, y, lines + i * DIALOG_LINE, 190);
+ }
+ 
+ // -- Protocolo --------------------------------------------------------------
+@@ -687,8 +687,8 @@ static bool CheckRena(void)
+         return true;
+     }
+     y += 50;
+-    char lines[7 * 38 + 1] = {};
+-    y += 15 * SeparateTextIntoLines(GlobalText[887], lines, 7, 38);
++    char lines[7 * DIALOG_LINE] = {};
++    y += 15 * SeparateTextIntoLines(GlobalText[887], lines, 7, DIALOG_LINE);
+     y += 5;
+     for (int i = 0; i < 4; ++i) {
+         if (s_RenaRequired[i] <= 0) continue;
+@@ -820,16 +820,16 @@ static void RenderLucky(void)
+     RenderBox((float)x + 35, (float)y, 120, 22, GlobalText[906], strlen(InputText[GA_InputIndex]) > 0);
+     if (GA_GiftName[0]) {
+         y += 30;
+-        char lines[7 * 38 + 1] = {};
+-        const int n = SeparateTextIntoLines(GA_GiftName, lines, 7, 38);
++        char lines[7 * DIALOG_LINE] = {};
++        const int n = SeparateTextIntoLines(GA_GiftName, lines, 7, DIALOG_LINE);
+         for (int i = 0; i < n; ++i, y += 15) {
+             Gfx::Color3f(0.0f, 0.0f, 0.0f);
+             gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-            TextC(x + 1, y + 1, lines + i * 38, 190);
++            TextC(x + 1, y + 1, lines + i * DIALOG_LINE, 190);
+             if (sin((double)WorldTime * 0.01) < 0) Gfx::Color3f(1.0f, 1.0f, 1.0f);
+             else Gfx::Color3f(0.6f, 0.6f, 0.6f);
+             m_dwTextColor = Color4b(255, 210, 103, 255);
+-            TextC(x, y, lines + i * 38, 190);
++            TextC(x, y, lines + i * DIALOG_LINE, 190);
+         }
+         m_dwTextColor = Color4b(255, 255, 255, 255);
+         gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
+index b493b2b..4c4ce36 100644
+--- a/client/src/ui/OptionsMenu.cpp
++++ b/client/src/ui/OptionsMenu.cpp
+@@ -18,7 +18,7 @@ COptionsMenu gOptionsMenu;
+ namespace {
+ // DLL OptionsMenu.cpp: cajas de 120x22 centradas, separadas 7, desde y=60.
+ struct OptionsLayout {
+-    static constexpr int X = Ui::Menu.Origin(0), Y = 60, Width = 120, Height = 22, Gap = 7;
++    static constexpr int X = Ui::Menu.Origin(0) - 30, Y = 60, Width = 180, Height = 22, Gap = 7;   // 120 did not hold the Russian texts
+     static constexpr int Step = Height + Gap;
+     static constexpr int BarLabelWidth = Width / 3;           // "Sonido:"
+     static constexpr int BarX = X + BarLabelWidth;
+@@ -28,7 +28,7 @@ struct OptionsLayout {
+ };
+ using Layout = OptionsLayout;
+ 
+-const char* const LanguageNames[MAX_USER_LANGUAGE] = { "English", "Espa\xC3\xB1" "ol", "Portugu\xC3\xAA" "s" };
++const char* const LanguageNames[MAX_USER_LANGUAGE] = { "English", "Latviešu", "Русский" };
+ 
+ int RowY(int row) { return Layout::Y + row * Layout::Step; }
+ 
+@@ -110,10 +110,7 @@ void COptionsMenu::RenderLabel(float x, float y, float width, const char* text)
+ namespace {
+ const char* ToggleValue(bool value)
+ {
+-    const int language = gUserSettings.GetLanguage();
+-    if (language == USER_LANG_SPANISH) return value ? "S\xC3\xAD" : "No";
+-    if (language == USER_LANG_PORTUGUESE) return value ? "Ligado" : "Desligado";
+-    return value ? "On" : "Off";
++    return OwnText(value ? "On" : "Off");
+ }
+ }
+ 
+@@ -147,7 +144,7 @@ void COptionsMenu::RenderLevelBar(float y, const char* label, bool enabled, int
+     RenderBox((float)Layout::X, y, (float)Layout::Width, (float)Layout::Height);
+     char text[96];
+     if (!enabled) {
+-        Platform::TextFormatSecure(text, "%s: Off", label);
++        Platform::TextFormatSecure(text, "%s: %s", label, OwnText("Off"));
+         RenderLabel((float)Layout::X, y, (float)Layout::Width, text);
+         return;
+     }
+@@ -212,7 +209,7 @@ void COptionsMenu::RenderLanguage(float y) const
+     const int language = gUserSettings.GetLanguage();
+     const char* name = language >= 0 ? LanguageNames[language]
+                                      : gClientText.Get(ClientTextId::LanguageDefault);
+-    RenderSelector(y, name, language > USER_LANG_DEFAULT, language < MAX_USER_LANGUAGE - 1);
++    RenderSelector(y, name, language > USER_LANG_ENGLISH, language < MAX_USER_LANGUAGE - 1);
+ }
+ 
+ void COptionsMenu::RenderMusicControls(float y) const
+@@ -237,6 +234,7 @@ void COptionsMenu::RenderMusicControls(float y) const
+ void COptionsMenu::ChangeLanguage(int language)
+ {
+     gUserSettings.SetLanguage(language);
++    if (const char* code = CUserSettings::GetLanguageSuffix(language)) WebPage::SetLanguage(code);
+     OpenTextData();
+     OpenDialogData();
+     gContentCatalog.LanguageChanged();
+@@ -376,7 +374,7 @@ bool COptionsMenu::UpdateGeneral()
+     const int width = Layout::Width, height = Layout::Height, x = Layout::X;
+     if (LanguageRowVisible()) {
+         const int language = gUserSettings.GetLanguage();
+-        const int step = UpdateSelector(RowY(row++), language > USER_LANG_DEFAULT,
++        const int step = UpdateSelector(RowY(row++), language > USER_LANG_ENGLISH,
+                                         language < MAX_USER_LANGUAGE - 1);
+         if (step != INT_MIN) {
+             if (step) ChangeLanguage(language + step);
+@@ -701,17 +699,17 @@ void COptionsMenu::RenderGraphics()
+     // DESVIACION: versiones -hd al lado de los archivos clásicos.
+     RenderToggle((float)RowY(row++), gClientText.Get(ClientTextId::HDTextures), gUserSettings.GetHDTextures());
+     // DESVIACION: nitidez de la imagen 3D.
+-    static const char* const sharpnessNames[4] = { "Off", "1", "2", "3" };
++    const char* const sharpnessNames[4] = { OwnText("Off"), "1", "2", "3" };
+     const int sharpness = gUserSettings.GetSharpness();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::Sharpness), sharpnessNames[sharpness]);
+     RenderSelector((float)RowY(row++), text, sharpness > 0, sharpness < 3);
+     // DESVIACION: antialiasing FXAA de la imagen 3D.
+-    static const char* const antialiasingNames[4] = { "Off", "FXAA", "MSAA 4x", "MSAA 4x + FXAA" };
++    const char* const antialiasingNames[4] = { OwnText("Off"), "FXAA", "MSAA 4x", "MSAA 4x + FXAA" };
+     const int antialiasing = gUserSettings.GetAntialiasingLevel();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::Antialiasing), antialiasingNames[antialiasing]);
+     RenderSelector((float)RowY(row++), text, antialiasing > 0, antialiasing < 3);
+     // DESVIACION: sombras proyectadas (sólo WebGPU por ahora).
+-    static const char* const shadowNames[3] = { "Off", "1", "2" };
++    const char* const shadowNames[3] = { OwnText("Off"), "1", "2" };
+     const int shadows = gUserSettings.GetShadows();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::Shadows), shadowNames[shadows]);
+     RenderSelector((float)RowY(row++), text, shadows > 0, shadows < 2);
+@@ -837,17 +835,17 @@ void COptionsMenu::RenderLighting()
+     int row = 0;
+     char text[96];
+     RenderButton((float)RowY(row++), gClientText.Get(ClientTextId::OptionsLighting), true);
+-    const char* const lightNames[3] = { "Off", gClientText.Get(ClientTextId::LightsConservative),
++    const char* const lightNames[3] = { OwnText("Off"), gClientText.Get(ClientTextId::LightsConservative),
+                                         gClientText.Get(ClientTextId::LightsContrast) };
+     const int lights = gUserSettings.GetDynamicLights();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::DynamicLights), lightNames[lights]);
+     RenderSelector((float)RowY(row++), text, lights > 0, lights < 2);
+-    static const char* const bloomNames[3] = { "Off", "1", "2" };
++    const char* const bloomNames[3] = { OwnText("Off"), "1", "2" };
+     const int bloom = gUserSettings.GetBloom();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::Bloom), bloomNames[bloom]);
+     RenderSelector((float)RowY(row++), text, bloom > 0, bloom < 2);
+     RenderToggle((float)RowY(row++), gClientText.Get(ClientTextId::Sky), gUserSettings.GetSky());
+-    const char* const underwaterNames[3] = { "Off", gClientText.Get(ClientTextId::UnderwaterNoWobble), "On" };
++    const char* const underwaterNames[3] = { OwnText("Off"), gClientText.Get(ClientTextId::UnderwaterNoWobble), OwnText("On") };
+     const int underwater = gUserSettings.GetUnderwater();
+     Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::Underwater), underwaterNames[underwater]);
+     RenderSelector((float)RowY(row++), text, underwater > 0, underwater < 2);
+diff --git a/client/src/ui/Quest_Legacy.cpp b/client/src/ui/Quest_Legacy.cpp
+index c73f7a1..56cb685 100644
+--- a/client/src/ui/Quest_Legacy.cpp
++++ b/client/src/ui/Quest_Legacy.cpp
+@@ -107,7 +107,7 @@ char __fastcall Quest_RenderRequiredItems(void *pThis, int /*edx*/, char a2, cha
+         if (a3 != 0) {
+             // FindQuestItemsInInven devuelve 0 si ya los tiene, o cuantos
+             // faltan.  De ahi que "0" pinte en celeste y "!= 0" en rojo.
+-            int missing = CSQuest_FindQuestItemsInInven(nType, nCount, 0xFFFFFFFFu);
++            int missing = CSQuest_FindQuestItemsInInven(nType, nCount, e[3] ? (uint)e[3] : 0xFFFFFFFFu);
+             if (missing == 0) {
+                 m_dwTextColor = 0xFF67BFDFu;
+             } else {
+@@ -119,7 +119,8 @@ char __fastcall Quest_RenderRequiredItems(void *pThis, int /*edx*/, char a2, cha
+             if (abase && nType >= 0 && nType < ITEM_MAX_EX)
+                 name = (const char *)(uintptr_t)(abase + (unsigned int)nType * 64u);
+             if (const char* longName = gContentCatalog.GetLongItemName(nType)) name = longName;
+-            crt_sprintf(buf, "%s x %d", name, nCount);
++            if (const char* levelName = gContentCatalog.GetItemLevelName(nType, e[3])) name = levelName;
++            snprintf(buf, sizeof(buf), "%s x %d", name, nCount);
+             RenderText(QuestX(60), (int)sy, buf, 0, 0, nullptr);
+         } else {
+             // DESVIACION DELIBERADA.
+@@ -182,7 +183,7 @@ void __fastcall Quest_RenderNpcWindow(void* param_1) {
+         RenderCenterText(QuestX(95), 360, GlobalText[699]);
+         Gfx::Color3f(1.0f, 1.0f, 1.0f);
+     }
+-    else if (state == 3) {
++    else if (state == 3 && *(const int*)(This + 116868) > 0) {   // no price: no box for it
+         GL_DrawTexture(271, (float)QuestX(50), 367.7f, 113.0f, 18.0f,
+                      0.0f, 0.0f, 0.8828125f, 0.5625f, 1, 1);
+         m_dwBackColor = 0xFF282828u;
+@@ -218,7 +219,11 @@ void __fastcall Quest_RenderNpcWindow(void* param_1) {
+     if (npcName) RenderText(QuestX(35), 12, npcName, nameW, 1, (void*)3);
+ 
+     m_dwTextColor = 0xFFFFDCC8u;
+-    RenderText(QuestX(22), 22, (char*)(questBase + 13),
++    // "#170": the title is the text of that talk, in the language of the player.
++    const char* title = reinterpret_cast<const char*>(questBase + 13);
++    const int titleTalk = title[0] == '#' ? atoi(title + 1) : 0;
++    if (titleTalk > 0 && titleTalk < DIALOG_SCRIPT_COUNT) title = g_DialogScript[titleTalk].m_lpszText;
++    RenderText(QuestX(22), 22, const_cast<char*>(title),
+                150 * (int)gWindow.GetWidth() / 0x280, 1, nullptr);
+ 
+     Quest_RenderDialogText(This);      // texto del diálogo + respuestas
+diff --git a/client/src/ui/RenderItemInfo.cpp b/client/src/ui/RenderItemInfo.cpp
+index 716400b..0fd6043 100644
+--- a/client/src/ui/RenderItemInfo.cpp
++++ b/client/src/ui/RenderItemInfo.cpp
+@@ -390,7 +390,7 @@ static const char* s_boxHint = nullptr;
+ 
+ static void RII_Change(const char* what, int now, int then)
+ {
+-    if (now != then) RII_ADD(now > then ? 4 : 2, 1, "%s %+d", what, now - then);
++    if (now != then) RII_ADD(now > then ? 4 : 2, 1, "%s %+d", OwnText(what), now - then);
+ }
+ 
+ static void RII_Compare(const ITEM* item, const ITEM* worn)
+@@ -401,7 +401,7 @@ static void RII_Compare(const ITEM* item, const ITEM* worn)
+     RII_Change("Block", item->SuccessfulBlocking, worn->SuccessfulBlocking);
+     RII_Change("Magic defense", item->MagicDefense, worn->MagicDefense);
+     RII_Change("Attack speed", item->WeaponSpeed, worn->WeaponSpeed);
+-    if (TextNum == first) RII_ADD(0, 1, "Same basic values");
++    if (TextNum == first) RII_ADD(0, 1, "%s", OwnText("Same basic values"));
+     RII_GAP();
+ }
+ 
+@@ -443,7 +443,7 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     if (type >= 387 && type <= 390)
+         color = (Level < 7) ? (ip->SpecialNum != 0) : 3;
+ 
+-    if (s_boxTitle) { RII_ADD(3, 1, "%s", s_boxTitle); RII_GAP(); }
++    if (s_boxTitle) { RII_ADD(3, 1, "%s", OwnText(s_boxTitle)); RII_GAP(); }
+ 
+     // ── Precio (solo con la tienda abierta) ─────────────────────────────────
+     if (type != 460 && (type < 471 || type > 474) && ShopOpened && !s_boxTitle) {
+@@ -461,7 +461,7 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     TextNum = nameIdx + 1;
+     RII_GAP();
+     if (s_compareWith) RII_Compare(ip, s_compareWith);
+-    if (s_boxHint) { RII_ADD(3, 0, "%s", s_boxHint); RII_GAP(); }
++    if (s_boxHint) { RII_ADD(3, 0, "%s", OwnText(s_boxHint)); RII_GAP(); }
+ 
+     // ── Tipo 435 (L840-1015) ────────────────────────────────────────────────
+     if (type == 435) {
+diff --git a/client/src/ui/UI_DialogInterface.cpp b/client/src/ui/UI_DialogInterface.cpp
+index a8245f3..e9a215e 100644
+--- a/client/src/ui/UI_DialogInterface.cpp
++++ b/client/src/ui/UI_DialogInterface.cpp
+@@ -29,7 +29,7 @@ void __cdecl CreateDialogInterface(int a1, int a2)
+     DAT_083a7c08 = 0;
+ 
+     g_iNumLineMessageBoxCustom = SeparateTextIntoLines(GlobalText[a1],
+-        g_lpszMessageBoxCustom[0], 7, 38);
++        g_lpszMessageBoxCustom[0], 7, DIALOG_LINE);
+ 
+     // Clear 0x28 (40 bytes = 10 ints) starting at DAT_083a42f8, then write 5 ints
+     memset((void*)&DAT_083a42f8[0], 0, 0x28u);
+diff --git a/client/src/ui/UI_GuildLegacy.cpp b/client/src/ui/UI_GuildLegacy.cpp
+index c1a8b86..a93fee7 100644
+--- a/client/src/ui/UI_GuildLegacy.cpp
++++ b/client/src/ui/UI_GuildLegacy.cpp
+@@ -34,7 +34,7 @@ int __cdecl RenderMatchScore(void)
+ {
+     // Columnas: puesto, personaje, puntos, experiencia, recompensa.
+     static const int kCol[5] = { 219, 235, 287, 345, 383 };
+-    char buf[64];
++    char buf[400];
+ 
+     Gfx::Color3f(0.5f, 1.0f, 0.5f);
+     UI_RenderText(229, 70, GlobalText[647], (LPSIZE)0, '\0', 0);
+@@ -160,7 +160,7 @@ int __cdecl GuildOverview_Render(void)
+ // then transitions ErrorMessage or NextErrorMessage to state 0x8b.
+ void __cdecl CreateOkMessageBox(char *msg)
+ {
+-    g_iNumLineMessageBoxCustom = SeparateTextIntoLines(msg, g_lpszMessageBoxCustom[0], 7, 0x26);
++    g_iNumLineMessageBoxCustom = SeparateTextIntoLines(msg, g_lpszMessageBoxCustom[0], 7, DIALOG_LINE);
+     // clear panel descriptor (10 dwords)
+     int *p = (int*)&DAT_083a42f8[0];
+     for (int i = 0; i < 10; i++) p[i] = 0;
+@@ -229,7 +229,7 @@ int __cdecl ItemList_Select(int param_1) {
+ 
+     g_iCurrentDialogScript = param_1;
+     g_iNumLineMessageBoxCustom =
+-        SeparateTextIntoLines(dlg->m_lpszText, g_lpszMessageBoxCustom[0], 7, 38);
++        SeparateTextIntoLines(dlg->m_lpszText, g_lpszMessageBoxCustom[0], 7, DIALOG_LINE);
+ 
+     memset(DAT_083a42f8, 0, 0x28);              // rects de los botones
+     memset(g_lpszDialogAnswer, 0, sizeof(g_lpszDialogAnswer));
+@@ -242,11 +242,11 @@ int __cdecl ItemList_Select(int param_1) {
+         char *dst = &g_lpszDialogAnswer[0][0][0];
+         do {
+             Platform::TextFormat(szText, "%d) %s", i + 1, dlg->m_lpszAnswer[i]);
+-            int nLine = SeparateTextIntoLines(szText, dst, 1, 38);
++            int nLine = SeparateTextIntoLines(szText, dst, 1, DIALOG_LINE);
+             if (nLine < 0) g_lpszDialogAnswer[i][nLine][0] = 0;
+             ++i;
+             ++g_iNumAnswer;
+-            dst += 38;
++            dst += DIALOG_LINE;
+         } while (i < nAnswer);
+     }
+     if (dlg->m_iNumAnswer == 0) {
+diff --git a/client/src/ui/UI_InGameMenu.cpp b/client/src/ui/UI_InGameMenu.cpp
+index f6312c9..61488eb 100644
+--- a/client/src/ui/UI_InGameMenu.cpp
++++ b/client/src/ui/UI_InGameMenu.cpp
+@@ -651,7 +651,7 @@ void __cdecl UI_InGameMenu(void)
+                 const char* src = (const char*)
+                     ((uintptr_t)&GlobalText[0][0] + 300 * (DAT_083a7c04 + page));
+                 g_iNumLineMessageBoxCustom = SeparateTextIntoLines(
+-                    src, g_lpszMessageBoxCustom[0], 7, 38);
++                    src, g_lpszMessageBoxCustom[0], 7, DIALOG_LINE);
+             }
+         }
+ 
+diff --git a/client/src/ui/UI_LegacyText.cpp b/client/src/ui/UI_LegacyText.cpp
+index a3194a5..7621f6a 100644
+--- a/client/src/ui/UI_LegacyText.cpp
++++ b/client/src/ui/UI_LegacyText.cpp
+@@ -34,14 +34,18 @@ extern void ClearActionObject(void);
+ int __cdecl SeparateTextIntoLines(const char *lpszText, char *lpszSeparated, int iMaxLine, int iLineSize) {
+     if (!lpszText || !lpszSeparated || iMaxLine <= 0 || iLineSize <= 0) return 0;  // guard de port
+ 
+-    const std::size_t width = (std::size_t)(iLineSize - 1);
++    // iLineSize has room for lines of two-byte letters (DIALOG_LINE): half of it is the number of letters.
++    const std::size_t letters = (std::size_t)(iLineSize * 9 / 20);
+     std::size_t rewind = (std::size_t)(iLineSize / 2);
+-    if (rewind > 10) rewind = 10;
++    // Not 10 bytes as in the game: that is 5 Russian letters, and longer words were cut in two.
+ 
+     std::string_view rest(lpszText);
+     int iLine = 0;
+     while (true) {
+         char *pDst = lpszSeparated + (std::size_t)iLine * (std::size_t)iLineSize;
++        std::size_t width = 0;
++        for (std::size_t n = 0; width < rest.size() && width < (std::size_t)iLineSize - 1; ++width)
++            if (((unsigned char)rest[width] & 0xC0) != 0x80 && n++ == letters) break;
+         std::size_t take = TextEngine::FitLineBreak(rest, width);
+         if (rest.size() > width && (take == 0 || width - take + 1 >= rewind))
+             take = TextEngine::FitBytes(rest, width);
+diff --git a/client/src/ui/UI_StatsPanel.cpp b/client/src/ui/UI_StatsPanel.cpp
+index 39d029c..f9f6584 100644
+--- a/client/src/ui/UI_StatsPanel.cpp
++++ b/client/src/ui/UI_StatsPanel.cpp
+@@ -822,7 +822,7 @@ LAB_0051c13d:
+                      (LPSIZE)0x0,'\0',0);
+         iVar3 = iVar3 + 0x12;
+         local_dc = local_dc + 1;
+-        pCVar6 = pCVar6 + 0x26;
++        pCVar6 = pCVar6 + DIALOG_LINE;
+       } while ((int)local_dc < g_iNumLineMessageBoxCustom);
+     }
+     local_d4 = (float)((MouseY - iVar3) / 0x12);
+@@ -852,10 +852,10 @@ LAB_0051c13d:
+                        (LPSIZE)0x0,'\0',0);
+           iVar3 = iVar3 + 0x12;
+           local_e4.cx = local_e4.cx + 1;
+-          pCVar6 = pCVar6 + 0x26;
++          pCVar6 = pCVar6 + DIALOG_LINE;
+         } while (local_e4.cx < 1);
+         local_dc = local_dc + 1;
+-        answer += 0x26;
++        answer += DIALOG_LINE;
+       } while ((int)local_dc < g_iNumAnswer);
+     }
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
+diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
+index d5a2d65..4624e4a 100644
+--- a/client/src/ui/inventory/Item_ClickHandler.cpp
++++ b/client/src/ui/inventory/Item_ClickHandler.cpp
+@@ -253,15 +253,15 @@ void __cdecl ShowCheckBox(int num, int index, int message)
+             }
+             if (kindName) snprintf(Buffer, sizeof(Buffer), "%s", kindName);
+         }
+-        snprintf(lpMessageLines, 38, "( %s )", Buffer);
++        snprintf(lpMessageLines, DIALOG_LINE, "( %s )", Buffer);
+         numLines = num + 1;
+ 
+         // Las filas del cuerpo (una por cada argumento `num`) salen de GlobalText[index..]
+         if (numLines > 1) {
+-            char* dst = lpMessageLines + 38;
++            char* dst = lpMessageLines + DIALOG_LINE;
+             for (int i = 0; i < num; ++i) {
+-                snprintf(dst, 38, "%s", GlobalText[index + i]);
+-                dst += 38;
++                snprintf(dst, DIALOG_LINE, "%s", GlobalText[index + i]);
++                dst += DIALOG_LINE;
+             }
+         }
+     } else {
+@@ -269,8 +269,8 @@ void __cdecl ShowCheckBox(int num, int index, int message)
+         if (num > 0) {
+             char* dst = lpMessageLines;
+             for (int i = 0; i < num; ++i) {
+-                snprintf(dst, 38, "%s", GlobalText[index + i]);
+-                dst += 38;
++                snprintf(dst, DIALOG_LINE, "%s", GlobalText[index + i]);
++                dst += DIALOG_LINE;
+             }
+         }
+         numLines = num;

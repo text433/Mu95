@@ -1,0 +1,42 @@
+# English text in our patches|Latvian|Russian
+On|Jā|Да
+Off|Nē|Нет
+Glow|Spīdums|Сияние
+Tap twice: take off|Uzspied divreiz: noņemt|Нажмите дважды: снять
+Tap twice: buy|Uzspied divreiz: pirkt|Нажмите дважды: купить
+Tap twice: wear|Uzspied divreiz: uzvilkt|Нажмите дважды: надеть
+You are wearing|Tev ir virsū|На вас надето
+Same basic values|Pamatvērtības vienādas|Основные значения равны
+Damage|Bojājums|Урон
+Defense|Aizsardzība|Защита
+Block|Bloķēšana|Шанс защиты
+Magic defense|Maģijas aizsardzība|Защита от магии
+Attack speed|Uzbrukuma ātrums|Скорость атаки
+Your character can't wear this item.|Tavs varonis šo mantu nevar uzvilkt.|Ваш персонаж не может это надеть.
+This can't be changed in Icarus.|Icarus kartē to mainīt nevar.|В Icarus это снять нельзя.
+No room in the inventory for the item you are wearing.|Somā nav vietas mantai, kas tev ir virsū.|В инвентаре нет места для надетого предмета.
+Nothing to pick up nearby.|Tuvumā nav ko pacelt.|Рядом нечего поднять.
+Cyan|Ciāns|Голубой
+Green|Zaļš|Зелёный
+Purple|Violets|Фиолетовый
+Gold|Zelta|Золотой
+Orange|Oranžs|Оранжевый
+Red|Sarkans|Красный
+Blue|Zils|Синий
+White|Balts|Белый
+Yellow|Dzeltens|Жёлтый
+Magenta|Fuksīns|Пурпурный
+Lime|Laima zaļš|Лаймовый
+Black|Melns|Чёрный
+Pink|Rozā|Розовый
+Sky Blue|Debeszils|Небесный
+Lilac|Ceriņu|Сиреневый
+Mint|Piparmētru|Мятный
+Peach|Persiku|Персиковый
+Turquoise|Tirkīza|Бирюзовый
+Indigo|Indigo|Индиго
+Coral|Koraļļu|Коралловый
+Amber|Dzintara|Янтарный
+Fuchsia|Fuksiju|Фуксия
+Sapphire|Safīra|Сапфировый
+Cream|Krēmkrāsas|Кремовый

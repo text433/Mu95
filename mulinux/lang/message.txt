@@ -1,0 +1,136 @@
+0|Velna laukums aizvērsies pēc %d min.|Площадь Дьявола закроется через %d мин.
+1|Velna laukums aizvērts|Площадь Дьявола закрыта
+2|Velna laukums %d sāksies pēc %d min.|Площадь Дьявола %d начнётся через %d мин.
+3|Velna laukums sācies|Площадь Дьявола началась
+4|Velna laukums beidzies|Площадь Дьявола окончена
+5|Tu vēl neesi pietiekami stiprs šim Velna laukumam|Вы недостаточно сильны для этой Площади
+6|Asins pils aizvērsies pēc %d min.|Кровавый замок закроется через %d мин.
+7|Asins pils aizvērta|Кровавый замок закрыт
+8|Asins pils %d sāksies pēc %d min.|Кровавый замок %d начнётся через %d мин.
+9|Asins pils sākusies|Кровавый замок начался
+10|Visi monstri ir sakauti|Все монстры побеждены
+11|Visi galvenie monstri ir sakauti|Все боссы побеждены
+12|Asins pils beigusies|Кровавый замок окончен
+13|Tu vēl neesi pietiekami stiprs šai Asins pilij|Вы недостаточно сильны для этого Замка
+14|'%s' nometa eņģeļa ieroci|'%s' уронил оружие ангела
+15|'%s' paņēma eņģeļa ieroci|'%s' взял оружие ангела
+16|'%s' sagrāva pils vārtus|'%s' разрушил врата замка
+17|'%s' sagrāva statuju|'%s' разрушил статую
+18|'%s' sāksies pēc %d min.|'%s' начнётся через %d мин.
+19|'%s' sākās|'%s': началось
+20|'%s' sakāva '%s'|'%s' победил '%s'
+21|'%s' beidzās|'%s': закончилось
+22|Mirstot mainīties nevar|Умирая, нельзя обмениваться
+23|Spēle sāksies pēc 10 sekundēm|Игра начнётся через 10 секунд
+24|Līmeņu starpība ne lielāka par %d|Разница уровней не больше %d
+25|Sargi ar slepkavām nerunā.|Стража не говорит с убийцами.
+26|Veikals ir tukšs|Магазин пуст
+27|Uzmanies.|Берегитесь.
+28|Nepietiek. Vajag %d|Не хватает. Нужно %d
+29|Citu VIP līmeni saņemt nevar|Другой уровень VIP получить нельзя
+30|Tev jau ir laimīgais skaitlis|У вас уже есть счастливое число
+31|[%s] Uzvarētāju nav.|[%s] Победителей нет.
+32|[%s] Strēlnieks būs: %s (%d,%d), %d min.|[%s] Лучник будет: %s (%d,%d), %d мин.
+33|Tu jau esi ģildē|Вы уже в гильдии
+34|Lai izveidotu ģildi, vajag %d. līmeni|Для гильдии нужен уровень %d
+35|Lai izveidotu ģildi, vajag %d Reset|Для гильдии нужно Reset: %d
+36|Konts: bezmaksas|Аккаунт: бесплатный
+37|Konts: Vip Bronza (%s)|Аккаунт: Vip Бронза (%s)
+38|Konts: Vip Sudrabs (%s)|Аккаунт: Vip Серебро (%s)
+39|Konts: Vip Zelts (%s)|Аккаунт: Vip Золото (%s)
+40|Tev ir: %d Resets, %d Grand Resets|У вас: %d Resets, %d Grand Resets
+41|Sveicināts, '%s'!|Добро пожаловать, '%s'!
+42|Uzmanību! Kāds mēģina ieiet šajā kontā|Внимание! Кто-то входит в этот аккаунт
+43|Kamēr atvērta maiņa, iziet nevar|Нельзя выйти во время обмена
+44|Kamēr atvērta noliktava, iziet nevar|Нельзя выйти с открытым хранилищем
+45|Kamēr atvērta Haosa mašīna, iziet nevar|Нельзя выйти с открытой Машиной Хаоса
+46|Pašaizsardzības laikā iziet nevar|Нельзя выйти во время самообороны
+47|Tu esi sasniedzis augstāko līmeni|У вас максимальный уровень
+48|Serveris slēgts|Сервер закрыт
+49|Serveris aizvērsies pēc %d s|Сервер закроется через %d с
+50|Serveris izslēgsies pēc 1 minūtes|Сервер выключится через 1 минуту
+51|Serveris izslēgsies pēc 3 minūtēm|Сервер выключится через 3 минуты
+52|Serveris izslēgsies pēc 5 minūtēm|Сервер выключится через 5 минут
+53|Tu iziesi no spēles pēc %d s|Выход из игры через %d с
+54|Šī manta ir dublēta, raksti administratoram|Предмет-дубликат, напишите администратору
+55|Sākta pašaizsardzība pret '%s'|Самооборона против '%s' началась
+56|Beigusies pašaizsardzība pret '%s'|Самооборона против '%s' окончена
+57|Tu to nedrīksti lietot|Вам нельзя это использовать
+58|Vajag %d zen|Нужно %d zen
+59|Tikai virs %d. līmeņa|Только выше уровня %d
+60|Tikai zem %d. līmeņa|Только ниже уровня %d
+61|Tikai virs %d Reset|Только выше %d Reset
+62|Tikai zem %d Reset|Только ниже %d Reset
+63|Atkal varēsi lietot pēc %d s|Снова можно через %d с
+64|Vispirms aizver atvērtos logus|Сначала закройте открытые окна
+65|Pašlaik pāriet nevar|Сейчас переместиться нельзя
+66|Slepkavas pāriet nevar|Убийца не может перемещаться
+67|Uz šo karti jājot nevar|На эту карту нельзя верхом
+68|Uz šo karti vajag spārnus|Для этой карты нужны крылья
+69|[POST][%s] %s|[POST][%s] %s
+70|Tev nepietiek punktu|У вас не хватает очков
+71|Lielākais punktu skaits ir %d|Максимум характеристики: %d
+72|Pielikti %d punkti, atlikuši %d|Добавлено очков: %d, осталось %d
+73|Automātiska punktu pielikšana: (%d)|Автораспределение очков: (%d)
+74|Automātiska punktu pielikšana: izslēgta|Автораспределение очков: выкл.
+75|Pašlaik Reset nevar|Сейчас Reset нельзя
+76|Sasniegts lielākais Reset skaits: %d|Достигнут максимум Reset: %d
+77|Pirms Reset noņem mantas|Перед Reset снимите предметы
+78|Reset var tikai %d reizes dienā|Reset можно %d раз в день
+79|Reset var tikai %d reizes nedēļā|Reset можно %d раз в неделю
+80|Reset var tikai %d reizes mēnesī|Reset можно %d раз в месяц
+81|Reset izdarīts. Tagad tev ir %d|Reset выполнен. Теперь у вас %d
+82|Automātisks Reset: ieslēgts|Автоматический Reset: вкл.
+83|Automātisks Reset: izslēgts|Автоматический Reset: выкл.
+84|Pašlaik Grand Reset nevar|Сейчас Grand Reset нельзя
+85|Sasniegts lielākais Grand Reset skaits: %d|Достигнут максимум Grand Reset: %d
+86|Pirms Grand Reset noņem mantas|Перед Grand Reset снимите предметы
+87|Grand Reset var tikai %d reizes dienā|Grand Reset можно %d раз в день
+88|Grand Reset var tikai %d reizes nedēļā|Grand Reset можно %d раз в неделю
+89|Grand Reset var tikai %d reizes mēnesī|Grand Reset можно %d раз в месяц
+90|Grand Reset izdarīts. Tagad tev ir %d|Grand Reset выполнен. Теперь у вас %d
+91|Tu neesi slepkava|Вы не убийца
+92|Slepkavas statuss noņemts|Статус убийцы снят
+93|Nederīga vērtība|Неверное значение
+94|Nederīgs mērķis|Неверная цель
+95|Tālāk attīstīties nevar|Дальше развиваться нельзя
+96|Attīstība izdevās|Развитие удалось
+97|Pašlaik noliktavu mainīt nevar|Сейчас хранилище сменить нельзя
+98|Nederīgs noliktavas numurs|Неверный номер хранилища
+99|Tagad atvērta noliktava %d|Открыто хранилище %d
+100|Manta izveidota|Предмет создан
+101|Soma iztīrīta|Инвентарь очищен
+102|Monstrs izveidots|Монстр создан
+103|Piedāvājumi: ieslēgti|Запросы: вкл.
+104|Piedāvājumi: izslēgti|Запросы: выкл.
+105|Piedāvājumi: pieņem automātiski|Запросы: принимать автоматически
+106|SPĒLĒTĀJI TIEŠSAISTĒ: %d|ИГРОКОВ В СЕТИ: %d
+107|Šī manta nepieder tev.|Этот предмет не ваш.
+108|Šī ir uzdevuma manta, un tev nav tāda uzdevuma.|Это предмет задания, а у вас его нет.
+109|Vairāk šo uzdevuma mantu nevajag.|Больше этих предметов задания не нужно.
+110|Soma ir pilna.|Инвентарь полон.
+111|Sasniegts lielākais zen daudzums.|Достигнут максимум zen.
+112|Nepietiek zen.|Не хватает zen.
+113|'%s' sakāva '%s' (%d/%d)|'%s' победил '%s' (%d/%d)
+114|'%s' uzvarēja '%s' duelī ar likmi|'%s' победил '%s' в дуэли на ставку
+115|'%s' uzvarēja '%s' duelī un ieguva %d punktus|'%s' победил '%s' в дуэли, очков: %d
+200|Kāds lūdzis noņemt šī konta aizsardzību: tas notiks pēc %d h.|Запрошено снятие защиты аккаунта: через %d ч.
+201|(Ja tas nebiji tu, raksti /2fa, lai atceltu, un nomaini paroli.)|(Если это не вы, введите /2fa для отмены и смените пароль.)
+202|Lūgums atcelts: aizsardzība paliek. Iesakām nomainīt paroli.|Запрос отменён: защита остаётся. Советуем сменить пароль.
+203|Šim kontam nav aizsardzības.|У этого аккаунта нет защиты.
+204|Sesija jau ir atslēgta.|Сеанс уже открыт.
+205|Zelta iebrukums|Золотое вторжение
+206|[Mīnotaura trimda] Atvērsies pēc %d min.: runā ar Daedalus Lorencia.|[Минотавр] Откроется через %d мин.: Daedalus в Lorencia.
+207|[Mīnotaura trimda] Sākās! %d minūtes, lai atrastu Theseus.|[Минотавр] Началось! %d минут, чтобы найти Theseus.
+208|[Mīnotaura trimda] Beigas: labirints ir slēgts.|[Минотавр] Конец: лабиринт закрыт.
+209|[Mīnotaura trimda] %s izkļuva no labirinta un izglāba Theseus.|[Минотавр] %s вышел из лабиринта и спас Theseus.
+210|Labirints ir slēgts. Atvērsies pēc %d min.|Лабиринт закрыт. Откроется через %d мин.
+211|Daedalus: izglāb trimdinieku Theseus labirinta galā un neļaujies Mīnotauram.|Daedalus: спасите Theseus в конце лабиринта и берегитесь Минотавра.
+212|Lai dievi tevi vada. Skrien!|Да хранят вас боги. Бегите!
+213|Labirintā ir kluss... pagaidām.|В лабиринте тихо... пока.
+214|Tev izdevās! Balva ir somā.|Получилось! Награда в инвентаре.
+215|Soma pilna: balva ir noliktavā.|Инвентарь полон: награда в хранилище.
+216|Nav vietas ne somā, ne noliktavā. Atbrīvo vietu un runā ar Theseus vēlreiz.|Нет места ни в инвентаре, ни в хранилище. Вернитесь к Theseus позже.
+217|Tu jau saņēmi balvu, ceļiniek.|Вы уже получили награду, путник.
+218|Labirintā /move nedarbojas.|В лабиринте /move не работает.
+219|Labirintam vajag %d. līmeni.|Для лабиринта нужен уровень %d.

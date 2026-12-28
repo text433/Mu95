@@ -1,0 +1,205 @@
+# Site: Spanish key|Latvian|Russian. What is not here is shown in English.
+Inicio|Sākums|Главная
+Algo salió mal. Probá de nuevo en unos minutos.|Kaut kas nogāja greizi. Pamēģini vēlreiz pēc dažām minūtēm.|Что-то пошло не так. Попробуй ещё раз через несколько минут.
+Noticias|Jaunumi|Новости
+Noticia|Jaunums|Новость
+Cuenta|Konts|Аккаунт
+Cuenta:|Konts:|Аккаунт:
+Salir|Iziet|Выйти
+Ingresar|Ieiet|Войти
+Entrar|Ieiet|Войти
+Registro|Reģistrācija|Регистрация
+Crear cuenta|Izveidot kontu|Создать аккаунт
+Crear|Izveidot|Создать
+Volver|Atpakaļ|Назад
+Cancelar|Atcelt|Отмена
+Filtrar|Filtrēt|Фильтр
+Descargas|Lejupielādes|Загрузки
+Jugar en el navegador|Spēlēt pārlūkā|Играть в браузере
+Descargar cliente|Lejupielādēt klientu|Скачать клиент
+Descargar parche|Lejupielādēt ielāpu|Скачать патч
+Cliente completo|Pilns klients|Полный клиент
+Parches|Ielāpi|Патчи
+Usuario|Lietotājvārds|Логин
+Contraseña|Parole|Пароль
+Contrasena|Parole|Пароль
+Password|Parole|Пароль
+Nueva contraseña|Jaunā parole|Новый пароль
+Confirmar nueva contraseña|Jaunā parole vēlreiz|Новый пароль ещё раз
+Cambiar contraseña|Nomainīt paroli|Сменить пароль
+Contrasena actual|Pašreizējā parole|Текущий пароль
+Entre 6 y 10 caracteres. El cliente admite hasta 10.|No 6 līdz 10 zīmēm. Spēle pieņem ne vairāk kā 10.|От 6 до 10 символов. Игра принимает не больше 10.
+Nombre|Vārds|Имя
+Nombre (opcional)|Vārds (nav obligāts)|Имя (необязательно)
+Estado|Statuss|Статус
+Acciones|Darbības|Действия
+Nivel|Līmenis|Уровень
+Nivel cuenta|Konta līmenis|Уровень аккаунта
+Personaje|Varonis|Персонаж
+Personajes|Varoņi|Персонажи
+Clase|Klase|Класс
+Por Clase|Pēc klases|По классу
+Mapa|Karte|Карта
+Miembros|Biedri|Участники
+Puntos|Punkti|Очки
+Borrar inventario|Iztukšot somu|Очистить инвентарь
+Mi cuenta|Mans konts|Мой аккаунт
+Ver cuenta|Skatīt kontu|Открыть аккаунт
+Ya tengo cuenta|Man jau ir konts|У меня уже есть аккаунт
+Sesion iniciada|Esi iegājis|Вход выполнен
+Jugadores en linea:|Spēlētāji tiešsaistē:|Игроков онлайн:
+Hora del servidor:|Servera laiks:|Время сервера:
+Tu hora:|Tavs laiks:|Твоё время:
+Ultimas noticias|Jaunākās ziņas|Последние новости
+Leer mas|Lasīt vairāk|Читать дальше
+Todavia no hay noticias publicadas.|Jaunumu vēl nav.|Новостей пока нет.
+No hay noticias publicadas.|Jaunumu nav.|Новостей нет.
+Sin datos|Nav datu|Нет данных
+Sin personajes|Nav varoņu|Нет персонажей
+Descargas no disponibles aun. Vuelve mas tarde.|Lejupielāžu vēl nav. Ienāc vēlāk.|Загрузок пока нет. Зайди позже.
+Evento|Notikums|Событие
+Proxima hora|Nākamais sākums|Следующее начало
+Proximos eventos|Tuvākie notikumi|Ближайшие события
+Faltan|Atlicis|Осталось
+Menu|Izvēlne|Меню
+Configuración|Iestatījumi|Настройки
+Idioma|Valoda|Язык
+Las acciones solo funcionan si la cuenta esta desconectada. Cooldown: 30 min por personaje y accion.|Darbības strādā tikai tad, kad konts nav spēlē. Pauze: 30 min katram varonim un darbībai.|Действия работают, только когда аккаунт не в игре. Пауза: 30 мин на персонажа и действие.
+Mover a zona segura|Pārvietot uz drošu vietu|Переместить в безопасную зону
+Aqui puedes publicar el cliente completo, parches y utilidades.|Šeit var publicēt pilno klientu, ielāpus un rīkus.|Здесь можно опубликовать полный клиент, патчи и утилиты.
+y|un|и
+. Todos los derechos reservados.|. Visas tiesības aizsargātas.|. Все права защищены.
+Usa|Lieto|Используй
+Rankings|Rangi|Рейтинг
+Top 10 Rankings|Labākie 10|Топ 10
+Guilds|Ģildes|Гильдии
+Guild|Ģilde|Гильдия
+Master|Vadonis|Глава
+Score|Punkti|Счёт
+Usuario (4-10 caracteres)|Lietotājvārds (4-10 zīmes)|Логин (4-10 символов)
+Repetir contrasena|Parole vēlreiz|Повтори пароль
+En linea|Tiešsaistē|Онлайн
+Desconectado|Nav tiešsaistē|Не в сети
+Miembro|Biedrs|Участник
+Pais|Valsts|Страна
+Country|Valsts|Страна
+Online|Tiešsaistē|Онлайн
+Offline|Nav tiešsaistē|Не в сети
+Unknown|Nezināms|Неизвестно
+Desconocido|Nezināms|Неизвестно
+Admin|Admin|Админ
+Personal|Komanda|Команда
+Rol|Loma|Роль
+Jugador|Spēlētājs|Игрок
+El personal no ocupa puestos del ranking.|Komanda rangos vietas neieņem.|Команда не занимает мест в рейтинге.
+Quitar|Noņemt|Убрать
+no tiene|nav|нет
+Jugar|Spēlēt|Играть
+Ya tenes una cuenta?|Vai tev jau ir konts?|У тебя уже есть аккаунт?
+Si, ingresar|Jā, ieiet|Да, войти
+No, crear cuenta|Nē, izveidot kontu|Нет, создать аккаунт
+Entrar al juego sin iniciar sesion|Ieiet spēlē bez konta lapā|Войти в игру без входа на сайт
+Todos|Visi|Все
+Código|Kods|Код
+Códigos|Kodi|Коды
+Set|Komplekts|Сет
+Protección de la cuenta|Konta aizsardzība|Защита аккаунта
+Ninguna|Nav|Нет
+Contraseña secundaria|Otrā parole|Второй пароль
+App autenticadora|Autentifikācijas lietotne|Приложение-аутентификатор
+Sin protección|Bez aizsardzības|Без защиты
+La protección se pide dentro del juego antes de comerciar, vender, tirar ítems, abrir el baúl o borrar un personaje, y para cambiar o recuperar la contraseña.|Aizsardzību spēle prasa pirms maiņas, pārdošanas, mantu izmešanas, noliktavas atvēršanas vai varoņa dzēšanas, kā arī paroles maiņai vai atjaunošanai.|Игра спрашивает защиту перед обменом, продажей, выбросом вещей, открытием склада или удалением персонажа, а также для смены или восстановления пароля.
+Contraseña secundaria (4 a 10), sólo si elegiste esa protección|Otrā parole (4 līdz 10), tikai ja izvēlējies šo aizsardzību|Второй пароль (от 4 до 10), только если выбрана эта защита
+Olvidé mi contraseña|Aizmirsu paroli|Я забыл пароль
+Recuperar contraseña|Atjaunot paroli|Восстановить пароль
+Hace falta la contraseña secundaria de la cuenta, o el código de la app autenticadora.|Vajadzīga konta otrā parole vai kods no autentifikācijas lietotnes.|Нужен второй пароль аккаунта или код из приложения-аутентификатора.
+Contraseña secundaria o código de la app|Otrā parole vai lietotnes kods|Второй пароль или код из приложения
+Escribí el código de 6 dígitos que muestra tu app.|Ieraksti 6 ciparu kodu, ko rāda lietotne.|Введи код из 6 цифр, который показывает приложение.
+Escaneá el código con Google Authenticator, Authy u otra app, o cargá la clave a mano. Después escribí el código de 6 dígitos para activarla.|Noskenē kodu ar Google Authenticator, Authy vai citu lietotni, vai ieraksti atslēgu ar roku. Tad ieraksti 6 ciparu kodu, lai to ieslēgtu.|Отсканируй код в Google Authenticator, Authy или другом приложении, или введи ключ вручную. Затем введи код из 6 цифр, чтобы включить защиту.
+Código de la app (6 dígitos)|Lietotnes kods (6 cipari)|Код из приложения (6 цифр)
+Protección actual: secundaria o código|Pašreizējā aizsardzība: otrā parole vai kods|Текущая защита: второй пароль или код
+Activar|Ieslēgt|Включить
+Secundaria nueva (4 a 10)|Jaunā otrā parole (4 līdz 10)|Новый второй пароль (от 4 до 10)
+Repetir secundaria|Otrā parole vēlreiz|Повтори второй пароль
+Cambiar la secundaria|Nomainīt otro paroli|Сменить второй пароль
+Usar contraseña secundaria|Lietot otro paroli|Использовать второй пароль
+Cambiar de app autenticadora|Nomainīt autentifikācijas lietotni|Сменить приложение-аутентификатор
+Usar app autenticadora|Lietot autentifikācijas lietotni|Использовать приложение-аутентификатор
+Quitar la protección|Noņemt aizsardzību|Снять защиту
+Baúl|Noliktava|Склад
+Estadísticas|Īpašības|Характеристики
+Puntos libres|Brīvie punkti|Свободные очки
+Te quedan|Atlicis|Осталось
+Códigos de respaldo|Rezerves kodi|Резервные коды
+Desbloquear el baúl|Atslēgt noliktavu|Разблокировать склад
+El baúl no tiene clave.|Noliktavai koda nav.|У склада нет кода.
+El baúl tiene una clave puesta dentro del juego. Si te la olvidaste, acá se quita. La cuenta tiene que estar desconectada.|Noliktavai spēlē ir uzlikts kods. Ja to aizmirsi, šeit to var noņemt. Kontam jābūt ārpus spēles.|На складе стоит код, заданный в игре. Если ты его забыл, здесь его можно снять. Аккаунт не должен быть в игре.
+Generar códigos nuevos|Izveidot jaunus kodus|Создать новые коды
+Redistribuir puntos|Pārdalīt punktus|Перераспределить очки
+Redistribuir puntos deja las estadísticas en la base de la clase y devuelve lo repartido como puntos libres.|Punktu pārdalīšana atgriež īpašības klases sākuma vērtībās, un iztērētie punkti atkal ir brīvi.|Перераспределение возвращает характеристики к началу класса, а потраченные очки снова становятся свободными.
+¿Quitar la clave del baúl?|Noņemt noliktavas kodu?|Снять код склада?
+¿Redistribuir los puntos? Las estadísticas vuelven a la base de la clase y los puntos quedan libres para repartir.|Pārdalīt punktus? Īpašības atgriezīsies klases sākuma vērtībās, un punkti būs brīvi.|Перераспределить очки? Характеристики вернутся к началу класса, а очки станут свободными.
+Ya los guardé|Es tos saglabāju|Я их сохранил
+Con el email confirmado, quitar la protección con un código de respaldo pide además un código que te llega por mail.|Ja e-pasts ir apstiprināts, aizsardzības noņemšanai ar rezerves kodu vajag arī kodu no e-pasta.|Если почта подтверждена, для снятия защиты резервным кодом нужен ещё код из письма.
+Confirmado|Apstiprināts|Подтверждено
+Confirmar|Apstiprināt|Подтвердить
+Continuar|Turpināt|Продолжить
+Código de respaldo|Rezerves kods|Резервный код
+Código enviado a|Kods nosūtīts uz|Код отправлен на
+Email nuevo|Jauns e-pasts|Новая почта
+Enviar código|Sūtīt kodu|Отправить код
+Escribilo para quitar la protección de la cuenta.|Ieraksti to, lai noņemtu konta aizsardzību.|Введи его, чтобы снять защиту аккаунта.
+Este server no manda mails: el email no se puede confirmar.|Šis serveris e-pastus nesūta, tāpēc e-pastu apstiprināt nevar.|Этот сервер не отправляет писем, поэтому почту подтвердить нельзя.
+Guardalos en un lugar seguro: no se vuelven a mostrar. Si perdés el teléfono o te olvidás la secundaria, con uno de estos códigos y tu contraseña se quita la protección de la cuenta. Cada uno sirve una sola vez.|Glabā tos drošā vietā: vairs tos nerādīs. Ja pazaudē telefonu vai aizmirsti otro paroli, ar vienu no šiem kodiem un savu paroli var noņemt konta aizsardzību. Katrs kods der vienu reizi.|Храни их в надёжном месте: больше их не покажут. Если потеряешь телефон или забудешь второй пароль, один из этих кодов и твой пароль снимут защиту аккаунта. Каждый код действует один раз.
+Perdí el teléfono|Pazaudēju telefonu|Я потерял телефон
+Si perdiste el teléfono con la app autenticadora o te olvidaste la contraseña secundaria, acá se quita la protección de la cuenta. Hace falta la contraseña y uno de los códigos de respaldo; si la cuenta tiene el email confirmado, también un código que te llega por mail.|Ja pazaudēji telefonu ar autentifikācijas lietotni vai aizmirsi otro paroli, šeit var noņemt konta aizsardzību. Vajag paroli un vienu rezerves kodu; ja kontam ir apstiprināts e-pasts, arī kodu no e-pasta.|Если ты потерял телефон с приложением или забыл второй пароль, здесь можно снять защиту аккаунта. Нужны пароль и один резервный код; если почта подтверждена, ещё и код из письма.
+Si perdés el teléfono o te olvidás la secundaria, con uno de estos códigos y tu contraseña se quita la protección. Cada uno vale una sola vez.|Ja pazaudē telefonu vai aizmirsti otro paroli, ar vienu no šiem kodiem un savu paroli var noņemt aizsardzību. Katrs kods der vienu reizi.|Если потеряешь телефон или забудешь второй пароль, один из этих кодов и твой пароль снимут защиту. Каждый код действует один раз.
+Sin confirmar|Nav apstiprināts|Не подтверждено
+Te mandamos un código a|Nosūtījām kodu uz|Мы отправили код на
+Duelos|Dueļi|Дуэли
+Ganados|Uzvaras|Победы
+Perdidos|Zaudējumi|Поражения
+Pedido registrado. La protección de la cuenta se quita en|Pieprasījums pieņemts. Konta aizsardzību noņems pēc|Запрос принят. Защита аккаунта снимется через
+horas.|stundām.|ч.
+Es una espera de seguridad. Si mientras tanto alguien usa la protección, en la web o en el juego, el pedido se cancela solo; también se puede cancelar desde Mi cuenta.|Tā ir drošības pauze. Ja pa šo laiku kāds lieto aizsardzību lapā vai spēlē, pieprasījums atceļas pats; to var atcelt arī sadaļā Mans konts.|Это пауза для безопасности. Если за это время кто-то использует защиту на сайте или в игре, запрос отменится сам; его можно отменить и в разделе Мой аккаунт.
+Sin el código del mail, la protección no se quita en el momento: hay una espera de seguridad de|Bez koda no e-pasta aizsardzību nenoņem uzreiz: ir drošības pauze|Без кода из письма защита снимается не сразу: есть пауза для безопасности
+Hay un pedido para quitar la protección de esta cuenta. Se cumple en|Ir pieprasījums noņemt šī konta aizsardzību. Tas izpildīsies pēc|Есть запрос на снятие защиты этого аккаунта. Он выполнится через
+Si no lo hiciste vos, cancelalo y cambiá la contraseña.|Ja to nedarīji tu, atcel to un nomaini paroli.|Если это был не ты, отмени его и смени пароль.
+Cancelar el pedido|Atcelt pieprasījumu|Отменить запрос
+Información del servidor|Par serveri|О сервере
+La contrasena actual es incorrecta.|Pašreizējā parole nav pareiza.|Текущий пароль неверен.
+La contrasena debe tener entre 6 y 10 caracteres y coincidir.|Parolei jābūt no 6 līdz 10 zīmēm, un abām jāsakrīt.|Пароль должен быть от 6 до 10 символов, и оба должны совпадать.
+La nueva contrasena debe ser distinta de la actual.|Jaunajai parolei jāatšķiras no pašreizējās.|Новый пароль должен отличаться от текущего.
+Contrasena actualizada.|Parole nomainīta.|Пароль изменён.
+No se pudo cambiar la contrasena.|Paroli neizdevās nomainīt.|Не удалось сменить пароль.
+Credenciales invalidas.|Nepareizs lietotājvārds vai parole.|Неверный логин или пароль.
+Captcha invalido. Intenta nuevamente.|Pārbaudes kods nav pareizs. Pamēģini vēlreiz.|Неверная капча. Попробуй ещё раз.
+Codigo invalido (18 numeros).|Kods nav derīgs (18 cipari).|Неверный код (18 цифр).
+Completa todos los campos.|Aizpildi visus laukus.|Заполни все поля.
+Contrasena invalida o no coincide.|Parole nav derīga vai nesakrīt.|Пароль не подходит или не совпадает.
+El email no es valido.|E-pasta adrese nav derīga.|Неверный адрес почты.
+Email invalido.|E-pasta adrese nav derīga.|Неверный адрес почты.
+Error al crear la cuenta.|Kontu izveidot neizdevās.|Ошибка при создании аккаунта.
+No se pudo crear la cuenta.|Kontu izveidot neizdevās.|Не удалось создать аккаунт.
+La cuenta esta en linea. Desconectate para continuar.|Konts ir spēlē. Izej no spēles, lai turpinātu.|Аккаунт в игре. Выйди из игры, чтобы продолжить.
+No se pudieron cargar los personajes.|Varoņus neizdevās ielādēt.|Не удалось загрузить персонажей.
+No se pudo borrar el inventario. Intenta de nuevo.|Somu neizdevās iztukšot. Pamēģini vēlreiz.|Не удалось очистить инвентарь. Попробуй ещё раз.
+No se pudo mover el personaje. Intenta de nuevo.|Varoni neizdevās pārvietot. Pamēģini vēlreiz.|Не удалось переместить персонажа. Попробуй ещё раз.
+Nombre invalido (4-10, letras/numeros/_).|Vārds neder (4-10, burti/cipari/_).|Неверное имя (4-10, буквы/цифры/_).
+Personaje no encontrado.|Varonis nav atrasts.|Персонаж не найден.
+Cuenta no encontrada.|Konts nav atrasts.|Аккаунт не найден.
+Cuenta creada|Konts izveidots|Аккаунт создан
+Error del servidor|Servera kļūda|Ошибка сервера
+Clave inválida|Parole neder|Неверный пароль
+Completa usuario y contrasena.|Ieraksti lietotājvārdu un paroli.|Введи логин и пароль.
+Cuenta requerida.|Vajadzīgs konts.|Нужен аккаунт.
+Código incorrecto o vencido.|Kods nav pareizs vai ir novecojis.|Код неверный или устарел.
+El codigo debe tener 18 numeros.|Kodam jābūt no 18 cipariem.|Код должен состоять из 18 цифр.
+El nombre debe tener 4-10 caracteres (letras, numeros o _).|Vārdam jābūt no 4 līdz 10 zīmēm (burti, cipari vai _).|Имя: от 4 до 10 символов (буквы, цифры или _).
+El usuario debe tener 4-10 caracteres (letras, numeros o _).|Lietotājvārdam jābūt no 4 līdz 10 zīmēm (burti, cipari vai _).|Логин: от 4 до 10 символов (буквы, цифры или _).
+El usuario debe tener 4-10 caracteres alfanumericos.|Lietotājvārdam jābūt no 4 līdz 10 burtiem un cipariem.|Логин: от 4 до 10 букв и цифр.
+La contrasena debe tener 4-10 caracteres y coincidir.|Parolei jābūt no 4 līdz 10 zīmēm, un abām jāsakrīt.|Пароль: от 4 до 10 символов, и оба должны совпадать.
+La contrasena debe tener al menos 6 caracteres y coincidir.|Parolei jābūt vismaz 6 zīmes garai, un abām jāsakrīt.|Пароль: не меньше 6 символов, и оба должны совпадать.
+La contraseña secundaria lleva de 4 a 10 caracteres, sin espacios ni comillas.|Otrajai parolei jābūt no 4 līdz 10 zīmēm, bez atstarpēm un pēdiņām.|Второй пароль: от 4 до 10 символов, без пробелов и кавычек.
+La cuenta ya existe.|Tāds konts jau ir.|Такой аккаунт уже есть.
+No se pudo quitar la protección: revisá los datos.|Aizsardzību noņemt neizdevās: pārbaudi ierakstīto.|Не удалось снять защиту: проверь данные.

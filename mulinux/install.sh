@@ -208,6 +208,29 @@ dragons() {
   server_ready
 }
 
+# Latvian and Russian texts of the server, and the quests with their two captains.
+# Works like dragons() above; the files as they were are kept in languages-before.tar.
+languages() {
+  local work="$DIR/build/lang-data" data=/opt/mu/Data
+  local files=(Quest Monster/Monster.txt Maps/00-Lorencia/Spawns.toml Maps/02-Devias/Spawns.toml
+    Items/14-potions.toml Message_Spn.txt Message_Por.txt Text)
+  rm -rf "$work" "$work.old"; mkdir -p "$work" "$work.old" || return 1
+  compose exec -T mu-server tar -c -C $data "${files[@]}" > "$work.tar" \
+    && tar -x -C "$work" -f "$work.tar" && tar -x -C "$work.old" -f "$work.tar" || return 1
+  python3 "$DIR/build/lang.py" server "$work" || return 1
+  ! diff -rq "$work.old" "$work" >/dev/null || return 0
+  [ -f "$DIR/languages-before.tar" ] || cp "$work.tar" "$DIR/languages-before.tar" || return 1
+  if ! tar -c --owner=0 --group=0 -C "$work" "${files[@]}" | compose exec -T mu-server tar -x -C $data \
+    || ! compose exec -T mu-server mu-data validate $data > "$work.log" 2>&1; then
+    compose exec -T mu-server tar -x -C $data < "$work.tar"
+    grep -vE '^ *(OK|mapa) ' "$work.log" 2>/dev/null | tail -5 >&2
+    return 1
+  fi
+  players_out
+  compose restart mu-server >/dev/null 2>&1; compose start mu-web >/dev/null 2>&1
+  server_ready
+}
+
 command -v docker >/dev/null || die "Docker is not installed"
 docker compose version >/dev/null 2>&1 || die "The docker compose plugin is missing"
 
@@ -231,10 +254,10 @@ case "${1:-install}" in
          echo "To go back to one: bash $DIR/install.sh restore <file>"; fi
     exit ;;
   stop) compose stop; exit ;;
-  remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
+  remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/site" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
             "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
             "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy" \
-            "$DIR/dragons-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
+            "$DIR/dragons-before.tar" "$DIR/languages-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
           echo "Removed. The copies of the accounts stay in $DIR/backups."; exit ;;
   *) die "Unknown command: $1 (install, url, address, dragons, backup, restore, stop, remove)" ;;
 esac
@@ -250,6 +273,7 @@ rm -rf "$DIR/build.new"; mkdir -p "$DIR/build.new"
 curl -fsSL "$FILES/mulinux-web.tar.gz" | tar -xz -C "$DIR/build.new"
 rm -rf "$DIR/build"; mv "$DIR/build.new" "$DIR/build"
 cp "$DIR/build/docker-compose.yml" "$DIR/build/backup.sh" "$DIR/build/docker-compose."{address,port}.yml "$DIR/build/"Caddyfile{,.port} "$DIR/"
+mkdir -p "$DIR/site"; cp "$DIR/build/site/"* "$DIR/site/"
 mv "$DIR/build/install.sh" "$DIR/install.sh"   # not cp: this may be the script that is running
 
 if [ "$(cat "$DIR/web-client/.commit" 2>/dev/null)" != "$COMMIT" ]; then
@@ -301,4 +325,5 @@ compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root MuOnli
 dragons=$(setting DRAGONS)
 if ! dragons "${dragons:-off}"; then echo "The dragon trader was not changed; the game works all the same." >&2
 elif [ "$dragons" = on ]; then echo "The dragon trader is on."; fi
+languages || echo "The quests and the Latvian and Russian texts of the server were not added; the game works all the same." >&2
 show_url

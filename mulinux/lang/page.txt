@@ -1,0 +1,101 @@
+# English text of the game's page|Latvian|Russian ({} stands for anything)
+Language|Valoda|Язык
+Full screen|Pilnekrāns|Во весь экран
+Choose your options while the game loads|Izvēlies iestatījumus, kamēr spēle lādējas|Выберите настройки, пока игра загружается
+Loading…|Lādējas…|Загрузка…
+Loading data…|Lādē datus…|Загрузка данных…
+Play|Spēlēt|Играть
+Ready|Gatavs|Готово
+Ready (lowest graphics for this phone; change them above)|Gatavs (šim telefonam zemākā grafika; to var mainīt augstāk)|Готово (для этого телефона низкая графика; её можно изменить выше)
+Downloading in the background; you can play now|Pārējais lādējas fonā; vari jau spēlēt|Остальное загружается в фоне; уже можно играть
+Could not load the file list ({}). Reload the page.|Neizdevās ielādēt failu sarakstu ({}). Pārlādē lapu.|Не удалось загрузить список файлов ({}). Обновите страницу.
+Could not download the game. Reload the page.|Spēli neizdevās lejupielādēt. Pārlādē lapu.|Не удалось скачать игру. Обновите страницу.
+The game stopped because of an error{}. Reload the page to play again.|Spēle apstājās kļūdas dēļ{}. Lai spēlētu tālāk, pārlādē lapu.|Игра остановилась из-за ошибки{}. Чтобы играть дальше, обновите страницу.
+This browser or device has no WebGPU, which the game needs. Use an up-to-date Chrome or Edge; on a phone, Android 12 or newer.|Šim pārlūkam vai ierīcei nav WebGPU, bez kā spēle neiet. Lieto jaunāko Chrome vai Edge; telefonā vajag Android 12 vai jaunāku.|В этом браузере или устройстве нет WebGPU, нужного для игры. Используйте новый Chrome или Edge; на телефоне нужен Android 12 или новее.
+The page is not isolated{}: the game cannot start.|Lapai trūkst drošības iestatījumu{}: spēle nevar sākties.|Странице не хватает настроек безопасности{}: игра не может начаться.
+The page was opened over HTTP and the game needs HTTPS: {}|Lapa atvērta ar HTTP, bet spēlei vajag HTTPS adresi.|Страница открыта по HTTP, а игре нужен адрес HTTPS.
+Connection lost. Tap to play again.|Savienojums pazuda. Pieskaries, lai spēlētu tālāk.|Связь потеряна. Нажмите, чтобы играть дальше.
+Turn your phone sideways to play.|Lai spēlētu, pagriez telefonu sāniski.|Чтобы играть, поверните телефон боком.
+Stand next to the player and tap them.|Nostājies blakus spēlētājam un pieskaries viņam.|Встаньте рядом с игроком и нажмите на него.
+Tap a skill to choose it.  Then tap a circle on the ring to keep it there.|Pieskaries prasmei, lai to izvēlētos. Tad pieskaries aplim, kurā to glabāt.|Нажмите на навык, чтобы выбрать его. Затем нажмите на круг, где его хранить.
+This character has no skills yet.|Šim varonim vēl nav prasmju.|У этого персонажа пока нет навыков.
+Pick up the nearest item; hold: item names|Pacelt mantas; turi nospiestu: mantu nosaukumi|Поднять предметы; удерживать: названия предметов
+Use the chosen skill on the nearest monster|Lietot izvēlēto prasmi pret tuvāko monstru|Применить навык к ближайшему монстру
+Basic attack|Parasts uzbrukums|Обычная атака
+Inventory|Soma|Инвентарь
+Character|Varonis|Персонаж
+Choose a skill|Izvēlēties prasmi|Выбрать навык
+Party, guild and trade|Komanda, ģilde un maiņa|Группа, гильдия и обмен
+Event times|Notikumu laiki|Время событий
+Open the keyboard|Atvērt tastatūru|Открыть клавиатуру
+Game menu|Spēles izvēlne|Меню игры
+Show or hide the buttons|Rādīt vai slēpt pogas|Показать или скрыть кнопки
+Hide what you type (passwords)|Slēpt rakstīto (parolēm)|Скрыть ввод (для паролей)
+Next field|Nākamais lauks|Следующее поле
+Close the keyboard|Aizvērt tastatūru|Закрыть клавиатуру
+Bag|Soma|Сумка
+Char|Varonis|Герой
+Skills|Prasmes|Навыки
+Social|Kopā|Вместе
+Maps|Kartes|Карты
+Events|Notikumi|События
+Chat|Čats|Чат
+Menu|Izvēlne|Меню
+Invite to party|Aicināt komandā|Пригласить в группу
+Trade|Mainīties|Обмен
+Invite to guild|Lūgt uzņemt ģildē|Вступить в гильдию
+Show party|Rādīt komandu|Показать группу
+Show guild|Rādīt ģildi|Показать гильдию
+Screen|Ekrāns|Экран
+Resolution|Izšķirtspēja|Разрешение
+Automatic (page size)|Automātiska (lapas izmērs)|Автоматически (размер страницы)
+480 lines|480 rindas|480 строк
+600 lines|600 rindas|600 строк
+720 lines|720 rindas|720 строк
+768 lines|768 rindas|768 строк
+900 lines|900 rindas|900 строк
+1080 lines|1080 rindas|1080 строк
+Start in full screen|Sākt pilnekrānā|Начинать во весь экран
+FPS limit|Kadri sekundē|Кадры в секунду
+No limit|Bez ierobežojuma|Без ограничения
+Graphics|Grafika|Графика
+Automatic graphics (lowers effects when the game stutters)|Automātiska grafika (samazina efektus, ja spēle raustās)|Автоматическая графика (снижает эффекты, если игра тормозит)
+Camera|Kamera|Камера
+Closest|Ļoti tuvu|Очень близко
+Close (as in MU 0.97)|Tuvu (kā MU 0.97)|Близко (как в MU 0.97)
+Medium|Vidēji|Средне
+Far|Tālu|Далеко
+Shine on metal and jewels|Metāla un dārgakmeņu spīdums|Блеск металла и камней
+Off|Izslēgts|Выключено
+Normal|Parasts|Обычно
+Strong|Stiprs|Сильно
+Brightness|Gaišums|Яркость
+As in the original|Kā oriģinālā|Как в оригинале
+Lighter|Gaišāk|Светлее
+Light|Gaiši|Светло
+Very light|Ļoti gaiši|Очень светло
+Relief on models|Reljefs uz modeļiem|Рельеф на моделях
+Winter in Lorencia|Ziema Lorencia|Зима в Lorencia
+Texture quality|Tekstūru kvalitāte|Качество текстур
+HD textures|HD tekstūras|HD-текстуры
+Antialiasing|Malu gludināšana|Сглаживание
+No|Nē|Нет
+Shadows|Ēnas|Тени
+Dynamic lights|Dinamiskā gaisma|Динамический свет
+High|Augsts|Высоко
+Bloom|Mirdzums|Свечение
+Draw distance|Redzamība|Дальность обзора
+Better water|Labāks ūdens|Улучшенная вода
+Underwater effect (Atlans)|Zemūdens efekts (Atlans)|Подводный эффект (Atlans)
+Without waves|Bez viļņiem|Без волн
+Full|Pilns|Полный
+Depth fog|Tāluma migla|Туман вдали
+Controls|Vadība|Управление
+Automatic|Automātiska|Автоматически
+Classic (mouse and keyboard)|Klasiska (pele un tastatūra)|Классика (мышь и клавиатура)
+Gamepad + mouse and keyboard|Spēļu pults + pele un tastatūra|Геймпад + мышь и клавиатура
+Touch + joystick|Pieskārieni + kursorsvira|Касания + джойстик
+Account|Konts|Аккаунт
+User name|Lietotājvārds|Имя пользователя
+Sound|Skaņa|Звук
+Music|Mūzika|Музыка

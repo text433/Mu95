@@ -1,0 +1,259 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 770b9c5..619fb16 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -464,6 +464,8 @@ private:
+ };
+ void  TouchControls_DoubleTap(void);
+ bool  TouchControls_DropOnRelease(void);
++void  TouchControls_LootAnswer(int item, bool taken);
++bool  ItemNames_Shown(void);   // names of the items on the ground (Alt)
+ void  __cdecl Mouse_UpdateHoverTargets(void);                                    // IDA: FUN_004b0310
+ char  __cdecl SelectSkillByHotkey(int number);                              // SelectSkillByHotkey (0x4B0E80)
+ void  __cdecl Chat_InputTick(void);
+@@ -718,7 +720,7 @@ float __cdecl Screen_ToGLy(float y);          // @ 0x00511980
+ // ── Mouse hover tick helpers (Mouse_UpdateHoverTargets) ───────────────────────────────────
+ int   __cdecl RenderTerrainTile(int, int, int, int, float, int, int); // IDA: RenderTerrainTile (0x004F8480)
+ int   __cdecl Entity_SelectNearest(int type); // IDA: FUN_004afdc0; find hovered entity of given type
+-int   __cdecl ItemOnGround_HoverTest(void);   // IDA: FUN_004afa40
++int   __cdecl ItemOnGround_HoverTest(int radius = 24);   // IDA: FUN_004afa40
+ int   __cdecl SpecialObject_HoverTest(void);  // IDA: FUN_004b0240
+ void  __cdecl Party_MatchEntityNames(void); // IDA: FUN_004afb00
+ char  __cdecl Party_HPBar_HoverCheck(void);        // SecondPassword_IsActive
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 0e4e851..419bf03 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -431,9 +431,13 @@ static bool HUD_IsAnyRightPanelOpen(void)
+ // pide directo (g_bAutoGetItem) en vez de caminar hasta él; el DLL no lo hace
+ // y sólo funcionaba con el item al lado.
+ extern bool g_bAutoGetItem;
++static void Loot_Start(int only);
+ static void HUD_PickUpNearestItem(void)
+ {
+     if (!Hero || (int)pPickedItemKey > 0) return;                 // item en el cursor
++    // On a touch screen one press takes everything around.  The cursor stays
++    // where the last tap was, so where it is says nothing.
++    if (gWindow.IsTouchHud()) { Loot_Start(-1); return; }
+     if ((int)MouseX >= GetScreenWidth() || (int)MouseY >= 429) return;
+     const float heroX = *(const float*)(Hero + 16);
+     const float heroY = *(const float*)(Hero + 20);
+@@ -897,6 +901,104 @@ static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
+                 if (const int free = Pad_FreeTiles(x, y, heading, through)) { Pad_GoStraight(hero, heading, free); return; }
+ }
+ 
++// Taking things from the ground on a touch screen.  One press of the button
++// walks to all that lies around and takes it: zen, jewels and excellent items
++// first, so that a full bag costs the least.  A tap on an item takes that one.
++// The stick, an attack or a tap elsewhere ends it.
++static struct {
++    bool active = false; int only = -1, target = -1, taken = 0, wait = 0, idle = 0, world = -1;
++    bool full = false;
++    BYTE tries[1000] = {}; DWORD skipUntil[1000] = {};
++} s_loot;
++constexpr int LootRange = 8;       // tiles
++constexpr int LootTries = 5;       // then it is left alone for a while: somebody else's
++constexpr DWORD LootSkipMs = 5000;
++
++static BYTE* Loot_Item(int i) { return &Items[0] + (size_t)i * GROUND_ITEM_STRIDE; }
++static void Loot_Start(int only) {
++    if (s_loot.active && only >= 0 && s_loot.only == only) return;
++    s_loot.active = true; s_loot.only = only; s_loot.target = -1;
++    s_loot.taken = s_loot.wait = s_loot.idle = 0; s_loot.full = false; s_loot.world = (int)gMapManager.GetCurrentMap();
++    memset(s_loot.tries, 0, sizeof(s_loot.tries));
++    if (only >= 0) s_loot.skipUntil[only] = 0;
++    // Else the blow that goes on by itself holds the hero beside the monster.
++    Attacking = -1; SelectedCharacter = -1;
++}
++static bool Loot_Fits(const BYTE* item) {
++    const WORD type = *(const WORD*)(item + 4);
++    return type == 463 || FindEmptySlot(type, reinterpret_cast<const BYTE*>(OffsetInventoryItems), 8, 8);
++}
++static int Loot_Choose(const CHARACTER* hero) {
++    int best = -1, bestCost = 0;
++    const DWORD now = Platform::GetTimer().Ticks();
++    for (int i = 0; i < 1000; ++i) {
++        if (s_loot.only >= 0 && i != s_loot.only) continue;
++        const BYTE* item = Loot_Item(i);
++        if (!item[72] || (int)(s_loot.skipUntil[i] - now) > 0) continue;
++        const int dx = (int)(*(const float*)(item + 88) / 100.0f) - hero->PositionX;
++        const int dy = (int)(*(const float*)(item + 92) / 100.0f) - hero->PositionY;
++        if (s_loot.only < 0 && (abs(dx) > LootRange || abs(dy) > LootRange || !AsObject(item + 72)->Visible)) continue;
++        if (!Loot_Fits(item)) { s_loot.full = true; continue; }
++        const WORD type = *(const WORD*)(item + 4);
++        const bool valuable = type == 463 || type == 461 || type == 462 || type == 464 || type == 470 ||
++            type == 399 || (item[31] & 0x3f) != 0;   // jewels of bless, soul, life, creation and chaos
++        const int cost = dx * dx + dy * dy + (valuable ? 0 : 10000);
++        if (best < 0 || cost < bestCost) { best = i; bestCost = cost; }
++    }
++    return best;
++}
++// The server's answer.  What was taken stays in sight for up to a second more.
++void TouchControls_LootAnswer(int item, bool taken) {
++    if (!s_loot.active || !taken || item < 0 || item >= 1000) return;
++    s_loot.skipUntil[item] = Platform::GetTimer().Ticks() + 3000;
++    ++s_loot.taken; s_loot.idle = 0; s_loot.target = -1; s_loot.wait = 0;
++    if (s_loot.only >= 0) s_loot.active = false;
++}
++static void Loot_Tick(CHARACTER* hero) {
++    if (!s_loot.active) return;
++    if (Pad_StickPushed() || PadControls_ActionHeld() || hero->Dead != 0 || (int)gMapManager.GetCurrentMap() != s_loot.world ||
++        (int)pPickedItemKey > 0 || !gWindow.IsTouchHud()) { s_loot.active = false; return; }
++    if (s_loot.wait > 0) { --s_loot.wait; return; }
++    if (SendGetItem != -1) { if (++s_loot.idle > 75) s_loot.active = false; return; }
++    const int i = Loot_Choose(hero);
++    if (i < 0) {
++        s_loot.active = false;
++        if (s_loot.full) UIChatLogWindow_AddText("", GlobalText[375], 2);
++        else if (s_loot.taken == 0 && s_loot.only < 0) UIChatLogWindow_AddText("", "Nothing to pick up nearby.", 2);
++        return;
++    }
++    if (i != s_loot.target) s_loot.idle = 0;
++    s_loot.target = i;
++    const auto skip = [&] { s_loot.skipUntil[i] = Platform::GetTimer().Ticks() + LootSkipMs; s_loot.target = -1; };
++    if (++s_loot.idle > 250) { skip(); return; }   // 10 s
++    const BYTE* item = Loot_Item(i);
++    const int x = (int)(*(const float*)(item + 88) / 100.0f), y = (int)(*(const float*)(item + 92) / 100.0f);
++    const int farX = abs(x - hero->PositionX), farY = abs(y - hero->PositionY), away = farX > farY ? farX : farY;
++    // The server takes it from two tiles away, and is a step behind while walking.
++    if (away <= (hero->Movement != 0 ? 1 : 2)) {
++        if (s_loot.tries[i] >= LootTries) { skip(); return; }
++        ++s_loot.tries[i];
++        ItemKey = (DWORD)i; TargetX = (DWORD)x; TargetY = (DWORD)y;
++        hero->MovementType = 1;   // MOVEMENT_GET
++        g_bAutoGetItem = true;
++        Action((intptr_t)Hero, (intptr_t)Hero);
++        g_bAutoGetItem = false;
++        hero->MovementType = 0;
++        s_loot.wait = 8;   // before it is tried again; an answer that it was taken ends this
++        return;
++    }
++    if (hero->Movement != 0) return;
++    // To the item, or else to a tile from which it can be reached.
++    const int longest = s_loot.only >= 0 ? 40 : LootRange * 2;
++    for (int reach = 0; reach <= 2; ++reach)
++        for (int dy = -reach; dy <= reach; ++dy)
++            for (int dx = -reach; dx <= reach; ++dx)
++                if ((abs(dx) == reach || abs(dy) == reach) && Pad_Go(hero, x + dx, y + dy, longest)) { s_loot.wait = 2; return; }
++    Pad_BreakOut(hero, x, y);
++    s_loot.wait = 5;
++    if (hero->Movement == 0 && ++s_loot.tries[i] >= LootTries) skip();
++}
++
+ bool TouchControls_CursorHidden(void) { return gWindow.IsTouchHud() && s_cursorHidden; }
+ 
+ // Items on a touch screen: one tap shows the item, two taps use, wear or take
+@@ -1191,6 +1293,7 @@ void __cdecl Player_ProcessInput(void)
+             gAutoWalk.Tick();
+     }
+     Pad_Walk((unsigned char*)Hero);
++    Loot_Tick(AsCharacter(Hero));
+ 
+     // ── obsolete inline mini-attack disabled below ──────────────────────────
+ 
+@@ -1520,6 +1623,7 @@ void __cdecl Player_ProcessInput(void)
+         // y el cursor parpadeaba entre ataque y movimiento.
+         MouseUpdateTime = 0;
+         s_tapWaiting = 0;
++        if (bClickEdge || MouseLButton != 0) s_loot.active = false;   // the tap means something else
+ 
+         // ── Movement/attack packet for swimming anim ─────────────────────────
+         // Si la entidad está viva y CanAct y en movimiento de nado:
+@@ -1810,6 +1914,10 @@ void __cdecl Player_ProcessInput(void)
+             }
+ 
+             // ── Tertiary target (SelectedItem) ───────────────────────────────
++            if (SelectedItem != -1 && bClickNow && gWindow.IsTouchHud()) {
++                Loot_Start((int)SelectedItem);
++                goto end_tick_inc;
++            }
+             if (SelectedItem != -1 && bClickNow) {
+                 // bClickEdge, no bHoverActive (igual que el handler de ataque).
+                 AsCharacter(ent)->MovementType = 1;
+diff --git a/client/src/net/Recv/Recv_Item.cpp b/client/src/net/Recv/Recv_Item.cpp
+index 7ffb6e5..5d9c48d 100644
+--- a/client/src/net/Recv/Recv_Item.cpp
++++ b/client/src/net/Recv/Recv_Item.cpp
+@@ -990,6 +990,7 @@ void NetRecv_22(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+                       type == 399 || type == 470);
+         PlayBuffer(jewel ? 49 : 29, AsObject(Hero), 0);
+     }
++    TouchControls_LootAnswer(SendGetItem, slot != 0xFF);
+     SendGetItem = -1;  // SendGetItem
+ }
+ 
+diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
+index 2089ba4..ef4e59a 100644
+--- a/client/src/platform/input/Mouse_Hover.cpp
++++ b/client/src/platform/input/Mouse_Hover.cpp
+@@ -172,6 +172,12 @@ void Mouse_UpdateHoverTargets(void)
+                 const BYTE skill = ((BYTE*)CharacterAttribute)[87 + slot];
+                 if (skill >= 26 && skill <= 28) { firstKind = 1; secondKind = 0x22; }
+             }
++            // A finger right on an item means the item, also when a monster
++            // stands over it: monsters have the attack buttons.
++            if (gWindow.IsTouchHud() && SelectedCharacter == -1 && pPickedItemKey == 0) {
++                SelectedItem = ItemOnGround_HoverTest(12);
++                if (SelectedItem != -1) goto check_click;
++            }
+             if (SelectedCharacter == -1) {
+                 SelectedCharacter = Entity_SelectNearest(firstKind);
+                 if (SelectedCharacter == -1) {
+@@ -180,7 +186,7 @@ void Mouse_UpdateHoverTargets(void)
+                     SelectedNpc = Entity_SelectNearest(4);  // NPC
+                     if (SelectedNpc == -1) {
+                         if (pPickedItemKey == 0)
+-                            SelectedItem = ItemOnGround_HoverTest();
++                            SelectedItem = ItemOnGround_HoverTest(gWindow.IsTouchHud() ? 32 : 24);
+                         if (SelectedItem == -1)
+                             SelectedOperate = SpecialObject_HoverTest();
+                     }
+@@ -485,7 +491,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+ //   base+164/166  posicion de pantalla (short, la escribe el render)
+ //   base+304/308/312  light color (0.2 normal, 1.5 al hover)
+ // IDA: FUN_004afa40
+-int __cdecl ItemOnGround_HoverTest(void)
++int __cdecl ItemOnGround_HoverTest(int radius)
+ {
+     BYTE* pool = (BYTE*)&Items[0];
+ 
+@@ -505,13 +511,17 @@ int __cdecl ItemOnGround_HoverTest(void)
+     // es chico en el suelo).
+     int mouseX = (int)MouseX;
+     int mouseY = (int)MouseY;
+-    int best = -1, bestD = 24 * 24 + 1;
++    // The name, when it is shown, belongs to the item as well: it is wide and
++    // stands a little above it.
++    const bool names = gWindow.IsTouchHud() && ItemNames_Shown();
++    int best = -1, bestD = radius * radius + 1;
+     for (int i = 0; i < 1000; ++i) {
+         BYTE* base = pool + i * GROUND_ITEM_STRIDE;
+         if (base[72] && AsObject(base + 72)->Visible) {
+             int sx = *(short*)(base + 72 + 92);   // = v1+92
+             int sy = *(short*)(base + 72 + 94);
+             int dx = sx - mouseX, dy = sy - mouseY;
++            if (names) { dx = dx * 5 / 8; if (dy > 0) dy = dy > 10 ? dy - 10 : 0; }
+             int d = dx * dx + dy * dy;
+             if (d < bestD) { bestD = d; best = i; }
+         }
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index 28fc281..d07583a 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -653,6 +653,7 @@ extern "C" void ChaosBoxCloseAck(void) {
+ extern "C" SIZE* __cdecl RenderCenteredText(int iPos_x, int iPos_y, const char* pszText);
+ extern "C" int __cdecl GetScreenWidth(void);
+ static int s_altNameToggle = 0;
++bool ItemNames_Shown(void) { return s_altNameToggle || (Platform::GetInput().KeyState(VK_MENU) & 0x8000) != 0; }
+ void ItemNames_TickInput() {
+     if (SceneFlag == 5 && EnableMainRender && LoadingWorld <= 30 && PressKey(VK_MENU))
+         s_altNameToggle = !s_altNameToggle;
+@@ -745,7 +746,7 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+     // PressKey(VK_MENU) togglea byte_7EAA15C; se muestran si el toggle esta on
+     // O Alt esta mantenido.  El global no lo usa nadie mas (ni InitGame), asi
+     // que el static local es equivalente.
+-    if (s_altNameToggle || (Platform::GetInput().KeyState(VK_MENU) & 0x8000) != 0) {
++    if (ItemNames_Shown()) {
+         for (int i = 0; i < 1000; ++i) {
+             if (i == hovered) continue;
+             BYTE* o = itemPool + i * GROUND_ITEM_STRIDE + 72;
