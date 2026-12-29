@@ -1,0 +1,20 @@
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 135cb5c..f4c1c64 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -743,8 +743,13 @@ void Pad_Apply() {
+ 
+ // The tile `step` tiles away in one of 16 headings.
+ void Pad_Tile(int heading, int step, int& dx, int& dy) {
+-    const float a = (float)(heading & 15) * 0.39269908f;
+-    dx = (int)lroundf(cosf(a) * (float)step); dy = (int)lroundf(sinf(a) * (float)step);
++    // Every step is a new tile, on a diagonal too.  With the plain cosine the second
++    // step of a diagonal was the first one again, and a path that stands still for
++    // a step is read by the server as a step to the north-west: often into a wall,
++    // and then it puts the hero back, however long the stick is pushed.
++    const float a = (float)(heading & 15) * 0.39269908f, c = cosf(a), s = sinf(a);
++    const float scale = (float)step / (fabsf(c) > fabsf(s) ? fabsf(c) : fabsf(s));
++    dx = (int)lroundf(c * scale); dy = (int)lroundf(s * scale);
+ }
+ 
+ // How many tiles, up to 3, are free in a straight line.  With `through`,
