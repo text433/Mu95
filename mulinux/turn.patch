@@ -1,0 +1,168 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 046114a..e5d5188 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -443,6 +443,7 @@ void  __cdecl Player_ProcessInput(void); // IDA: Player_InputTick
+ // mientras se sostiene atacar o skill (-1 = ninguno), y si alguno está sostenido.
+ int   PadControls_Target(void);
+ bool  PadControls_ActionHeld(void);
++bool  PadControls_Walking(void);
+ // Interfaz táctil.  CursorHidden: se manejó con el joystick o el anillo y
+ // todavía no se tocó el mundo (el cursor no se dibuja).  ConfirmPickup: levantar
+ // un ítem de un panel pide dos toques seguidos sobre el mismo; el primero sólo
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index f4c1c64..a165774 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -780,13 +780,31 @@ void Pad_Send(CHARACTER* hero) {
+ }
+ 
+ // Straight ahead, over tiles that Pad_FreeTiles has counted.
+-void Pad_GoStraight(CHARACTER* hero, int heading, int tiles) {
+-    const int x = hero->PositionX, y = hero->PositionY;
++// From x, y: with `on` the tile he is stepping on, and he goes on from there
++// without a halt; else the one he is on.
++void Pad_GoStraight(CHARACTER* hero, int heading, int tiles, int x, int y, bool on) {
++    int first = 0;
++    if (on && hero->PathNum >= 2) {
++        const int last = hero->PathCurrent < hero->PathNum - 1 ? hero->PathCurrent : hero->PathNum - 2;
++        hero->PathX[0] = hero->PathX[last]; hero->PathY[0] = hero->PathY[last];
++        first = 1;
++    } else hero->PathSubstep = 0;
+     for (int step = 0; step <= tiles; ++step) {
+         int dx, dy; Pad_Tile(heading, step, dx, dy);
+-        hero->PathX[step] = (BYTE)(x + dx); hero->PathY[step] = (BYTE)(y + dy);
++        hero->PathX[first + step] = (BYTE)(x + dx); hero->PathY[first + step] = (BYTE)(y + dy);
++    }
++    hero->PathCurrent = 0; hero->PathNum = (BYTE)(first + tiles + 1);
++    if (!first) {
++        // He is somewhere on that tile, not in its middle: MovePath goes on from
++        // the first quarter of the step that lies ahead of him, not back to it.
++        static const float part[4] = { 0.2265625f, 0.5625f, 0.8671875f, 1.0f };
++        const float dx = (float)(hero->PathX[1] - x), dy = (float)(hero->PathY[1] - y), length = sqrtf(dx * dx + dy * dy);
++        const float restX = ((float)x + 0.5f) * 100.0f - hero->Object.Position[0], restY = ((float)y + 0.5f) * 100.0f - hero->Object.Position[1];
++        int next = 0;
++        while (next < 3 && ((restX + dx * part[next] * 100.0f) * dx + (restY + dy * part[next] * 100.0f) * dy) / length < 60.0f) ++next;
++        hero->PathSubstep = (BYTE)next;
+     }
+-    hero->PathCurrent = 0; hero->PathSubstep = 0; hero->PathNum = (BYTE)(tiles + 1);
++    hero->PositionX = hero->PathX[1]; hero->PositionY = hero->PathY[1];
+     Pad_Send(hero);
+ }
+ 
+@@ -815,12 +833,14 @@ void Pad_Walk(unsigned char* ent) {
+     if (!Pad_StickPushed() || s_pad.attack || s_pad.skill || EditFlag != 0) {
+         s_padWalkWait = 0;
+         if (s_padHeading < 0) return;
+-        // Let go: stop at the next tile instead of finishing the stretch.
++        // Let go: stop at the tile he is stepping on instead of finishing the stretch.
+         if (!Pad_StickPushed() && EditFlag == 0 && !s_pad.attack && !s_pad.skill &&
+             hero->Movement != 0 && hero->MovementType == 0 && hero->PathNum - hero->PathCurrent > 2) {
+-            if (!ready) return;   // on the next tick
+-            if (Pad_FreeTiles(hero->PositionX, hero->PositionY, s_padHeading) > 0)
+-                Pad_GoStraight(hero, s_padHeading, 1);
++            hero->PathX[0] = hero->PathX[hero->PathCurrent]; hero->PathY[0] = hero->PathY[hero->PathCurrent];
++            hero->PathX[1] = hero->PathX[hero->PathCurrent + 1]; hero->PathY[1] = hero->PathY[hero->PathCurrent + 1];
++            hero->PathCurrent = 0; hero->PathNum = 2;
++            hero->PositionX = hero->PathX[1]; hero->PositionY = hero->PathY[1];
++            Pad_Send(hero);
+         }
+         s_padHeading = -1;
+         return;
+@@ -832,25 +852,46 @@ void Pad_Walk(unsigned char* ent) {
+     const int toMouse = (int)CreateAngle(cx + s_pad.moveX * 100.0f, 180.0f + s_pad.moveY * 100.0f, cx, 180.0f);
+     const float want = (float)(((405 - toMouse) % 360 + 360) % 360);
+     // El rumbo que, caminando hacia él, deja ese facing.
++    // The one he walks in wins by 6 degrees, or a thumb between two makes him sway.
+     int best = 0; float bestDiff = 1000.0f, bestSide = 0.0f;
+     for (int i = 0; i < 16; ++i) {
+         int dx, dy; Pad_Tile(i, 3, dx, dy);
+         float diff = CreateAngle(0.0f, 0.0f, (float)dx, (float)dy) - want;
+         if (diff > 180.0f) diff -= 360.0f; else if (diff < -180.0f) diff += 360.0f;
+-        if (fabsf(diff) < bestDiff) { bestDiff = fabsf(diff); bestSide = diff; best = i; }
++        const float off = fabsf(diff) - (i == s_padHeading ? 6.0f : 0.0f);
++        if (off < bestDiff) { bestDiff = off; bestSide = diff; best = i; }
+     }
+-    // Half of the wait is skipped when the stick turns.
+-    if (s_padWalkWait > 0) {
+-        --s_padWalkWait;
+-        if (best == s_padHeading || s_padWalkWait > 2) return;
++    // The server lets a hero cover so much way in a time, and every turn takes
++    // some of it.  Used up, it puts him back: so a few turns at once, then two a second.
++    constexpr int TurnTicks = 12, TurnTicksMax = 40;
++    static int s_turnTicks = TurnTicksMax;
++    if (s_turnTicks < TurnTicksMax) ++s_turnTicks;
++    if (s_padWalkWait > 0) { --s_padWalkWait; return; }
++    // Straight on: the next stretch is added when he steps on the last tile of this one.
++    const bool on = hero->Movement != 0 && best == s_padHeading;
++    if (on && hero->PathNum - hero->PathCurrent > 2) return;
++    if (!on && hero->Movement != 0) {
++        if (s_turnTicks < TurnTicks) return;
++        s_turnTicks -= TurnTicks;
++    }
++    int x = hero->PositionX, y = hero->PositionY;
++    if (on) {
++        const int next = hero->PathCurrent + 1 < hero->PathNum ? hero->PathCurrent + 1 : hero->PathNum - 1;
++        x = hero->PathX[next]; y = hero->PathY[next];
++    } else {
++        // PositionX and PositionY are the tile he is stepping on, or, after a blow
++        // that stopped him, the end of the way that he had asked the server for.
++        // A turn doesn't wait until he is there: it starts where he is.
++        const int hereX = (int)(hero->Object.Position[0] * 0.01f), hereY = (int)(hero->Object.Position[1] * 0.01f);
++        if (hero->JumpTime == 0 && abs(hereX - x) <= 4 && abs(hereY - y) <= 4 && (TerrainWall[hereY * 256 + hereX] & 0xc) == 0) {
++            x = hereX; y = hereY;
++        } else if (!ready) return;
+     }
+-    if (!ready) return;
+-    const int x = hero->PositionX, y = hero->PositionY;
+     const auto walk = [&](int heading, bool through = false) {
+         const int free = Pad_FreeTiles(x, y, heading, through);
+         if (free == 0) return false;
+-        Pad_GoStraight(hero, heading, free);
+-        s_padHeading = best; s_padWalkWait = 5;   // 200 ms
++        Pad_GoStraight(hero, heading, free, x, y, on);
++        s_padHeading = best; s_padWalkWait = 3;   // 160 ms
+         return true;
+     };
+     if (walk(best)) return;
+@@ -865,7 +906,7 @@ void Pad_Walk(unsigned char* ent) {
+     for (int away = 1; away <= 2; ++away)
+         if (walk(best + side * away) || walk(best - side * away)) return;
+     Pad_Tile(best, 3, dx, dy);
+-    if (Pad_Go(hero, x + dx, y + dy, 6)) { s_padHeading = best; s_padWalkWait = 5; return; }
++    if (ready && Pad_Go(hero, x + dx, y + dy, 6)) { s_padHeading = best; s_padWalkWait = 3; return; }
+     // Closed in by monsters: squeeze between them.
+     for (const bool through : {false, true})
+         for (int away = through ? 0 : 3; away <= 3; ++away)
+@@ -875,6 +916,7 @@ void Pad_Walk(unsigned char* ent) {
+ }
+ 
+ bool PadControls_ActionHeld(void) { return s_pad.attack || s_pad.skill; }
++bool PadControls_Walking(void) { return Pad_StickPushed() && !PadControls_ActionHeld(); }
+ 
+ // A tap is over long before a swing or the pause after a sent path is, and the
+ // original only takes a click between them: in a fight most taps were lost.
+@@ -904,7 +946,7 @@ static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
+     for (const bool through : {false, true})
+         for (int away = 0; away <= 3; ++away)
+             for (const int heading : {best + away, best - away})
+-                if (const int free = Pad_FreeTiles(x, y, heading, through)) { Pad_GoStraight(hero, heading, free); return; }
++                if (const int free = Pad_FreeTiles(x, y, heading, through)) { Pad_GoStraight(hero, heading, free, x, y, false); return; }
+ }
+ 
+ // Taking things from the ground on a touch screen.  One press of the button
+diff --git a/client/src/scenes/Scene_CharSelect_Nav.cpp b/client/src/scenes/Scene_CharSelect_Nav.cpp
+index da78910..490c3de 100644
+--- a/client/src/scenes/Scene_CharSelect_Nav.cpp
++++ b/client/src/scenes/Scene_CharSelect_Nav.cpp
+@@ -1757,7 +1757,9 @@ void __cdecl SetPlayerShock(CHARACTER* c, int Hit)
+     if (v3 == 62 || v3 == 63 || Hit <= 0) return; // dying anim or no damage
+ 
+     short etype = AsCharacter(c)->Object.Type;
+-    if (etype == 390) {
++    if (etype == 390 && (void*)c == (void*)Hero && PadControls_Walking()) {
++        // The stick leads: a blow doesn't stop him, or he can't get away.
++    } else if (etype == 390) {
+         // Player: shock anim, clear alive flag
+         (void)SetAction(AsObject(c), 130);
+         AsCharacter(c)->Movement = 0;
