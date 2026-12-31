@@ -201,7 +201,7 @@ index 3eef74f..7c391b2 100644
      // field opens the keyboard there.
      static bool s_fieldOpen = false;
 diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
-index 968c362..13a10c6 100644
+index 968c362..e069922 100644
 --- a/client/src/platform/Web/shell.html
 +++ b/client/src/platform/Web/shell.html
 @@ -48,28 +48,28 @@
@@ -491,7 +491,7 @@ index 968c362..13a10c6 100644
    let atlas = '', assigning = -1, assignTimer = 0, drawn = '';
    // El atlas (Interface/Skill.OZJ) es un JPG con 24 bytes de cabecera delante:
    // 8 columnas de íconos de 32x36 en 256x256.
-@@ -1231,14 +1254,26 @@ function startTouchControls() {
+@@ -1231,14 +1254,28 @@ function startTouchControls() {
        ringOwner = hud.name;
        const saved = (storageGet('mu-ring:' + hud.name) || '').split(',').map(Number);
        const learned = hud.skills.map((id, slot) => id ? slot : -1).filter((slot) => slot >= 0);
@@ -510,17 +510,31 @@ index 968c362..13a10c6 100644
 +      saveRing();
      }
      ringButtons.forEach((button, i) => {
-       if (ring[i] >= 0 && !hud.skills[ring[i]]) ring[i] = -1;
-       paint(button, ring[i]);
-       button.classList.toggle('current', ring[i] >= 0 && ring[i] === hud.current);
-+      button.classList.toggle('empty', ring[i] < 0);
+-      if (ring[i] >= 0 && !hud.skills[ring[i]]) ring[i] = -1;
+-      paint(button, ring[i]);
+-      button.classList.toggle('current', ring[i] >= 0 && ring[i] === hud.current);
++      // The skills come a moment after the hero, and some only with a weapon:
++      // a circle keeps its place while its skill isn't there.
++      const slot = ring[i] >= 0 && hud.skills[ring[i]] ? ring[i] : -1;
++      paint(button, slot);
++      button.classList.toggle('current', slot >= 0 && slot === hud.current);
++      button.classList.toggle('empty', slot < 0);
      });
 -    paint(cast, hud.skills[hud.current] ? hud.current : -2);
 +
      grid.textContent = '';
      hud.skills.forEach((id, slot) => {
        if (!id) return;
-@@ -1300,8 +1335,13 @@ function startTouchControls() {
+@@ -1262,7 +1299,7 @@ function startTouchControls() {
+   ringButtons.forEach((button, i) => {
+     hold(button, () => {
+       if (assigning >= 0) { ring[i] = assigning; saveRing(); stopAssigning(); drawSkills(); return; }
+-      if (ring[i] < 0) { body.classList.add('picking'); return; }
++      if (ring[i] < 0 || !hud.skills[ring[i]]) { body.classList.add('picking'); return; }
+       // Primero se elige; el lanzamiento se sostiene un instante después
+       // (el cliente tiene que haber leído la elección).
+       pad.select = ring[i];
+@@ -1300,8 +1337,13 @@ function startTouchControls() {
    // Barra del héroe.
    const hpFill = document.querySelector('#hudhp i'), mpFill = document.querySelector('#hudmp i');
    const hpText = document.querySelector('#hudhp b'), mpText = document.querySelector('#hudmp b');
@@ -536,7 +550,7 @@ index 968c362..13a10c6 100644
    const part = (now, max) => max > 0 ? Math.max(0, Math.min(1, now / max)) : 0;
    Module.muHudChanged = (state) => {
      hud = state;
-@@ -1310,17 +1350,62 @@ function startTouchControls() {
+@@ -1310,17 +1352,62 @@ function startTouchControls() {
      body.classList.toggle('panel', state.inGame && state.panel);
      if (!state.inGame) { closePicker(); return; }
      loadAtlas();
