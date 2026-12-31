@@ -1,0 +1,63 @@
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index d68b3b6..3c15efd 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -1117,6 +1117,40 @@ static bool Loot_Fits(const BYTE* item) {
+     const WORD type = *(const WORD*)(item + 4);
+     return type == 463 || FindEmptySlot(type, reinterpret_cast<const BYTE*>(OffsetInventoryItems), 8, 8);
+ }
++// Zen within the server's reach is taken without being asked for.  Nothing else
++// changes: the hero keeps walking or hitting, only the request is sent.
++constexpr int GoldReach = 2, GoldTries = 5;
++constexpr WORD GoldType = 463;
++static struct { BYTE tries[1000] = {}; DWORD notBefore[1000] = {}; int asked = -1; DWORD askedAt = 0; } s_gold;
++static bool Gold_InReach(int i, const CHARACTER* hero) {
++    const BYTE* item = Loot_Item(i);
++    if (!item[72] || *(const WORD*)(item + 4) != GoldType) return false;
++    return abs((int)(*(const float*)(item + 88) / 100.0f) - hero->PositionX) <= GoldReach &&
++           abs((int)(*(const float*)(item + 92) / 100.0f) - hero->PositionY) <= GoldReach;
++}
++static void Gold_Tick(const CHARACTER* hero) {
++    const DWORD now = Platform::GetTimer().Ticks();
++    if (s_gold.asked >= 0) {
++        if (SendGetItem != s_gold.asked) s_gold.asked = -1;
++        // No answer, such as when the map changed meanwhile: nothing else could be taken either.
++        else if (now - s_gold.askedAt > 5000) { SendGetItem = -1; s_gold.asked = -1; }
++    }
++    if (!gWindow.IsTouchHud() || SceneFlag != 5 || LoadingWorld > 30 || hero->Dead != 0 ||
++        SendGetItem != -1 || s_loot.active) return;
++    for (int i = 0; i < 1000; ++i) {
++        if (!Loot_Item(i)[72]) { s_gold.tries[i] = 0; s_gold.notBefore[i] = 0; continue; }
++        if (!Gold_InReach(i, hero) || (int)(s_gold.notBefore[i] - now) > 0 ||
++            (s_loot.takenAt[i] != 0 && now - s_loot.takenAt[i] < 2000)) continue;
++        // The server is a step behind while walking, so it may say no at first.
++        // After some more it is somebody else's for now.
++        if (++s_gold.tries[i] >= GoldTries) { s_gold.tries[i] = 0; s_gold.notBefore[i] = now + 3000; }
++        else s_gold.notBefore[i] = now + 300;
++        SendGetItem = s_gold.asked = i; s_gold.askedAt = now;
++        BYTE request[5] = { 0xC1, 0x05, 0x22, (BYTE)(i >> 8), (BYTE)i };
++        gNetwork.Send(request, sizeof(request));
++        return;
++    }
++}
+ // The list of what lies near.  The hand is at one of them; pushing the stick
+ // takes it to the one that way, and with several on one tile to the next one.
+ static struct { int items[24]; int count = 0, chosen = -1; bool pushed = false; } s_near;
+@@ -1135,7 +1169,8 @@ int TouchControls_LootList(int* items, int most, int& chosen) {
+     const auto there = [&](int i, float range) {
+         const BYTE* item = Loot_Item(i);
+         float dx, dy;
+-        return item[72] && !(s_loot.takenAt[i] != 0 && now - s_loot.takenAt[i] < 2000) && away(i, dx, dy) < range;
++        return item[72] && !(s_loot.takenAt[i] != 0 && now - s_loot.takenAt[i] < 2000) && away(i, dx, dy) < range &&
++            !Gold_InReach(i, AsCharacter(Hero));   // that is taken by itself
+     };
+     // In the order in which they came near, so that the lines don't jump about.
+     int kept = 0;
+@@ -1646,6 +1681,7 @@ void __cdecl Player_ProcessInput(void)
+         else
+             gAutoWalk.Tick();
+     }
++    Gold_Tick(AsCharacter(Hero));
+     Loot_Tick(AsCharacter(Hero));
+     Talk_Tick(AsCharacter(Hero));
+ 
