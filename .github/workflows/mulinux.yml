@@ -37,7 +37,7 @@ jobs:
           git remote add origin https://github.com/EmanuelCatania/Mu-Linux
           git fetch -q --depth 1 origin "$MULINUX_COMMIT"
           git checkout -q FETCH_HEAD
-          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch ../mulinux/winter.patch ../mulinux/brightness.patch ../mulinux/speed.patch ../mulinux/load.patch ../mulinux/phone.patch ../mulinux/cpu.patch ../mulinux/joystick.patch ../mulinux/items.patch ../mulinux/sound.patch ../mulinux/loot.patch ../mulinux/lang.patch ../mulinux/walk.patch ../mulinux/turn.patch ../mulinux/drops.patch ../mulinux/stick.patch ../mulinux/panels.patch ../mulinux/talk.patch ../mulinux/calls.patch ../mulinux/wait.patch ../mulinux/texts.patch ../mulinux/version.patch
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch ../mulinux/winter.patch ../mulinux/brightness.patch ../mulinux/speed.patch ../mulinux/load.patch ../mulinux/phone.patch ../mulinux/cpu.patch ../mulinux/joystick.patch ../mulinux/items.patch ../mulinux/sound.patch ../mulinux/loot.patch ../mulinux/lang.patch ../mulinux/walk.patch ../mulinux/turn.patch ../mulinux/drops.patch ../mulinux/stick.patch ../mulinux/panels.patch ../mulinux/talk.patch ../mulinux/calls.patch ../mulinux/wait.patch ../mulinux/texts.patch ../mulinux/version.patch ../mulinux/threads.patch
           python3 ../mulinux/translate.py client/src/platform/Web/shell.html
 
       - name: Build the browser client
