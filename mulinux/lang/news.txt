@@ -1,0 +1,16 @@
+# version|date|English|Latvian|Russian: what each version brought, newest first.  The version itself is the number of the build.
+48|2026-12-31|The version and what is new are shown at the start. On a phone all options can be reached and Play stays in sight.|Sākumā redzama versija un tas, kas jauns. Telefonā var tikt pie visiem iestatījumiem, un poga "Spēlēt" vienmēr redzama.|В начале видны версия и что нового. На телефоне доступны все настройки, а кнопка «Играть» всегда на виду.
+47|2026-12-31|Item text says which classes can use it, in red if yours can't. Chat fixed.|Mantas aprakstā rakstīts, kurām klasēm tā der, un sarkanā, ja neder tavai. Salabots čats.|В описании вещи указано, каким классам она подходит, красным, если не вашему. Исправлен чат.
+46|2026-12-31|The game no longer stops when monsters appear on a bad connection.|Spēle vairs neapstājas, kad ar sliktu internetu parādās monstri.|Игра больше не замирает, когда при плохой связи появляются монстры.
+45|2026-12-31|A button to talk to people nearby. Faster drawing.|Poga "Runāt" pie NPC. Ātrāka zīmēšana.|Кнопка разговора рядом с NPC. Отрисовка быстрее.
+44|2026-12-31|Bag, character, shop and warehouse made for a phone. Messages with icons.|Soma, varonis, veikals un noliktava pielāgoti telefonam. Paziņojumi ar ikonām.|Сумка, герой, магазин и склад удобны на телефоне. Сообщения со значками.
+43|2026-12-31|The hero walks freely with the stick.|Varonis ar kursorsviru iet brīvi uz visām pusēm.|Герой свободно ходит с джойстиком.
+38|2026-12-31|Items on the ground in colours, with a list and a hand to pick them up.|Mantas uz zemes ir krāsainas, ar sarakstu un rociņu pacelšanai.|Вещи на земле цветные, со списком и рукой для подбора.
+37|2026-12-31|The hero turns with the stick at once.|Varonis uzreiz pagriežas līdzi kursorsvirai.|Герой сразу поворачивается за джойстиком.
+36|2026-12-29|The hero no longer gets stuck at walls.|Varonis vairs neiesprūst pie sienām.|Герой больше не застревает у стен.
+35|2026-12-29|Latvian and Russian, and 13 quests.|Latviešu un krievu valoda un 13 kvesti.|Латышский и русский языки и 13 заданий.
+34|2026-12-28|Two taps put an item on, and it is compared with the one you wear.|Divi uzspiedieni uzvelk mantu, un to salīdzina ar uzvilkto.|Два нажатия надевают вещь, и она сравнивается с надетой.
+33|2026-12-28|The stick is obeyed in a fight. Less work for the phone.|Kursorsvira klausa arī cīņā. Telefonam mazāk darba.|Джойстик слушается и в бою. Меньше нагрузки на телефон.
+31|2026-12-27|One tap brings you back after a lost connection.|Pēc pazuduša interneta var atgriezties spēlē.|После потери связи можно вернуться в игру.
+30|2026-12-27|Daily copies of the server's data.|Servera dati katru dienu tiek nokopēti.|Ежедневные копии данных сервера.
+29|2026-12-26|The game loads faster.|Spēle ielādējas ātrāk.|Игра загружается быстрее.

@@ -5,6 +5,7 @@
   lang.py server <Data>                              the same for the server's files, changed in place
   lang.py code   <client src>                        assets/text/ClientTextLang.h (kept in lang.patch)
   lang.py web    <output folder>                     lv.json and ru.json of the site
+  lang.py release <number> <files>                   the version and lang/news.txt into the page and the site
   lang.py check  <Client Content>                    the rules the texts have to follow
 
 The game knows three languages: English, Spanish (Spn) and Portuguese (Por).
@@ -235,6 +236,23 @@ def code(src):
         f.write('\n'.join(lines + ['};', '']))
 
 
+def release(number, *paths):
+    """%MU_RELEASE% in each file becomes {number, date, news: [[number, date, English, Latvian, Russian], ...]}."""
+    import json
+    import time
+    with open(os.path.join(HERE, 'lang/news.txt'), encoding='utf-8') as f:
+        news = [line.rstrip('\n').split('|') for line in f if line.strip() and not line.startswith('#')]
+    if any(len(row) != 5 for row in news):
+        raise SystemExit('news.txt: five parts in every line')
+    news = [[int(row[0]), *row[1:]] for row in news if int(row[0]) <= int(number)]
+    text = json.dumps({'number': int(number), 'date': time.strftime('%Y-%m-%d', time.gmtime()), 'news': news}, ensure_ascii=False)
+    for path in paths:
+        page = read(path).decode()
+        if page.count('%MU_RELEASE%') != 1:
+            raise SystemExit('%s: no place for the version' % path)
+        write(path, page.replace('%MU_RELEASE%', text).encode())
+
+
 def check(content):
     """Another number or kind of %d, %s... than in English makes the game read outside its data."""
     text = read(os.path.join(content, 'text/eng/Text.bmd'))
@@ -255,4 +273,4 @@ def check(content):
 
 
 if __name__ == '__main__':
-    {'client': client, 'server': server, 'code': code, 'check': check, 'web': web}[sys.argv[1]](*sys.argv[2:])
+    {'client': client, 'server': server, 'code': code, 'check': check, 'web': web, 'release': release}[sys.argv[1]](*sys.argv[2:])

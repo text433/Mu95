@@ -102,3 +102,5 @@ Music|Mūzika|Музыка
 Lv|Līm.|Ур.
 Mipmaps|Parasta|Обычное
 Mipmaps + bicubic|Augsta|Высокое
+Version {}|Versija {}|Версия {}
+What is new|Kas jauns|Что нового

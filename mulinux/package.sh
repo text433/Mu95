@@ -7,6 +7,7 @@ tmp=$(mktemp -d); mkdir -p "$tmp/web" "$out"
 for f in main.html main.js main.wasm main-asyncify.js main-asyncify.wasm; do cp "$web/$f" "$tmp/web/"; done
 cp -r "$here/docker-compose.yml" "$here/backup.sh" "$here/docker-compose."{address,port}.yml "$here/"Caddyfile{,.port} "$here/stage-build.py" "$here/stage-ui.py" "$here/dragon-items.py" "$here/lang.py" "$here/lang" "$here/site" "$here/app" "$tmp/"
 python3 "$here/lang.py" web "$tmp/site"; rm -rf "$tmp/lang/__pycache__"
+python3 "$here/lang.py" release "${tag##*-}" "$tmp/web/main.html" "$tmp/site/home.ejs"
 cp -r "$ui" "$tmp/ui"
 sed -e "s/@RELEASE@/$tag/" -e "s/@COMMIT@/$commit/" "$here/install.sh" > "$tmp/install.sh"
 cp "$tmp/install.sh" "$out/install.sh"
