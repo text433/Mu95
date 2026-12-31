@@ -1,0 +1,1892 @@
+diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
+index f42d8cf..e57f9db 100644
+--- a/client/CMakeLists.txt
++++ b/client/CMakeLists.txt
+@@ -531,6 +531,8 @@ set(MU_HEADERS
+     src/platform/GL/glad.h
+     src/app/core/Font.h
+     src/ui/PanelAnchor.h
++    src/ui/TouchPanel.cpp
++    src/ui/TouchPanel.h
+     src/ui/EventTimer.h
+     src/ui/BuffBar.h
+     src/ui/ChatHistory.h
+diff --git a/client/src/assets/text/ClientTextLang.h b/client/src/assets/text/ClientTextLang.h
+index 00fe8fd..497ba19 100644
+--- a/client/src/assets/text/ClientTextLang.h
++++ b/client/src/assets/text/ClientTextLang.h
+@@ -250,4 +250,6 @@ static const OwnTextRow kOwnTextRows[] = {
+     { "Fuchsia", "Fuksiju", "Фуксия" },
+     { "Sapphire", "Safīra", "Сапфировый" },
+     { "Cream", "Krēmkrāsas", "Кремовый" },
++    { "There is too little room to sort the bag.", "Somā ir par maz vietas, lai sakārtotu.", "В инвентаре мало места для сортировки." },
++    { "There is no room for it there.", "Tur tam nav vietas.", "Там нет места." },
+ };
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 089bfa4..6f9f09e 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -455,6 +455,8 @@ void  TouchControls_WorldTap(void);
+ enum TouchItemTap { TOUCH_ITEM_LOOK = 0, TOUCH_ITEM_PICK = 1, TOUCH_ITEM_USE = 2 };
+ int   TouchControls_ItemTap(const void* slot);
+ bool  TouchControls_Dragging(void);
++void  TouchControls_ForgetTap(void);
++void  TouchControls_UseNext(void);
+ // While it exists, the cursor of a drag that has not picked anything up yet is
+ // where the finger came down: that is the item it is about.
+ class TouchDragOrigin {
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 363ebc1..a5d7d7d 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -1,5 +1,6 @@
+ #include <cstdint>
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "assets/text/ClientText.h"
+ #include "ui/SkinWindow.h"
+ #include "ui/EmojiPicker.h"
+@@ -183,7 +184,7 @@ static void MouseOnWindow_Update(void)
+         int panelStartX = GetScreenWidth();
+         const int rightEdge = gWindow.PanelOrigin(Ui::WindowRight);
+         if (panelStartX < rightEdge) {
+-            if (mx >= panelStartX && mx < rightEdge && my >= 0 && my < 433) {
++            if (mx >= panelStartX && mx < rightEdge && my >= 0 && (my < 433 || gWindow.IsTouchHud())) {
+                 MouseOnWindow = 1; return;
+             }
+         }
+@@ -466,6 +467,15 @@ static void HUD_PickUpNearestItem(void)
+     }
+ }
+ 
++// False when a window of an NPC can't be closed yet.
++bool HUD_ClosePanels(void)
++{
++    if (InventoryOpened) return HUD_PanelTail97k(TAIL_INVENTORY_CLOSE) && !InventoryOpened;
++    CharacterOpened = PartyOpened = GuildOpened = 0;
++    if (gEventTimer.IsOpen()) gEventTimer.Close();
++    return true;
++}
++
+ static void HUD_HotkeyTick(void)
+ {
+     ClampChatModeIME("HKT_enter");
+@@ -527,6 +537,15 @@ static void HUD_HotkeyTick(void)
+     // DESVIACION (DLL Controller.cpp): F10 activa la cámara 3D, F11 la restaura.
+     if (kF10) gCamera3D.Toggle();
+     if (kF11) gCamera3D.Restore();
++    if (gWindow.IsTouchHud()) {
++        // One panel at a time, and the tabs of the page.
++        const int key = TouchPanel::TakeKey();
++        kC |= key == 'C'; kV |= key == 'V'; kG |= key == 'G'; kP |= key == 'P';
++        if (key == 'H') gEventTimer.Toggle();
++        if (key == 'M') gMoveList.Toggle();
++        if ((kC || kP || kG) && InventoryOpened && !HUD_ClosePanels()) return;
++        if (kP || kG || kV) CharacterOpened = 0;
++    }
+ 
+     // IDA Chat_InputTick L4921-6414.  Al abrir con tecla, si la ventana del
+     // NPC no se pudo cerrar (baul con EquipmentItem, Chaos con items) el panel
+@@ -1034,7 +1053,8 @@ bool PadControls_Walking(void) { return Pad_StickPushed() && !PadControls_Action
+ // original only takes a click between them: in a fight most taps were lost.
+ // One waits here, up to 1.2 s, until the hero can act on it.
+ static int s_tapWaiting = 0;
+-void TouchControls_WorldTap(void) { s_tapWaiting = gWindow.IsTouchHud() ? 30 : 0; }
++void TouchControls_WorldTap(void) { s_tapWaiting = gWindow.IsTouchHud() && ErrorMessage == MESSAGE_NONE ? 30 : 0; }
++void TouchControls_ForgetTap(void) { s_tapWaiting = 0; }
+ 
+ // A tap on the ground with monsters in the way on every side: out between them.
+ static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
+@@ -1213,7 +1233,7 @@ static void Loot_Tick(CHARACTER* hero) {
+     const int i = Loot_Choose(hero);
+     if (i < 0) {
+         s_loot.active = false;
+-        if (s_loot.full) UIChatLogWindow_AddText("", GlobalText[375], 2);
++        if (s_loot.full) { UIChatLogWindow_AddText("", GlobalText[375], 2); TouchPanel::NoRoom(); }
+         else if (s_loot.taken == 0 && s_loot.only < 0) UIChatLogWindow_AddText("", OwnText("Nothing to pick up nearby."), 2);
+         return;
+     }
+@@ -1255,6 +1275,8 @@ bool TouchControls_CursorHidden(void) { return gWindow.IsTouchHud() && s_cursorH
+ // it off, and dragging it with the finger carries it to where it is let go.
+ static bool s_itemDragged = false, s_doubleTap = false;
+ void TouchControls_DoubleTap(void) { s_doubleTap = true; }
++static bool s_useNext = false;   // a button of the page stands for two taps
++void TouchControls_UseNext(void) { s_useNext = true; }
+ static bool s_atDragOrigin = false;
+ bool TouchControls_Dragging(void) {
+     return s_atDragOrigin || gWindow.IsTouchHud() && MouseLButton != 0 &&
+@@ -1271,6 +1293,7 @@ int TouchControls_ItemTap(const void* slot) {
+     static DWORD lastTick = 0;
+     const bool twice = s_doubleTap;
+     if (MouseLButtonPush != 0) {
++        if (s_useNext) { s_useNext = s_doubleTap = false; lastSlot = nullptr; MouseLButtonPush = 0; return TOUCH_ITEM_USE; }
+         s_doubleTap = false;
+         const DWORD now = Platform::GetTimer().Ticks();
+         const bool recent = now - lastTick < 1000;
+@@ -1324,6 +1347,8 @@ void __cdecl Player_ProcessInput(void)
+     if (!gWindow.IsTouchHud() || MouseLButton != 0 || MouseLButtonPush == 0) s_pushSince = now;
+     else if (now - s_pushSince > 400) MouseLButtonPush = 0;
+     EquipSwap_Tick();
++    BagSort_Tick();
++    TouchPanel::Tick();
+     // El procesamiento de hotkeys de UI va PRIMERO, para que los toggles funcionen
+     // incluso cuando los gates de abajo saldrían temprano (p.ej. durante un cooldown).
+     HUD_HotkeyTick();
+diff --git a/client/src/game/item/RightClickMove.cpp b/client/src/game/item/RightClickMove.cpp
+index a28c90a..3c5e11a 100644
+--- a/client/src/game/item/RightClickMove.cpp
++++ b/client/src/game/item/RightClickMove.cpp
+@@ -8,6 +8,7 @@
+ #include "platform/ITimer.h"
+ #include "assets/data/ContentCatalog.h"
+ 
++extern DWORD g_ItemMoveGuardSince;
+ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int gridW);
+ 
+ namespace {
+@@ -121,6 +122,7 @@ void Move(ITEM* from, int fromIndex, int toIndex)
+     CheckInventory = 0;
+     DAT_07e11e78 = (DWORD)toIndex;
+     EquipmentItem = 1;
++    g_ItemMoveGuardSince = 0;   // the next move may follow in the same frame
+     g_ItemMoveSourcePool = &OffsetInventoryItems[0];
+     g_ItemMoveTargetPool = &OffsetInventoryItems[0];
+     SendRequestEquipmentItem(0, fromIndex, (ITEM*)pPickedItem, 0, toIndex);
+@@ -195,3 +197,143 @@ void EquipSwap_Tick(void)
+     if (Equip_CanPlace(Cell(s_swap.cell), s_swap.target))
+         Move(Cell(s_swap.cell), s_swap.cell + kWornSlots, s_swap.target);
+ }
++
++namespace {
++struct SortMove { int from, to, type; };
++struct { bool active = false; int next = 0, count = 0; SortMove moves[160]; DWORD since = 0; } s_sort;
++
++struct BagItem { int cell, type, width, height, level, target; };
++
++// Where everything should be.  False if it doesn't fit that way.
++bool SortPlan(BagItem* items, int& count)
++{
++    const ITEM_ATTRIBUTE* attr = (const ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068;
++    if (!attr) return false;
++    count = 0;
++    for (int cell = 0; cell < 64; ++cell) {
++        const BYTE* item = (const BYTE*)Cell(cell);
++        const int type = Cell(cell)->Type;
++        if (type < 0 || type >= ITEM_MAX_EX || item[62] + item[63] * 8 != cell) continue;
++        items[count++] = { cell, type, attr[type].Width, attr[type].Height, (Cell(cell)->Level >> 3) & 15, -1 };
++    }
++    const auto before = [](const BagItem& a, const BagItem& b) {
++        if (a.height != b.height) return a.height > b.height;
++        if (a.width != b.width) return a.width > b.width;
++        if (a.type != b.type) return a.type < b.type;
++        if (a.level != b.level) return a.level > b.level;
++        return a.cell < b.cell;
++    };
++    for (int i = 1; i < count; ++i)
++        for (int j = i; j > 0 && before(items[j], items[j - 1]); --j) { const BagItem t = items[j]; items[j] = items[j - 1]; items[j - 1] = t; }
++    bool taken[64] = {};
++    for (int i = 0; i < count; ++i) {
++        BagItem& it = items[i];
++        for (int y = 0; y + it.height <= 8 && it.target < 0; ++y)
++            for (int x = 0; x + it.width <= 8 && it.target < 0; ++x) {
++                bool free = true;
++                for (int dy = 0; dy < it.height; ++dy) for (int dx = 0; dx < it.width; ++dx) free = free && !taken[(y + dy) * 8 + x + dx];
++                if (free) it.target = y * 8 + x;
++            }
++        if (it.target < 0) return false;
++        for (int dy = 0; dy < it.height; ++dy) for (int dx = 0; dx < it.width; ++dx) taken[it.target + dy * 8 + dx] = true;
++    }
++    // Two of a kind don't change places.
++    for (int i = 0; i < count; ++i)
++        for (int j = 0; j < count; ++j)
++            if (items[j].type == items[i].type && items[j].level == items[i].level && items[i].cell == items[j].target && items[i].cell != items[i].target) {
++                const int t = items[i].target; items[i].target = items[j].target; items[j].target = t;
++            }
++    return true;
++}
++
++bool Overlap(const BagItem& a, int cellA, const BagItem& b, int cellB)
++{
++    const int ax = cellA % 8, ay = cellA / 8, bx = cellB % 8, by = cellB / 8;
++    return ax < bx + b.width && bx < ax + a.width && ay < by + b.height && by < ay + a.height;
++}
++
++// Whether item i fits at that cell, with all the others where they are now.
++bool FreeFor(const BagItem* items, int count, int i, int cell)
++{
++    if (cell % 8 + items[i].width > 8 || cell / 8 + items[i].height > 8) return false;
++    for (int j = 0; j < count; ++j) if (j != i && Overlap(items[i], cell, items[j], items[j].cell)) return false;
++    return true;
++}
++
++// Puts one more thing in its place; what lies there steps aside first.
++bool SortStep(BagItem* items, int count, int i)
++{
++    BagItem before[64];
++    memcpy(before, items, count * sizeof(BagItem));
++    const int moves = s_sort.count;
++    const auto move = [&](int j, int to) {
++        if (s_sort.count >= 160) return false;
++        s_sort.moves[s_sort.count++] = { items[j].cell, to, items[j].type };
++        items[j].cell = to;
++        return true;
++    };
++    bool ok = true;
++    for (int j = 0; j < count && ok; ++j) {
++        if (j == i || !Overlap(items[i], items[i].target, items[j], items[j].cell)) continue;
++        int to = FreeFor(items, count, j, items[j].target) ? items[j].target : -1;
++        for (int cell = 63; cell >= 0 && to < 0; --cell)
++            if (!Overlap(items[i], items[i].target, items[j], cell) && FreeFor(items, count, j, cell)) to = cell;
++        ok = to >= 0 && move(j, to);
++    }
++    ok = ok && FreeFor(items, count, i, items[i].target) && move(i, items[i].target);
++    if (!ok) { memcpy(items, before, count * sizeof(BagItem)); s_sort.count = moves; }
++    return ok;
++}
++}
++
++// The moves are all found first, so that nothing goes back and forth.  What has
++// come to its place stays there: each step leaves fewer things to put away.
++void BagSort_Begin(void)
++{
++    s_sort.active = false; s_sort.next = s_sort.count = 0;
++    BagItem items[64]; int count = 0;
++    bool more = SortPlan(items, count), waiting = !more;
++    while (more) {
++        more = waiting = false;
++        for (int i = 0; i < count; ++i) {
++            if (items[i].cell == items[i].target) continue;
++            if (SortStep(items, count, i)) more = true; else waiting = true;
++        }
++    }
++    // Hardly any room: the small things go down and the big ones up as far as
++    // they can, which brings the free cells together.
++    for (int round = 0; waiting && round < 6; ++round) {
++        bool moved = false;
++        for (int pass = 0; pass < 2; ++pass)
++            for (int i = 0; i < count && s_sort.count < 160; ++i) {
++                const bool small = items[i].width * items[i].height == 1;
++                if (small != (pass == 0)) continue;
++                for (int k = 0; k < 64; ++k) {
++                    const int cell = small ? 63 - k : k;
++                    if (cell == items[i].cell) break;
++                    if (!FreeFor(items, count, i, cell)) continue;
++                    s_sort.moves[s_sort.count++] = { items[i].cell, cell, items[i].type };
++                    items[i].cell = cell; moved = true;
++                    break;
++                }
++            }
++        if (!moved) break;
++    }
++    if (s_sort.count == 0) { if (waiting) Say("There is too little room to sort the bag."); return; }
++    s_sort.active = true;
++    s_sort.since = Platform::GetTimer().Ticks();
++}
++
++void BagSort_Tick(void)
++{
++    if (!s_sort.active || EquipmentItem != 0) return;
++    // It stops as soon as the player does something else with the inventory, or
++    // if the last thing did not arrive.
++    const SortMove* last = s_sort.next > 0 ? &s_sort.moves[s_sort.next - 1] : nullptr;
++    const SortMove& next = s_sort.moves[s_sort.next];
++    if (s_sort.next >= s_sort.count || !CharacterMachine || !Hero || !InventoryOpened || (int)pPickedItemKey > 0 || TradeOpened || s_swap.active ||
++        Platform::GetTimer().Ticks() - s_sort.since > 60000 || (last && Cell(last->to)->Type != last->type) ||
++        Cell(next.from)->Type != next.type) { s_sort.active = false; return; }
++    ++s_sort.next;
++    Move(Cell(next.from), next.from + kWornSlots, next.to + kWornSlots);
++}
+diff --git a/client/src/game/item/RightClickMove.h b/client/src/game/item/RightClickMove.h
+index e1c5f42..c8b86d6 100644
+--- a/client/src/game/item/RightClickMove.h
++++ b/client/src/game/item/RightClickMove.h
+@@ -28,5 +28,10 @@ const ITEM* EquipSwap_Worn(const ITEM* item);
+ // An item that goes to one of the 12 worn slots.
+ bool EquipSwap_IsWearable(const ITEM* item);
+ 
++// Puts the inventory in order, one move after another: the big things first,
++// the same kind side by side.
++void BagSort_Begin(void);
++void BagSort_Tick(void);
++
+ // Primera celda libre (0..63) del inventario con lugar para el tipo, o -1.
+ int RightClickMove_FindInventorySlot(int type);
+diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
+index 0ac0b86..cce9f7e 100644
+--- a/client/src/net/Recv/Recv_Character.cpp
++++ b/client/src/net/Recv/Recv_Character.cpp
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/ChaosGuide.h"
+ #include "game/item/Skins.h"
+ #include "game/item/ItemServerInfo.h"
+@@ -1607,6 +1608,7 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+             // IDA L275-277: aviso "<mapa> ..." en el chat.
+             char mapNotice[256];
+             Platform::TextFormatSecure(mapNotice, "%s%s", GetMapName(gMapManager.GetCurrentMap()), GlobalText[484]);
++            TouchPanel::NoteAs("map");
+             UIChatLogWindow_AddText("", mapNotice, 1);
+         }
+ 
+diff --git a/client/src/net/Recv/Recv_Chat.cpp b/client/src/net/Recv/Recv_Chat.cpp
+index bcac88b..412fe32 100644
+--- a/client/src/net/Recv/Recv_Chat.cpp
++++ b/client/src/net/Recv/Recv_Chat.cpp
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "platform/Text.h"
+ #include "net/Recv/NetRecv.h"
+ #include "net/NetText.h"
+@@ -134,7 +135,7 @@ void NetRecv_0D(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+         // slot[0x104]; el renderer UI_RenderNotices lo lee para cambiar
+         // between blink-cyan (flag=0) and gold (flag=1).
+         extern void __cdecl UI_AddNotice(char*, unsigned char);
+-        UI_AddNotice(text, 0);
++        if (!TouchPanel::Note(text, 1)) UI_AddNotice(text, 0);
+     } else if (type == 1) {
+         // Personal blue chat log entry.
+         extern void UIChatLogWindow_AddText(const char* strID,
+diff --git a/client/src/net/Recv/Recv_Combat.cpp b/client/src/net/Recv/Recv_Combat.cpp
+index 6ab4968..dd8f4fd 100644
+--- a/client/src/net/Recv/Recv_Combat.cpp
++++ b/client/src/net/Recv/Recv_Combat.cpp
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "net/Protocol/GameServerProtocol.h"
+ #include "ui/BuffBar.h"
+ #include "game/entity/EntityView.h"
+@@ -723,6 +724,7 @@ void NetRecv_16(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+         if ((int)exp > 0) {
+             char Buffer[100];
+             sprintf(Buffer, GlobalText[486], exp);
++            TouchPanel::NoteAs("exp");
+             UIChatLogWindow_AddText(nullptr, Buffer, 1);
+         }
+     }
+@@ -888,6 +890,7 @@ void NetRecv_9C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+         if ((int)exp > 0) {
+             char Buffer[100];
+             sprintf(Buffer, GlobalText[486], exp);
++            TouchPanel::NoteAs("exp");
+             UIChatLogWindow_AddText(nullptr, Buffer, 1);
+         }
+     }
+diff --git a/client/src/net/Recv/Recv_Item.cpp b/client/src/net/Recv/Recv_Item.cpp
+index 5d9c48d..1d3b5f4 100644
+--- a/client/src/net/Recv/Recv_Item.cpp
++++ b/client/src/net/Recv/Recv_Item.cpp
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "platform/Text.h"
+ #include "assets/data/ContentCatalog.h"
+ #include "game/item/ItemDefines.h"
+@@ -937,6 +938,7 @@ void NetRecv_22(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+                 char money[32], line[128];
+                 ConvertGold64(got, money);
+                 Platform::TextFormat(line, "%s %s %s", money, GlobalText[224], GlobalText[918]);
++                TouchPanel::NoteAs("zen");
+                 UIChatLogWindow_AddText("", line, 1);
+             }
+         }
+@@ -971,6 +973,7 @@ void NetRecv_22(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+             Item_FormatName(&tmp, name);
+             if (name[0]) {
+                 Platform::TextFormat(line, "%s %s", name, GlobalText[918]);
++                TouchPanel::NoteAs("item");
+                 UIChatLogWindow_AddText("", line, 1);
+             }
+         }
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 3eef74f..5458ad2 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "platform/Web/WebPage.h"
+ #ifdef __EMSCRIPTEN__
+ #include "app/core/Window.h"
+@@ -323,7 +324,7 @@ void Tick() {
+     const bool touch = IsTouch();
+     if ((int)touch != s_pageTouch) { s_pageTouch = touch; mu_page_set_touch(touch ? 1 : 0); }
+     gWindow.SetTouchHud(touch);
+-    if (touch) { PushHud(); PushLoot(); }
++    if (touch) { PushHud(); PushLoot(); TouchPanel::Push(); }
+     // The login box is left out: the site signs the player in, and a tap on a
+     // field opens the keyboard there.
+     static bool s_fieldOpen = false;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 3ef8f85..8d8cd2a 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -167,6 +167,92 @@
+   #textbar button { min-width: 44px; height: 36px; font: 600 13px sans-serif; color: #f0d890;
+                     background: rgba(40, 28, 10, .9); border: 1px solid rgba(200, 160, 80, .7); border-radius: 3px; }
+   #textbar button.on { background: rgba(180, 120, 30, .8); color: #fff; }
++  /* The panels of the phone (TouchPanel.cpp): the game draws the frame, the
++     cells and the items, and all the rest is here.  --u is one of its units. */
++  :root { --u: calc(100vh / 480); }
++  #panel, #ptabs, #pcard, #bagbtn, #herobtn, #notes { display: none; position: fixed; z-index: 3; touch-action: none; box-sizing: border-box;
++          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font: 600 calc(14 * var(--u)) sans-serif; color: #e9dcc0; text-shadow: 0 1px 2px #000; }
++  #panel *, #ptabs *, #pcard * { box-sizing: border-box; }
++  body.touch.ingame.phonepanel:not(.modal) #panel { display: block; right: 0; top: 0; width: calc(470 * var(--u)); height: 100vh; pointer-events: none; }
++  body.touch.ingame.phonepanel:not(.modal):not(.sidepanel) #ptabs { display: flex; flex-direction: column; gap: calc(6 * var(--u)); right: calc(474 * var(--u)); top: calc(48 * var(--u)); }
++  body.phonepanel #tbar, body.phonepanel #padtoggle, body.phonepanel #hud, body.phonepanel #lootlist, body.phonepanel #bagbtn, body.phonepanel #herobtn { display: none !important; }
++  body.otherpanel #ptabs { right: calc(289 * var(--u)) !important; }
++  .pbtn { display: flex; align-items: center; justify-content: center; height: calc(42 * var(--u)); padding: 0 calc(10 * var(--u)); touch-action: none; pointer-events: auto;
++          font: 600 calc(15 * var(--u)) sans-serif; color: #f3d892; text-shadow: 0 1px 2px #000; border: calc(1.5 * var(--u)) solid #8a6c36; border-radius: calc(5 * var(--u)); background: linear-gradient(#3a3027, #1b1613); }
++  .pbtn.go { background: linear-gradient(#a8362a, #5a130e); border-color: #e0a94f; color: #fff; }
++  .pbtn.on, .pbtn:active { filter: brightness(1.5); }
++  #ptabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(3 * var(--u)); width: calc(62 * var(--u)); height: calc(64 * var(--u)); padding: 0;
++          touch-action: none; font: 600 calc(11.5 * var(--u)) sans-serif; color: #b8a57c; border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); background: linear-gradient(#2c2620, #13100e); }
++  #ptabs svg, #bagbtn svg, #herobtn svg, #notes svg { width: calc(25 * var(--u)); height: calc(25 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
++  #ptabs button.on { color: #ffe6a8; border-color: #e6bd62; background: linear-gradient(#5a4520, #2c1f0d); }
++  .points #ptabs [data-tab="67"]::after, #herobtn::after { content: '!'; position: absolute; right: calc(-5 * var(--u)); top: calc(-7 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u));
++          border-radius: 50%; background: #d3271b; color: #fff; font: 700 calc(13 * var(--u))/calc(20 * var(--u)) sans-serif; text-align: center; }
++  #ptitle { position: absolute; left: 0; right: 0; top: calc(9 * var(--u)); text-align: center; font-size: calc(17 * var(--u)); color: #f3d892; }
++  #pclose { position: absolute; right: calc(6 * var(--u)); top: calc(3 * var(--u)); width: calc(44 * var(--u)); height: calc(40 * var(--u)); padding: 0; font-size: calc(22 * var(--u)); }
++  body.otherpanel #ptitle, body.otherpanel #pbag, body.otherpanel #phero, body.heropanel #pbag, body.bagpanel #phero { display: none; }
++  #pfill, #pexp { position: absolute; overflow: hidden; height: calc(23 * var(--u)); background: #0b0b0e; border: calc(1.5 * var(--u)) solid #6b5530; border-radius: calc(4 * var(--u)); }
++  #pfill { left: calc(79 * var(--u)); top: calc(367 * var(--u)); width: calc(312 * var(--u)); }
++  #pfill i, #pexp i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(#caa044, #7a5412); }
++  #pfill.full i { background: linear-gradient(#e0442f, #7c160c); }
++  #pfill b, #pexp b { position: absolute; inset: 0; text-align: center; font-size: calc(12.5 * var(--u)); line-height: calc(20 * var(--u)); color: #fff; }
++  #pzen { position: absolute; left: calc(79 * var(--u)); top: calc(409 * var(--u)); display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(16 * var(--u)); color: #ffe45c; }
++  #pzen::before { content: ''; width: calc(17 * var(--u)); height: calc(17 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff2a8, #d79a1c 60%, #7a4d08); }
++  #psort { position: absolute; right: calc(79 * var(--u)); top: calc(397 * var(--u)); min-width: calc(130 * var(--u)); }
++  /* The hero's page. */
++  #phero { position: absolute; left: calc(16 * var(--u)); right: calc(16 * var(--u)); top: calc(48 * var(--u)); bottom: calc(20 * var(--u)); font-weight: 500; }
++  #pwho { line-height: 1.25; font-size: calc(13.5 * var(--u)); }
++  #pwho b { display: block; font-size: calc(20 * var(--u)); color: #8fb6ff; }
++  #pexp { right: 0; top: calc(4 * var(--u)); width: calc(200 * var(--u)); }
++  #pexp i { background: linear-gradient(#9b5be0, #4d2288); }
++  #pfree { position: absolute; right: 0; top: calc(33 * var(--u)); font-size: calc(16 * var(--u)); color: #8fb6ff; }
++  #pfree b { color: #fff; font-size: calc(19 * var(--u)); }
++  #pstats { position: absolute; left: 0; right: 0; top: calc(64 * var(--u)); display: grid; gap: calc(7 * var(--u)); }
++  #pstats > div { display: flex; align-items: center; gap: calc(8 * var(--u)); min-height: calc(76 * var(--u)); padding: 0 calc(10 * var(--u)); background: rgba(10, 9, 9, .66); border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); }
++  #pstats p { flex: 1; margin: 0; font-size: calc(12 * var(--u)); line-height: 1.3; color: #c9bda2; }
++  #pstats p b { display: block; font-size: calc(17 * var(--u)); color: #f3d892; }
++  #pstats strong { font-size: calc(21 * var(--u)); color: #fff; }
++  #pstats .pbtn { width: calc(46 * var(--u)); padding: 0; visibility: hidden; }
++  .points #pstats .pbtn { visibility: visible; }
++  /* What is known about the item that was tapped. */
++  body.touch.ingame.bagpanel.pcard:not(.modal) #pcard { display: flex; flex-direction: column; width: calc(268 * var(--u)); max-height: calc(424 * var(--u)); top: calc(48 * var(--u)); padding: calc(11 * var(--u));
++          background: linear-gradient(rgba(24, 20, 18, .96), rgba(12, 10, 10, .97)); border: calc(1.5 * var(--u)) solid #7d6231; border-radius: calc(9 * var(--u)); }
++  #pcard .text { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; font-weight: 500; line-height: 1.32; }
++  #pcard p { margin: 0; }
++  #pcard p.gap { height: calc(6 * var(--u)); }
++  #pcard p.bold { font-weight: 700; }
++  #pcard p.name { font-size: calc(17 * var(--u)); padding-right: calc(30 * var(--u)); }
++  #pcard .worn { margin-top: calc(7 * var(--u)); padding-top: calc(7 * var(--u)); border-top: 1px solid #6b5530; font-size: calc(12.5 * var(--u)); opacity: .85; }
++  #pcard .buttons { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)); margin-top: calc(9 * var(--u)); }
++  #pcard .buttons:empty { display: none; }
++  #pcard .buttons .pbtn { flex: 1 1 40%; }
++  #pcard .buttons .go { flex: 1 1 100%; }
++  #pcard .shut { position: absolute; right: calc(4 * var(--u)); top: calc(4 * var(--u)); width: calc(34 * var(--u)); height: calc(34 * var(--u)); border: 0; background: none; font-size: calc(20 * var(--u)); }
++  /* The bag and the hero are always at hand; the bag shows how full it is. */
++  body.touch.ingame:not(.menu) #bagbtn, body.touch.ingame.points:not(.menu) #herobtn { display: flex; align-items: center; justify-content: center; top: 1vh; right: 11.5vh; width: 9.5vh; height: 8.5vh; padding: 0 0 1.6vh; z-index: 2;
++          color: #e9c77a; background: url(touch/button.png) center / 100% 100% no-repeat; border: 0; }
++  body.touch.ingame.points:not(.menu) #herobtn { right: 22vh; padding: 0; }
++  #herobtn::after { right: 0; top: 0; }
++  #bagbtn b { position: absolute; left: 0; right: 0; bottom: .7vh; font: 700 2.1vh sans-serif; color: #fff; text-align: center; }
++  #bagbtn i { position: absolute; left: 12%; right: 12%; bottom: 0; height: .7vh; border-radius: 1vh; background: linear-gradient(90deg, #e9c77a var(--part, 0%), rgba(0, 0, 0, .7) var(--part, 0%)); }
++  .bagfull #bagbtn { color: #ff6a4d; filter: drop-shadow(0 0 .8vh #ff3b1d); }
++  .bagfull #bagbtn b { color: #ffb09e; }
++  .bagfull #bagbtn i { background: #ff3b1d; }
++  /* The messages of the game, each with a picture of what it is about. */
++  body.touch.ingame #notes { display: flex; flex-direction: column; align-items: flex-start; gap: calc(5 * var(--u)); left: calc(8 * var(--u)); top: calc(100 * var(--u)); max-width: calc(330 * var(--u)); pointer-events: none; z-index: 2; }
++  #notes div { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)) calc(7 * var(--u)); font-size: calc(14 * var(--u)); line-height: 1.25; color: #e8e2d2;
++          background: rgba(12, 10, 10, .78); border-left: calc(3 * var(--u)) solid #6f8fd0; border-radius: calc(5 * var(--u)); transition: opacity .4s; animation: note .18s ease-out; }
++  #notes div.gone { opacity: 0; }
++  @keyframes note { from { opacity: 0; transform: translateX(-12px); } }
++  #notes svg { flex: none; width: calc(23 * var(--u)); height: calc(23 * var(--u)); color: #9db8ee; }
++  #notes .exp { border-color: #9b5be0; } #notes .exp svg { color: #c79bff; }
++  #notes .item { border-color: #3fae62; } #notes .item svg { color: #6fe08f; }
++  #notes .zen { border-color: #d79a1c; } #notes .zen svg { color: #ffe45c; }
++  #notes .map { border-color: #e9c77a; } #notes .map svg { color: #e9c77a; }
++  #notes .warn { border-color: #e0a13a; } #notes .warn svg { color: #ffc65c; }
++  #notes .bag { border-color: #ff3b1d; background: rgba(74, 14, 8, .88); font-weight: 700; } #notes .bag svg { color: #ff8a70; }
++  body.touch.ingame:not(.baropen) #tbar { display: none; }
++  body.touch.ingame.baropen:not(.menu) #tbar { right: 33vh; }
++  body.touch.ingame #tbar [data-key="KeyV"] { display: none; }
+   #lost { display: none; position: fixed; inset: 0; z-index: 6; align-items: center; justify-content: center;
+           background: rgba(0, 0, 0, .75); }
+   body.lost #lost { display: flex; }
+@@ -237,6 +323,32 @@
+   <button data-tap="KeyP">Ver party</button>
+   <button data-tap="KeyG">Ver guild</button>
+ </div>
++<button id="bagbtn" aria-label="Bag"><svg viewBox="0 0 24 24"><path d="M7 9V7a5 5 0 0 1 10 0v2M4 9h16l1 12H3z"/><path d="M9 13h6"/></svg><b></b><i></i></button>
++<button id="herobtn" aria-label="Character"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 4-8 8-8s8 3 8 8"/></svg></button>
++<div id="panel">
++  <div id="ptitle"></div>
++  <button id="pclose" class="pbtn" data-press="1000" aria-label="Close">✕</button>
++  <div id="pbag">
++    <div id="pfill"><i></i><b></b></div>
++    <div id="pzen"></div>
++    <button id="psort" class="pbtn" data-press="7000">Sort</button>
++  </div>
++  <div id="phero">
++    <div id="pwho"><b></b><span></span></div>
++    <div id="pexp"><i></i><b></b></div>
++    <div id="pfree"></div>
++    <div id="pstats"></div>
++  </div>
++</div>
++<div id="notes"></div>
++<div id="ptabs">
++  <button data-tab="86"><svg viewBox="0 0 24 24"><path d="M7 9V7a5 5 0 0 1 10 0v2M4 9h16l1 12H3z"/><path d="M9 13h6"/></svg><span>Bag</span></button>
++  <button data-tab="67"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 4-8 8-8s8 3 8 8"/></svg><span>Char</span></button>
++  <button data-tab="0"><svg viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 9-13h-6z"/></svg><span>Skills</span></button>
++  <button data-tab="80"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M15 14c4 0 7 2 7 6"/></svg><span>Party</span></button>
++  <button data-tab="77"><svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg><span>Maps</span></button>
++</div>
++<div id="pcard"><button class="pbtn shut" data-press="9000" aria-label="Close">✕</button><div class="text"></div><div class="buttons"></div></div>
+ <div id="toast"></div>
+ <div id="skillpick"><span id="skillhint"></span><div class="grid"></div></div>
+ <div id="textbar">
+@@ -377,7 +489,23 @@ const WORDS = [
+   ["Account", "Konts", "Аккаунт"],
+   ["User name", "Lietotājvārds", "Имя пользователя"],
+   ["Sound", "Skaņa", "Звук"],
+-  ["Music", "Mūzika", "Музыка"]
++  ["Music", "Mūzika", "Музыка"],
++  ["Wear", "Uzvilkt", "Надеть"],
++  ["Take off", "Novilkt", "Снять"],
++  ["Use", "Lietot", "Использовать"],
++  ["Buy", "Pirkt", "Купить"],
++  ["Sell", "Pārdot", "Продать"],
++  ["Put away", "Nolikt glabāt", "Убрать на склад"],
++  ["Put in", "Ielikt", "Положить"],
++  ["Take", "Paņemt", "Взять"],
++  ["Drop", "Nomest", "Бросить"],
++  ["Repair", "Labot", "Починить"],
++  ["Sort", "Sakārtot", "Упорядочить"],
++  ["FULL", "PILNA", "ПОЛНА"],
++  ["Free points", "Brīvie punkti", "Свободные очки"],
++  ["Experience", "Pieredze", "Опыт"],
++  ["Party", "Komanda", "Группа"],
++  ["Close", "Aizvērt", "Закрыть"]
+ ];
+ let language = (/(?:^|; )mu_lang=(en|lv|ru)(?:;|$)/.exec(document.cookie) || [])[1]
+   || (/^(lv|ru)\b/i.exec(navigator.language) || [])[1] || 'en';
+@@ -1087,7 +1215,7 @@ function startTouchControls() {
+   layer.addEventListener('touchcancel', release, { passive: false });
+ 
+   // Botones: el apretón no saca el foco (si no, se cierra el teclado del chat).
+-  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #loot, #skillpick, #social';
++  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #loot, #skillpick, #social, #bagbtn, #herobtn, #ptabs button, .pbtn';
+   for (const element of document.querySelectorAll(controls))
+     element.addEventListener('pointerdown', (e) => e.preventDefault());
+   // Sostener: `down` al apoyar el dedo, `up` al levantarlo (o si se va del botón).
+@@ -1330,6 +1458,149 @@ function startTouchControls() {
+     drawSkills();
+   };
+ 
++  // The panels (TouchPanel.cpp).  muPanel gets, several times a second, a line
++  // for each thing: K the panel, B the bag, P the free points, I/L/W what is
++  // known about an item, C a text of the hero's page.  A button is a number
++  // that the game takes from muPanelPressed.
++  {
++    const press = (code) => (Module.muPanelPressed = Module.muPanelPressed || []).push(code);
++    const get = (id) => document.getElementById(id);
++    const card = get('pcard'), cardText = card.querySelector('.text'), cardButtons = card.querySelector('.buttons'), stats = get('pstats');
++    const COLORS = ['#fff', '#80b3ff', '#ff4a35', '#ffcc1a', '#4dff8c', '#fff', '#ff5cff'];
++    const MAIN = { wear: 'Wear', off: 'Take off', use: 'Use', buy: 'Buy', sell: 'Sell', store: 'Put away', put: 'Put in', take: 'Take' };
++    const number = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
++    const set = (element, text) => { if (element.textContent !== text) element.textContent = text; };
++    // A press counts when the finger goes up on the button.
++    const onTap = (element, act) => {
++      element.addEventListener('pointerdown', (e) => { e.preventDefault(); element.classList.add('on'); });
++      for (const type of ['pointerleave', 'pointercancel']) element.addEventListener(type, () => { if (!element.classList.contains('keep')) element.classList.remove('on'); });
++      element.addEventListener('pointerup', () => { if (!element.classList.contains('keep')) element.classList.remove('on'); act(); });
++    };
++    const button = (text, code, main) => {
++      const b = document.createElement('button');
++      b.className = main ? 'pbtn go' : 'pbtn'; b.textContent = word(text);
++      onTap(b, () => press(code));
++      return b;
++    };
++    for (const b of document.querySelectorAll('[data-press]')) onTap(b, () => press(Number(b.dataset.press)));
++    onTap(get('bagbtn'), () => tapKey('KeyV'));
++    onTap(get('herobtn'), () => tapKey('KeyC'));
++    for (const b of document.querySelectorAll('#ptabs button')) onTap(b, () => {
++      const key = Number(b.dataset.tab);
++      if (key) { if (!b.classList.contains('here')) press(2000 + key); }
++      else { press(1000); document.body.classList.add('picking'); }
++    });
++    for (let i = 0; i < 4; ++i) {
++      const row = document.createElement('div'), about = document.createElement('p'), value = document.createElement('strong');
++      about.append(document.createElement('b'), document.createElement('span'));
++      row.append(about, value, button('+1', 8001 + i * 100, true), button('+10', 8010 + i * 100), button('+50', 8050 + i * 100));
++      stats.append(row);
++    }
++    // A message that comes again counts up in its place, and there is one line
++    // for the experience; four at a time are enough.
++    const PICTURES = {"exp": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.200l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z\"/></svg>", "item": "<svg viewBox=\"0 0 24 24\"><path d=\"M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11\"/></svg>", "zen": "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 8h6l-6 8h6\"/></svg>", "warn": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 3 2 21h20zM12 10v5M12 18v.5\"/></svg>", "info": "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7v.5\"/></svg>", "map": "<svg viewBox=\"0 0 24 24\"><path d=\"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16\"/></svg>", "bag": "<svg viewBox=\"0 0 24 24\"><path d=\"M7 9V7a5 5 0 0 1 10 0v2M4 9h16l1 12H3z\"/><path d=\"M9 13h6\"/></svg>"};
++    const notes = get('notes');
++    const often = new Map();   // what is said at every blow or kill is not said all the time
++    const note = (kind, text) => {
++      if (kind === 'info') {
++        const seen = often.get(text) || { times: 0, at: 0 }, now = Date.now();
++        if (now - seen.at > 60000) seen.times = 0;
++        often.set(text, seen);
++        if (seen.times >= 3) return;
++        seen.times += 1; seen.at = now;
++      }
++      let row = [...notes.children].find((r) => !r.classList.contains('gone') && (r.text === text || (kind === 'exp' && r.className === 'exp')));
++      if (row) { row.times = row.text === text ? row.times + 1 : 1; clearTimeout(row.timer); }
++      else {
++        row = document.createElement('div'); row.className = kind; row.times = 1;
++        row.innerHTML = PICTURES[kind] || PICTURES.info; row.append(document.createElement('span'));
++        notes.append(row);
++        while (notes.children.length > 4) notes.firstElementChild.remove();
++      }
++      row.text = text;
++      set(row.lastElementChild, text + (row.times > 1 && kind !== 'exp' ? '  ×' + row.times : ''));
++      row.timer = setTimeout(() => { row.classList.add('gone'); setTimeout(() => row.remove(), 450); }, (kind === 'exp' ? 2000 : 3000) + text.length * 45);
++    };
++    let last = '', lastCard = '';
++    Module.muPanel = (text) => {
++      const exp = hud.exp || 0;
++      if (text + exp === last) return;
++      last = text + exp;
++      let kind = '', side = 0, modal = 0, used = 0, full = 0, zen = 0, points = 0;
++      const item = [], hero = [];
++      for (const line of text.split('\n')) {
++        const part = line.split('\t');
++        switch (part[0]) {
++          case 'K': kind = part[1]; side = Number(part[2]); modal = Number(part[3]); break;
++          case 'B': used = Number(part[1]); full = Number(part[2]); zen = part[3]; break;
++          case 'P': points = Number(part[1]); break;
++          case 'I': case 'L': case 'W': item.push(part); break;
++          case 'N': note(part[2], part[3]); break;
++          case 'C': hero.push({ y: Number(part[1]), x: Number(part[2]), text: part[3].trim() }); break;
++        }
++      }
++      const on = (name, yes) => document.body.classList.toggle(name, !!yes);
++      on('phonepanel', kind); on('bagpanel', kind === 'bag'); on('heropanel', kind === 'hero'); on('otherpanel', kind === 'other');
++      on('sidepanel', side); on('modal', kind && modal); on('points', points > 0); on('bagfull', full); on('pcard', item.length);
++      set(get('bagbtn').querySelector('b'), full ? word('FULL') : used + '/64');
++      get('bagbtn').style.setProperty('--part', (used / 0.64) + '%');
++      if (!kind) { lastCard = ''; return; }
++      document.body.classList.remove('picking');
++      const here = kind === 'bag' ? '86' : kind === 'hero' ? '67' : '';
++      for (const b of document.querySelectorAll('#ptabs button')) { b.classList.toggle('here', b.dataset.tab === here); b.classList.toggle('keep', b.dataset.tab === here); b.classList.toggle('on', b.dataset.tab === here); }
++      set(get('ptitle'), word(kind === 'bag' ? 'Bag' : 'Character'));
++      if (kind === 'bag') {
++        get('pfill').classList.toggle('full', !!full);
++        get('pfill').firstElementChild.style.width = (used / 0.64) + '%';
++        set(get('pfill').lastElementChild, word('Bag') + ' ' + used + ' / 64' + (full ? '  ·  ' + word('FULL') : ''));
++        set(get('pzen'), number(zen));
++        const key = JSON.stringify(item);
++        if (item.length && key !== lastCard) showCard(item, side);
++        lastCard = key;
++      }
++      if (kind === 'hero') showHero(hero, points, exp);
++    };
++    const showCard = (item, side) => {
++      const [, main, drop, repair] = item[0];
++      cardText.textContent = ''; cardButtons.textContent = '';
++      let box = cardText, named = false, gap = true;
++      for (const [type, color, bold, text] of item.slice(1)) {
++        if (type === 'W') { box = document.createElement('div'); box.className = 'worn'; cardText.append(box); gap = true; continue; }
++        const p = document.createElement('p'), empty = !text.trim();
++        if (empty && gap) continue;
++        gap = empty;
++        if (empty) p.className = 'gap';
++        else {
++          p.textContent = text.trim(); p.style.color = COLORS[color] || '#fff';
++          if (bold === '1') p.className = box === cardText && !named ? 'name' : 'bold';
++          if (bold === '1') named = true;
++        }
++        box.append(p);
++      }
++      if (MAIN[main]) cardButtons.append(button(MAIN[main], main === 'sell' ? 5000 : 3000, true));
++      if (drop === '1') cardButtons.append(button('Drop', 4000));
++      if (repair === '1') cardButtons.append(button('Repair', 6000));
++      // Next to the panel, or over what is beside the bag if there is no room.
++      const unit = innerHeight / 480, right = 470 + (side || 72) + 6;
++      card.style.right = Math.max(0, Math.min(right * unit, innerWidth - 272 * unit)) + 'px';
++      cardText.scrollTop = 0;
++    };
++    const showHero = (lines, points, exp) => {
++      const at = (y, x) => (lines.find((l) => l.y === y && (x === undefined || l.x === x)) || { text: '' }).text;
++      set(get('pwho').firstElementChild, at(12));
++      set(get('pwho').lastElementChild, at(22).replace(/^\(|\)$/g, '') + '  ·  ' + at(60, 14) + '  ·  ' + at(60, 102));
++      get('pexp').firstElementChild.style.width = (exp * 100) + '%';
++      set(get('pexp').lastElementChild, word('Experience') + ' ' + (exp * 100).toFixed(1) + ' %');
++      get('pfree').innerHTML = '';
++      if (points > 0) { const b = document.createElement('b'); b.textContent = points; get('pfree').append(word('Free points') + ': ', b); }
++      [...stats.children].forEach((row, i) => {
++        const top = 120 + 60 * i, [name, value] = at(top).split(/:\s*/);
++        set(row.querySelector('p b'), name || ''); set(row.querySelector('strong'), value || '');
++        set(row.querySelector('p span'), lines.filter((l) => l.y > top && l.y < (i < 3 ? top + 60 : 500)).map((l) => l.text).join('  ·  '));
++      });
++    };
++  }
++
+   // Teclado: el foco al <input> lo saca (tiene que ser en el pointerup: es lo
+   // que el navegador cuenta como gesto).
+   let sent = '', keyboardAuto = false;
+diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
+index 8500e00..fba9807 100644
+--- a/client/src/platform/input/Cursor_Render.cpp
++++ b/client/src/platform/input/Cursor_Render.cpp
+@@ -2,6 +2,7 @@
+ // Cursor_Render.cpp
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "render/Gfx.h"
+ #include "globals.h"
+ #include "functions.h"
+@@ -31,7 +32,7 @@
+ // una entidad válida in-game; acá Hero=NULL en login si aún no se asignó.
+ // IDA: RenderCursor
+ void __cdecl Cursor_Render(void) {
+-    if (TouchControls_CursorHidden()) return;
++    if (TouchControls_CursorHidden() || TouchPanel::Shown() != TouchPanel::Kind::None) return;
+     GL_SetBlendSrcOver('\x01');  // EnableAlphaTest(1)
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+ 
+diff --git a/client/src/platform/input/Input_WndProc.cpp b/client/src/platform/input/Input_WndProc.cpp
+index ec906ce..9b2d765 100644
+--- a/client/src/platform/input/Input_WndProc.cpp
++++ b/client/src/platform/input/Input_WndProc.cpp
+@@ -3,6 +3,7 @@
+ // IDA: WndProc (0x004149D0), segunda pasada del dispatch (mouse/IME) y WM_CHAR.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/SkinWindow.h"
+ #include "ui/EmoteMenu.h"
+ #include "platform/IInput.h"
+@@ -79,8 +80,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+             // En pantalla ancha, sobre los costados la columna sale de 0..639
+             // (negativa o mayor): se guarda con signo.
+             DWORD sh = gWindow.GetHeight() ? gWindow.GetHeight() : 480;
+-            MouseX = (DWORD)gWindow.UiXFromPixel(event.x);
+-            MouseY = ((DWORD)event.y * 480) / sh;
++            TouchPanel::MapMouse(gWindow.UiXFromPixel(event.x), (int)(((DWORD)event.y * 480) / sh));
+         }
+         gCamera3D.Drag(event.x, event.y);
+         break;
+@@ -88,7 +88,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+     case Platform::InputEventType::LeftDown:   // 0x201
+         MouseLButtonPop = 0;                    // cancelar "dialog close" anterior
+         if (MouseLButton == 0) {
+-            MouseLButtonPush = 1;                // g_ClickFlag = 1
++            if (!TouchPanel::HoldTap()) MouseLButtonPush = 1;   // g_ClickFlag = 1
+             TouchControls_WorldTap();
+         }
+         MouseLButton = 1;                    // g_DblClickPending = 1
+@@ -99,7 +99,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+     case Platform::InputEventType::LeftUp:     // 0x202
+         // On a touch screen a short tap may be over before the next input tick
+         // saw it, and letting go of a dragged item is what drops it.
+-        if (TouchControls_DropOnRelease())
++        if (TouchControls_DropOnRelease() || TouchPanel::ReleaseTap())
+             MouseLButtonPush = 1;
+         else if (!gWindow.IsTouchHud())
+             MouseLButtonPush = 0;                    // g_ClickFlag = 0
+@@ -121,7 +121,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+         if (!gWindow.IsTouchHud()) break;
+         MouseLButtonPop = 0;
+         TouchControls_DoubleTap();
+-        if (MouseLButton == 0) { MouseLButtonPush = 1; TouchControls_WorldTap(); }
++        if (MouseLButton == 0) { if (!TouchPanel::HoldTap()) MouseLButtonPush = 1; TouchControls_WorldTap(); }
+         MouseLButton = 1;
+         DAT_055ca03c = MouseX;
+         DAT_055ca040 = MouseY;
+diff --git a/client/src/render/GL_2D.cpp b/client/src/render/GL_2D.cpp
+index 21ef4e6..9c35f02 100644
+--- a/client/src/render/GL_2D.cpp
++++ b/client/src/render/GL_2D.cpp
+@@ -14,6 +14,7 @@
+ //   CameraViewNear / CameraViewFar — near / far clip planes
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "render/Gfx.h"
+ #include "render/BufferedDraw.h"
+ #include "render/Materials.h"
+@@ -143,6 +144,8 @@ GL_DrawTexture(int param_1,float param_2,float param_3,float param_4,float param
+   float10 fVar2;
+   float local_40 [16];
+ 
++  if (TouchPanel::Writing()) return;
++  if (param_10 != '\0') TouchPanel::SlotLens(param_2, param_3, param_4, param_5);
+   if (param_11 != '\0') {
+     fVar2 = Screen_ToGLX(param_2);
+     param_2 = (float)fVar2;
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 6f5fb0a..6065d80 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -126,6 +126,7 @@ void Viewport(int x, int y, int width, int height) {
+     auto& v = RenderState::Mutable().viewport;
+     if (v[0] == x && v[1] == y && v[2] == width && v[3] == height) return;
+     BufferedDraw::Flush();v[0] = x;v[1] = y;v[2] = width;v[3] = height;
++    if (RenderState::HasLens()) RenderState::TouchMatrix();
+     GfxDevice::ApplyViewport(x, y, width, height);
+ }
+ void Clip(int x, int y, int width, int height) {
+diff --git a/client/src/render/HUD_Pass1.cpp b/client/src/render/HUD_Pass1.cpp
+index cb841c9..a17bb02 100644
+--- a/client/src/render/HUD_Pass1.cpp
++++ b/client/src/render/HUD_Pass1.cpp
+@@ -19,6 +19,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/SkinWindow.h"
+ #include "ui/ChaosGuide.h"
+ #include "game/entity/EntityName.h"
+@@ -479,7 +480,10 @@ void Render_HotbarItems3D_(void)
+     // RenderItem3D necesita.  Sin la llamada, la ventana de quest mostraba el
+     // nombre del item ("Scroll of Emperor x 1", que lo dibuja la otra llamada
+     // con a3 = 1 desde sub_403320) pero nunca su modelo.
+-    if (g_csQuest) Quest_RenderRequiredItems((void*)(uintptr_t)g_csQuest, 0, 1, 0);
++    if (g_csQuest) {
++        TouchPanel::Lens lens(TouchPanel::Lens::Which::Other);
++        Quest_RenderRequiredItems((void*)(uintptr_t)g_csQuest, 0, 1, 0);
++    }
+     // DESVIACION 0.97.51: los ítems de la guía de recetas del chaos box.
+     ChaosGuide::Render3D();
+     // DESVIACION 0.97.51: el personaje de la ventana de skins.
+diff --git a/client/src/render/HUD_Pass2.cpp b/client/src/render/HUD_Pass2.cpp
+index a13cb6c..80328fd 100644
+--- a/client/src/render/HUD_Pass2.cpp
++++ b/client/src/render/HUD_Pass2.cpp
+@@ -20,6 +20,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include <cmath>
+ #include <cstring>
+ #include "ui/EmojiPicker.h"
+@@ -217,6 +218,7 @@ extern "C" int __cdecl GetScreenWidth(void);
+ // IDA: GetScreenWidth (0x004CB520)
+ int __cdecl GetScreenWidth(void)
+ {
++    if (TouchPanel::Shown() != TouchPanel::Kind::None) return TouchPanel::Left();
+     // DESVIACION (Fase 4, pantalla ancha): el borde derecho es el de la ventana,
+     // no el del 4:3 de la interfaz (DLL CWideScreen: numW - 190 / numW - 380).
+     if (InventoryOpened) {
+diff --git a/client/src/render/HUD_Pass3.cpp b/client/src/render/HUD_Pass3.cpp
+index 6c41dcd..4e23f54 100644
+--- a/client/src/render/HUD_Pass3.cpp
++++ b/client/src/render/HUD_Pass3.cpp
+@@ -14,6 +14,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "game/entity/EntityName.h"
+ #include "ui/ChatTypes.h"
+ #include "render/Gfx.h"
+@@ -393,10 +394,12 @@ void Render_HudPass_4F6050_(void)
+ 
+     EnableAlphaTest(true);
+     if (InventoryOpened) {
++        TouchPanel::Lens lens(TouchPanel::Lens::Which::Bag);
+         sub_4E38B0((float)((double)InventoryStartX + 15.0),
+                    (float)((double)InventoryStartY + 200.0),
+                    OffsetInventoryItems, 8, 8.0f, 1);
+     }
++    TouchPanel::Lens side(TouchPanel::Lens::Which::Side);
+     if (ShopOpened) {
+         sub_4E38B0((float)((double)dword_7EAA0C8 + 15.0),
+                    (float)((double)dword_7EAA0CC + 50.0),
+diff --git a/client/src/render/HUD_Pass4.cpp b/client/src/render/HUD_Pass4.cpp
+index 4498a15..196106c 100644
+--- a/client/src/render/HUD_Pass4.cpp
++++ b/client/src/render/HUD_Pass4.cpp
+@@ -19,6 +19,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/SkinWindow.h"
+ #include "game/item/ItemGlow.h"
+ #include "render/text/TextCore.h"
+@@ -312,6 +313,11 @@ void Render_QuickButtons_(void)
+     // IDA: FUN_004F5820 compone el panel antes de sus botones compartidos. La
+     // textura inferior del panel alcanza y=433 y, si se dibuja después, cubre
+     // por completo los quads de OK/CANCEL aunque sus hit-tests continúen vivos.
++    const TouchPanel::Kind touchPanel = TouchPanel::Shown();
++    if (PartyOpened == 0) RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
++    if (touchPanel == TouchPanel::Kind::Hero) { TouchPanel::DrawFrame(); TouchPanel::WriteHero(); }
++    {
++    TouchPanel::Lens lens(TouchPanel::Lens::Which::Other);
+     if (HUD_IsGuildCreationRuntime())  RenderGuildCreation(panelStartX, 0);
+ 
+     if (HUD_IsGuildCreationRuntime()) {
+@@ -376,9 +382,10 @@ void Render_QuickButtons_(void)
+         }
+     }
+ 
+-    RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
++    if (PartyOpened != 0) RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
+ 
+-    if (HUD_IsCharacterInfoRuntime())  RenderCharacterInfoWindow(gWindow.PanelOrigin(Ui::Character), 0);
++    const bool heroPanel = HUD_IsCharacterInfoRuntime() && touchPanel == TouchPanel::Kind::None;
++    if (heroPanel)  RenderCharacterInfoWindow(gWindow.PanelOrigin(Ui::Character), 0);
+ 
+     // Boton de cierre del panel de personaje.  IDA sub_4F5820 lo dibuja DESPUES
+     // de RenderCharacterInfoWindow: antes del panel la textura (alcanza y=433)
+@@ -386,7 +393,7 @@ void Render_QuickButtons_(void)
+     // escribe el propio panel este mismo frame; el click lo atiende
+     // CharacterInfo_HitTest en [panelX+25,+49) x [panelY+395,+419).  El texto
+     // es byte_7D3A14C = GlobalText[222] ("Cerrar Info de Personaje (C)").
+-    if (HUD_IsCharacterInfoRuntime()) {
++    if (heroPanel) {
+         float iconX = (float)CharacterInfoStartX + 25.0f;
+         float iconY = (float)CharacterInfoStartY + 395.0f;
+         Gfx::Color3f(1.0f, 1.0f, 1.0f);
+@@ -402,13 +409,20 @@ void Render_QuickButtons_(void)
+     }
+     // DESVIACION: panel H de horarios en la misma columna (se alterna con los anteriores).
+     gEventTimer.RenderPanel();
++    }
+     RenderInventoryWindow();
++    {
++    TouchPanel::Lens side(TouchPanel::Lens::Which::Side);
+     RenderTrade();
+     RenderShopInterface();
+     RenderChaosMix();
+     RenderWarehouse();
+     RenderEventWindow();
++    }
++    {
++    TouchPanel::Lens lens(TouchPanel::Lens::Which::Other);
+     RenderGoldenArcherWindow();
++    }
+     // DESVIACION 0.97.51: la ventana de skins (a la izquierda).
+     SkinWindow::Render();
+     // DESVIACION 0.97.55: carteles, contador y marcador del duelo.
+@@ -420,7 +434,10 @@ void Render_QuickButtons_(void)
+     // Render del panel de quest.  IDA sub_4F5820 L38:
+     // `sub_403F30((_BYTE *)g_csQuest);` entre RenderGoldenArcherWindow y
+     // RenderServerDivision.
++    {
++    TouchPanel::Lens lens(TouchPanel::Lens::Which::Other);
+     Quest_RenderPanel((void*)(uintptr_t)g_csQuest);
++    }
+ 
+     // El drop se despacha sólo desde UpdateWindowsMouse en SIM (IDA).
+     RenderServerDivision();
+diff --git a/client/src/render/HUD_Pass6.cpp b/client/src/render/HUD_Pass6.cpp
+index ec5767e..14d8540 100644
+--- a/client/src/render/HUD_Pass6.cpp
++++ b/client/src/render/HUD_Pass6.cpp
+@@ -30,6 +30,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "platform/Web/WebPage.h"
+ #include "ui/ChaosGuide.h"
+ #include "game/item/ItemGlow.h"
+@@ -160,6 +161,12 @@ void __cdecl sub_4F6420(int, int, int, int)
+     float sx = (float)((double)MouseX - Width  * 0.5);
+     float sy = (float)((double)MouseY - Height * 0.5);
+     ItemGlow::Scope glowScope(picked->Glow);
++    if (TouchPanel::Shown() == TouchPanel::Kind::Bag) {
++        TouchPanel::Lens lens(TouchPanel::Lens::Which::Carried);
++        RenderItem3D(320.0f - Width * 0.5f, 240.0f - Height * 0.5f, Width, Height,
++                     picked->Type, picked->Level, picked->Option1, 0, 1);
++        return;
++    }
+     RenderItem3D(sx, sy, Width, Height,
+                  picked->Type, picked->Level, picked->Option1, 0, 1);
+ }
+@@ -269,11 +276,16 @@ char __cdecl sub_4F5CE0_(void)
+ {
+     HUD_BeginGridPass(0);
+     if (InventoryOpened) {
+-        RenderEquipment3D();
++        {
++            TouchPanel::Lens slots(TouchPanel::Lens::Which::Slots);
++            RenderEquipment3D();
++        }
++        TouchPanel::Lens lens(TouchPanel::Lens::Which::Bag);
+         sub_4E38B0((float)((double)InventoryStartX + 15.0),
+                    (float)((double)InventoryStartY + 200.0),
+                    OffsetInventoryItems, 8, 8.0f, 0);
+     }
++    TouchPanel::Lens side(TouchPanel::Lens::Which::Side);
+     if (ShopOpened) {
+         sub_4E38B0((float)((double)dword_7EAA0C8 + 15.0),
+                    (float)((double)dword_7EAA0CC + 50.0),
+@@ -374,6 +386,18 @@ extern "C" void __cdecl RenderInventoryWindow(void)
+     // (marco en un lugar y casilleros en otro).
+     InventoryStartX = sx;
+     InventoryStartY = 0;
++    if (TouchPanel::Shown() == TouchPanel::Kind::Bag) {
++        // The rest of it is made by the page.
++        TouchPanel::DrawFrame();
++        {
++            TouchPanel::Lens slots(TouchPanel::Lens::Which::Slots);
++            RenderEquipmentBox();
++        }
++        TouchPanel::Lens lens(TouchPanel::Lens::Which::Bag);
++        RenderItemsBoxes((float)sx + 15.0f, 200.0f, (intptr_t)OffsetInventoryItems, 8, 8);
++        BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
++        return;
++    }
+     RenderInventoryInterface(sx, 0, 0);
+     RenderEquipmentBox();
+     // Los casilleros de equipo los procesa sub_4CDC70 (Equipment_SlotHitTest) desde
+@@ -1562,7 +1586,11 @@ extern "C" void __cdecl RenderShopInterface(void)
+                                                  : 0xFF0096FFu;   // -16738561
+             else
+                 m_dwTextColor = 0xFF0000FFu;                      // -16776961
+-            RenderText((int)bx + 10, ty, Buffer, 0, 0, 0);
++            // After the words, which are longer in some languages.
++            SIZE words = {};
++            gFont.MeasureText(gFont.GetTextDC(), GlobalText[239], (int)strlen(GlobalText[239]), &words);
++            const int after = (int)bx - 35 + (int)(words.cx / gWindow.GetScreenRateX()) + 5;
++            RenderText(after > (int)bx + 10 ? after : (int)bx + 10, ty, Buffer, 0, 0, 0);
+         }
+     }
+     // RenderShopInterface (0x4F1F50) no tiene X de cierre propia: la tienda se
+@@ -1911,7 +1939,7 @@ extern "C" void __cdecl RenderWarehouse(void)
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+     const int taxX = dword_7EAA0C8 + 50;    // 310
+     const int taxY = dword_7EAA0CC + 374;   // 374
+-    RenderText(taxX, taxY, GlobalText[266], 0, 0, 0);
++    RenderText(TouchPanel::Side() ? taxX - 35 : taxX, taxY, GlobalText[266], 0, 0, 0);
+ 
+     m_dwTextColor = 0xFF96DCFFu;
+     const unsigned short lvl =
+diff --git a/client/src/render/RenderState.cpp b/client/src/render/RenderState.cpp
+index bc2eb68..e8ccd88 100644
+--- a/client/src/render/RenderState.cpp
++++ b/client/src/render/RenderState.cpp
+@@ -14,6 +14,7 @@ Gfx::Matrix mode=Gfx::Matrix::ModelView;
+ std::uint64_t matrixRevision=1,materialRevision=1,mvpRevision=0;
+ float mvp[16]{};
+ bool stackError=false;
++struct { float scale=1,x=0,y=0;bool on=false; } lens;
+ struct Saved { unsigned mask;Fixed fixed; };
+ std::vector<Saved> attributes;
+ 
+@@ -39,6 +40,7 @@ void MultiplyCurrent(const double* m) {
+ const Fixed& Get() { return state; }
+ Fixed& Mutable() { return state; }
+ std::uint64_t MatrixRevision() { return matrixRevision; }
++void TouchMatrix() { Changed(); }
+ std::uint64_t MaterialRevision() { return materialRevision; }
+ void TouchMaterial() { ++materialRevision; }
+ 
+@@ -87,9 +89,19 @@ void Perspective(double fovy,double aspect,double zNear,double zFar) {
+     MultiplyCurrent(m);
+ }
+ const float* Top(Gfx::Matrix which) { const auto& s=stacks[static_cast<int>(which)];return s.m[s.top].data(); }
++void SetLens(float scale,float x,float y) { lens={scale,x,y,scale!=1||x!=0||y!=0};Changed(); }
++bool HasLens() { return lens.on; }
+ const float* ModelViewProjection() {
+     if(mvpRevision!=matrixRevision) {
+         Multiply(Top(Gfx::Matrix::Projection),Top(Gfx::Matrix::ModelView),mvp);mvpRevision=matrixRevision;
++        if(lens.on) {
++            const auto* v=state.viewport;
++            const float moveX=2*(lens.scale*v[0]+lens.x-v[0])/v[2]+lens.scale-1,moveY=2*(lens.scale*v[1]+lens.y-v[1])/v[3]+lens.scale-1;
++            for(int c=0;c<4;++c) {
++                mvp[c*4]=mvp[c*4]*lens.scale+mvp[c*4+3]*moveX;
++                mvp[c*4+1]=mvp[c*4+1]*lens.scale+mvp[c*4+3]*moveY;
++            }
++        }
+     }
+     return mvp;
+ }
+diff --git a/client/src/render/RenderState.h b/client/src/render/RenderState.h
+index a201c8d..8dd91c6 100644
+--- a/client/src/render/RenderState.h
++++ b/client/src/render/RenderState.h
+@@ -40,6 +40,7 @@ inline bool Enabled(Gfx::Cap cap) { return Get().caps[CapIndex(cap)]; }
+ 
+ // Revisiones: cambian cada vez que se modifica algo que viaja como uniform.
+ std::uint64_t MatrixRevision();
++void TouchMatrix();
+ std::uint64_t MaterialRevision();
+ void TouchMaterial();
+ 
+@@ -59,6 +60,10 @@ void Perspective(double fovy,double aspect,double zNear,double zFar);
+ const float* Top(Gfx::Matrix which);
+ // Proyección × modelview, recalculada sólo cuando cambia alguna.
+ const float* ModelViewProjection();
++// What is drawn from now on goes scale times bigger and moved by (x, y) pixels
++// of the window, from its lower left corner; 1, 0, 0 is as always.
++void SetLens(float scale,float x,float y);
++bool HasLens();
+ 
+ // glRasterPos: transforma el punto con las matrices actuales y el viewport.
+ void SetRasterPosition(float x,float y,float z);
+diff --git a/client/src/render/Render_LegacyLinker.cpp b/client/src/render/Render_LegacyLinker.cpp
+index f73cc84..a4c64d5 100644
+--- a/client/src/render/Render_LegacyLinker.cpp
++++ b/client/src/render/Render_LegacyLinker.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "assets/model/ModelTypes.h"
+ #include "render/ResourceTables.h"
+ #include "render/MaterialVisuals.h"
+@@ -166,6 +167,7 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+ void __cdecl RenderItem3D(float sx, float sy, float Width, float Height,
+                            int Type, int Level, int Option1, int ExtOption, bool PickUp)
+ {
++    TouchPanel::SlotLens(sx, sy, Width, Height);
+     const std::vector<Ui::Cover::Area> covers = (PickUp || RenderState::Get().clip[2] != 0)
+         ? std::vector<Ui::Cover::Area>() : Ui::Cover::Floating();
+     if (covers.empty()) { RenderItem3DBody(sx, sy, Width, Height, Type, Level, Option1, ExtOption, PickUp); return; }
+diff --git a/client/src/scenes/Scene_MapTick.cpp b/client/src/scenes/Scene_MapTick.cpp
+index 2ec5184..8db4de7 100644
+--- a/client/src/scenes/Scene_MapTick.cpp
++++ b/client/src/scenes/Scene_MapTick.cpp
+@@ -9,6 +9,7 @@
+ // based on boundary conditions.
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ 
+ 
+ // Scene_MapTick — Scene_MapTick
+@@ -65,6 +66,11 @@ void Scene_MapTick(void)
+       static_cast<BYTE*>(pvVar3)[0x584] = 1;
+       HashTable_Insert(&MAIN_HASH_CLASS,pvVar3,puVar5);
+     }
++    if (TouchPanel::Shown() == TouchPanel::Kind::Bag) {
++      float x, y;
++      TouchPanel::Finger(x, y);
++      RenderRepairInfo((void*)(uintptr_t)(DWORD)(int)x,(int)y - 20,(void*)(uintptr_t)CheckInventory);
++    } else
+     RenderRepairInfo((void*)(uintptr_t)DAT_07ea840c,(int)DAT_07ea8408,(void*)(uintptr_t)CheckInventory);
+     puVar5 = (undefined4*)CharacterMachine;
+   }
+diff --git a/client/src/ui/ChaosGuide.cpp b/client/src/ui/ChaosGuide.cpp
+index 225626c..dab705e 100644
+--- a/client/src/ui/ChaosGuide.cpp
++++ b/client/src/ui/ChaosGuide.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/ChaosGuide.h"
+ #include "ui/ChaosStation.h"
+ #include "ui/UIState.h"
+@@ -73,7 +74,10 @@ void Refresh()
+ 
+ int ItemType(int section, int index) { return GetItemIndex(section, index); }
+ 
+-int PanelX() { return gWindow.PanelOrigin(Ui::ChaosGuide); }
++int PanelX() {
++    return TouchPanel::Shown() == TouchPanel::Kind::Bag ? TouchPanel::Left() - TouchPanel::SideWidth - Ui::ChaosGuide.width - 4
++                                                         : gWindow.PanelOrigin(Ui::ChaosGuide);
++}
+ int ChaosX() { return gWindow.PanelOrigin(Ui::Chaos); }
+ 
+ bool Inside(int x, int y, int w, int h)
+diff --git a/client/src/ui/Chat_Log.cpp b/client/src/ui/Chat_Log.cpp
+index e5dcf73..82cf23c 100644
+--- a/client/src/ui/Chat_Log.cpp
++++ b/client/src/ui/Chat_Log.cpp
+@@ -1,6 +1,7 @@
+ // Chat_Log.cpp
+ 
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "ui/ChatListBox.h"
+ #include "render/text/TextCore.h"
+ #include "platform/Text.h"
+@@ -56,6 +57,9 @@ void __cdecl UIChatLogWindow_AddText(const char* label, const char* msg, int mod
+         }
+     }
+ 
++    if (!strcmp(label, "") || !strcmp(label, "ERROR"))
++        if (TouchPanel::Note(msg, mode)) return;
++
+     // ── 2. Reset the periodic scroll timer ────────────────────────────────────
+     DAT_00559ce4 = 0x96;   // Sound_Countdown2 will next fire 150 frames from now
+ 
+diff --git a/client/src/ui/RenderItemInfo.cpp b/client/src/ui/RenderItemInfo.cpp
+index 0fd6043..4f16e74 100644
+--- a/client/src/ui/RenderItemInfo.cpp
++++ b/client/src/ui/RenderItemInfo.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "game/item/ItemGlow.h"
+ #include "game/item/RightClickMove.h"
+ #include "platform/GuardedOperation.h"
+@@ -393,6 +394,8 @@ static void RII_Change(const char* what, int now, int then)
+     if (now != then) RII_ADD(now > then ? 4 : 2, 1, "%s %+d", OwnText(what), now - then);
+ }
+ 
++static bool s_boxToPage = false;   // the page shows it: only fill in the lines
++static int  s_boxLines = 0;
+ static void RII_Compare(const ITEM* item, const ITEM* worn)
+ {
+     const int first = TextNum;
+@@ -739,7 +742,9 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     const int h = sz.cy * DAT_07eaa158 / 2 + sz.cy * (TextNum - DAT_07eaa158);
+     int y = sy - (int)((float)h / gWindow.GetScreenRateY());
+     if (y < 0) y = sy + 20 * p->Height;
+-    CharMenu_RenderTextList(sx, y, TextNum < 30 ? TextNum : 30, 0, 2, 1);
++    s_boxLines = TextNum < 30 ? TextNum : 30;
++    if (s_boxToPage) return;
++    CharMenu_RenderTextList(sx, y, s_boxLines, 0, 2, 1);
+ }
+ #undef RII_ADD
+ #undef RII_TXT
+@@ -790,6 +795,22 @@ void __cdecl RenderItemInfo(void* param_1, void* param_2, void* param_3_v, int p
+     const bool worn = CharacterMachine && in((const BYTE*)CharacterMachine + 536, 12);
+     const bool wearable = EquipSwap_IsWearable(item);
+     const ITEM* other = !worn && wearable ? EquipSwap_Worn(item) : nullptr;
++    if (TouchPanel::Shown() == TouchPanel::Kind::Bag) {
++        // The page shows it, with its buttons.
++        s_boxToPage = true;
++        s_compareWith = other; s_boxLines = 0;
++        RenderItemInfo_Box(param_1, param_2, param_3_v, param_4);
++        s_compareWith = nullptr;
++        TouchPanel::Card(item, s_boxLines);
++        if (other) {
++            s_boxLines = 0; s_boxTitle = "You are wearing";
++            RenderItemInfo_Box(param_1, param_2, (void*)other, 1);
++            s_boxTitle = nullptr;
++            TouchPanel::CardWorn(s_boxLines);
++        }
++        s_boxToPage = false;
++        return;
++    }
+     if (worn) s_boxHint = "Tap twice: take off";
+     else if (in(ShopItems, 120)) s_boxHint = "Tap twice: buy";
+     else if (in(OffsetInventoryItems, 64) && wearable && !TradeOpened && !WarehouseOpened && !ChaosMixOpened)
+diff --git a/client/src/ui/TouchPanel.cpp b/client/src/ui/TouchPanel.cpp
+new file mode 100644
+index 0000000..7d49a50
+--- /dev/null
++++ b/client/src/ui/TouchPanel.cpp
+@@ -0,0 +1,382 @@
++#include "stdafx.h"
++#include "ui/TouchPanel.h"
++#include "app/core/Window.h"
++#include "render/BufferedDraw.h"
++#include "render/RenderState.h"
++#include "ui/PanelAnchor.h"
++#include "ui/EventTimer.h"
++#include "platform/ITimer.h"
++#include "game/item/RightClickMove.h"
++#include "assets/data/ContentCatalog.h"
++#include "globals.h"
++#include "functions.h"
++#include <string>
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++// text: see TouchPanel::Push.  Returns the button that was pressed, or 0.
++EM_JS(int, mu_page_panel, (const char* text), {
++    if (Module.muPanel) Module.muPanel(UTF8ToString(text));
++    const list = Module.muPanelPressed;
++    return list && list.length ? list.shift() : 0;
++});
++#endif
++
++extern "C" BYTE ShopItems[];
++extern "C" BYTE OffsetInventoryItems[], OffsetTradeItems[], OffsetMixItems[], OffsetWarehouseItems[];
++extern "C" int dword_7EAA0C8;
++extern "C" void __cdecl RenderCharacterInfoWindow(int x, int y);
++bool Item_PickFromBag(int cell);
++void Item_DropFromBag(int cell);
++bool HUD_ClosePanels(void);
++uint __cdecl Inventory_HasFreeSpace(uintptr_t items, int columns, int rows, int width, int height);
++
++namespace TouchPanel {
++namespace {
++struct Part { float sx, sy, sw, sh, dx, dy, k; };
++constexpr float BagScale = 1.95f, SideScale = 1.24f, OtherScale = 1.5f, SideTop = 44.0f;
++constexpr int OtherWidth = 285;
++constexpr int SlotCount = 12;
++// Where each worn item is in the panel of the game (Item_InventoryRender.cpp)
++// and where it is shown: in two columns, at both sides of the bag.
++constexpr Part Slots[SlotCount] = {
++    { 15, 89, 40, 60, 399, 92, 1.42f },    // the right hand
++    { 134, 89, 40, 60, 399, 181, 1.42f },  // the left hand
++    { 75, 46, 40, 40, 13, 48, 1.42f },     // helm
++    { 75, 89, 40, 60, 13, 109, 1.42f },    // armor
++    { 75, 152, 40, 40, 13, 198, 1.42f },   // pants
++    { 15, 152, 40, 40, 13, 259, 1.42f },   // gloves
++    { 134, 152, 40, 40, 13, 320, 1.42f },  // boots
++    { 115, 46, 60, 40, 398, 48, 0.98f },   // wings
++    { 15, 46, 40, 40, 13, 381, 1.42f },    // pet
++    { 55, 89, 20, 20, 405, 270, 2.2f },    // ring
++    { 55, 152, 20, 20, 405, 318, 2.2f },   // ring
++    { 115, 152, 20, 20, 405, 366, 2.2f },  // pendant
++};
++constexpr Part BagPart = { 15, 200, 160, 160, 79, 48, BagScale };
++
++bool s_slots = false, s_writing = false;
++float s_fingerX = 0, s_fingerY = 0, s_scroll = 0;
++int s_downY = 0; bool s_down = false, s_dragged = false; float s_downScroll = 0;
++std::string s_hero, s_card;
++const void* s_cardItem = nullptr;
++int s_command = 0, s_key = 0;
++int s_addStat = 0, s_addCount = 0;
++DWORD s_fullUntil = 0;
++std::string s_notes;
++const char* s_noteKind = nullptr;
++int s_noteCount = 0;
++
++int RightEdge() { return gWindow.PanelOrigin(Ui::WindowRight); }
++int PanelX() { return gWindow.PanelOrigin(Ui::RightPanel); }
++int SideX() { return gWindow.PanelOrigin(Ui::InventoryPair); }
++
++void Set(float k, float sx, float sy, float dx, float dy) {
++    const float rx = gWindow.GetWidth() / 640.0f, ry = gWindow.GetHeight() / 480.0f;
++    const float off = (float)gWindow.GetUiOffsetX();
++    BufferedDraw::Flush();
++    RenderState::SetLens(k, off + dx * rx - k * (off + sx * rx), gWindow.GetHeight() * (1.0f - k) - ry * (dy - k * sy));
++}
++void Clear() { BufferedDraw::Flush(); RenderState::SetLens(1.0f, 0.0f, 0.0f); }
++void Set(const Part& part) { Set(part.k, PanelX() + part.sx, part.sy, RightEdge() - Width + part.dx, part.dy); }
++void ClipTo(float x, float y, float w, float h) {
++    const int left = gWindow.PixelFromUiX((int)x), right = gWindow.PixelFromUiX((int)(x + w));
++    const float ry = gWindow.GetHeight() / 480.0f;
++    Gfx::Clip(left, (int)((480.0f - y - h) * ry), right - left, (int)(h * ry));
++}
++float ScrollEnd() { return 433.0f * OtherScale - 480.0f; }
++
++void Click(int x, int y) { MouseX = (DWORD)x; MouseY = (DWORD)y; MouseLButtonPush = 1; }
++bool In(const void* item, const BYTE* pool, int count) {
++    return (uintptr_t)item >= (uintptr_t)pool && (uintptr_t)item < (uintptr_t)pool + count * sizeof(ITEM);
++}
++int BagCell(const void* item) {
++    return In(item, OffsetInventoryItems, 64) ? (int)(((uintptr_t)item - (uintptr_t)OffsetInventoryItems) / sizeof(ITEM)) : -1;
++}
++int WornSlot(const void* item) {
++    const BYTE* worn = CharacterMachine ? (const BYTE*)CharacterMachine + 536 : nullptr;
++    return worn && In(item, worn, SlotCount) ? (int)(((uintptr_t)item - (uintptr_t)worn) / sizeof(ITEM)) : -1;
++}
++void Forget() {   // no item is looked at any more
++    MouseX = (DWORD)(PanelX() + 2); MouseY = 190; CheckInventory = 0; s_card.clear(); s_cardItem = nullptr;
++}
++void Clean(std::string& out, const char* text) { for (; *text; ++text) out += *text == '\t' || *text == '\n' ? ' ' : *text; }
++bool CanRepair(const ITEM* item) {
++    // As the game asks for it: by oneself from level 50 on, or at a smith.
++    if (BagCell(item) < 0 && WornSlot(item) < 0) return false;
++    const WORD level = CharacterAttribute ? *(const WORD*)((const BYTE*)CharacterAttribute + 14) : 0;
++    if (TradeOpened || WarehouseOpened || ChaosMixOpened || EventWindowOpened) return false;
++    if (ShopOpened ? DAT_07eaa132 == 0 : level < 50) return false;
++    const int kind = ItemBehaviorType(item->Type);
++    if ((kind >= 416 && kind <= 419) || kind == 426 || kind == 135 || kind == 143 || kind >= 430 || (kind >= 391 && kind <= 403)) return false;
++    const std::uintptr_t base = ItemAttribute_Base();
++    if (!base) return false;
++    const int most = Item_CalculateMaxDurability((void*)item, (ITEM_ATTRIBUTE*)(base + item->Type * sizeof(ITEM_ATTRIBUTE)), (item->Level >> 3) & 15) & 0xffff;
++    return item->Durability < most;
++}
++}
++
++Kind Shown() {
++    if (!gWindow.IsTouchHud() || SceneFlag != 5 || 640 + 2 * gWindow.GetRightShift() < 800) return Kind::None;
++    if (InventoryOpened) return Kind::Bag;
++    if (CharacterOpened) return Kind::Hero;
++    if (PartyOpened || GuildOpened || GuildCreatorOpened || ServerDivisionOpened || gEventTimer.IsOpen() ||
++        (GoldenArcherOpenType != 0 && GoldenArcherOpenType != 3) ||
++        (g_csQuest && *((const char*)(uintptr_t)g_csQuest + 0x1c87f) != 0)) return Kind::Other;
++    return Kind::None;
++}
++bool Side() { return InventoryOpened && (ShopOpened || WarehouseOpened || TradeOpened || ChaosMixOpened || EventWindowOpened); }
++int Left() { return RightEdge() - (Shown() == Kind::Other ? OtherWidth : Width); }
++
++void MapMouse(int x, int y) {
++    s_fingerX = (float)x; s_fingerY = (float)y;
++    const Kind kind = ErrorMessage != MESSAGE_NONE ? Kind::None : Shown();
++    MouseX = (DWORD)x; MouseY = (DWORD)y;
++    if (kind != Kind::Other) s_scroll = 0.0f;
++    if (kind == Kind::None) return;
++    if (kind == Kind::Other) {
++        if (s_down && (s_dragged || abs(y - s_downY) >= 10)) {
++            s_dragged = true;
++            s_scroll = s_downScroll - (float)(y - s_downY);
++            s_scroll = s_scroll < 0.0f ? 0.0f : s_scroll > ScrollEnd() ? ScrollEnd() : s_scroll;
++        }
++        if (x >= Left()) {
++            MouseX = (DWORD)(int)(PanelX() + (x - Left()) / OtherScale);
++            MouseY = (DWORD)(int)((y + s_scroll) / OtherScale);
++        }
++        return;
++    }
++    if (kind == Kind::Bag && Side() && x >= Left() - SideWidth && x < Left()) {
++        MouseX = (DWORD)(int)(SideX() + (x - Left() + SideWidth) / SideScale);
++        MouseY = (DWORD)(int)(SideTop + y / SideScale);
++        return;
++    }
++    if (x < Left()) return;
++    const auto through = [&](const Part& part) {
++        const float px = (x - Left() - part.dx) / part.k, py = (y - part.dy) / part.k;
++        if (px < 0.0f || py < 0.0f || px >= part.sw || py >= part.sh) return false;
++        MouseX = (DWORD)(int)(PanelX() + part.sx + px); MouseY = (DWORD)(int)(part.sy + py);
++        return true;
++    };
++    if (kind == Kind::Bag) {
++        if (through(BagPart)) return;
++        for (const Part& part : Slots) if (through(part)) return;
++    }
++    MouseX = (DWORD)(PanelX() + 2); MouseY = 190;   // on the panel, where it has nothing
++}
++void Finger(float& x, float& y) { x = s_fingerX; y = s_fingerY; }
++bool HoldTap() {
++    s_downY = (int)s_fingerY; s_downScroll = s_scroll; s_dragged = false;
++    s_down = ErrorMessage == MESSAGE_NONE && Shown() == Kind::Other && s_fingerX >= Left();
++    return s_down;
++}
++bool ReleaseTap() {
++    const bool tap = s_down && !s_dragged;
++    s_down = false;
++    return tap;
++}
++
++Lens::Lens(Which which) {
++    const Kind kind = Shown();
++    if (kind == Kind::None) return;
++    if (kind == Kind::Other) {
++        if (which != Which::Other) return;
++        Set(OtherScale, (float)PanelX(), 0.0f, (float)Left(), -s_scroll);
++        ClipTo((float)Left(), 0.0f, (float)OtherWidth, 480.0f);
++        on = true;
++        return;
++    }
++    if (kind != Kind::Bag) return;
++    switch (which) {
++    case Which::Bag: Set(BagPart); break;
++    case Which::Slots: s_slots = slots = true; break;
++    case Which::Side:
++        Set(SideScale, (float)SideX(), SideTop, (float)(Left() - SideWidth), 0.0f);
++        ClipTo((float)(Left() - SideWidth), 0.0f, (float)SideWidth, 480.0f);
++        break;
++    case Which::Carried: Set(s_fingerX >= Left() - SideWidth && s_fingerX < Left() && Side() ? SideScale : BagScale, 320.0f, 240.0f, s_fingerX, s_fingerY); break;
++    default: return;
++    }
++    on = true;
++}
++Lens::~Lens() {
++    if (!on) return;
++    if (slots) s_slots = false;
++    Clear(); Gfx::NoClip();
++}
++void SlotLens(float x, float y, float width, float height) {
++    if (!s_slots) return;
++    const float cx = x + width * 0.5f - PanelX(), cy = y + height * 0.5f;
++    for (const Part& part : Slots)
++        if (cx >= part.sx && cx < part.sx + part.sw && cy >= part.sy && cy < part.sy + part.sh) { Set(part); return; }
++}
++
++void DrawFrame() {
++    const Kind kind = Shown();
++    if (kind != Kind::Bag && kind != Kind::Hero) return;
++    // The panel of the game (textures 260 and 261) in nine pieces.
++    const float x = (float)Left(), w = (float)Width;
++    constexpr float Edge = 14.0f, Top = 42.0f, Foot = 40.0f, U = 1.0f / 256.0f;
++    Gfx::Color3f(1.0f, 1.0f, 1.0f);
++    const auto row = [&](int texture, float sy, float sh, float dy, float dh) {
++        GL_DrawTexture(texture, x, dy, Edge, dh, 0.0f, sy * U, Edge * U, sh * U, 1, 1);
++        GL_DrawTexture(texture, x + Edge, dy, w - 2 * Edge, dh, Edge * U, sy * U, (190.0f - 2 * Edge) * U, sh * U, 1, 1);
++        GL_DrawTexture(texture, x + w - Edge, dy, Edge, dh, (190.0f - Edge) * U, sy * U, Edge * U, sh * U, 1, 1);
++    };
++    row(260, 0.0f, Top, 0.0f, Top);
++    row(260, 60.0f, 180.0f, Top, 480.0f - Top - Foot);
++    row(261, 177.0f - Foot, Foot, 480.0f - Foot, Foot);
++}
++
++bool Writing() { return s_writing; }
++void Write(int x, int y, const char* text) {
++    char place[40];
++    snprintf(place, sizeof(place), "C\t%d\t%d\t", y, x - PanelX());
++    s_hero += place; Clean(s_hero, text); s_hero += '\n';
++}
++void WriteHero() {
++    s_hero.clear();
++    s_writing = true;
++    RenderCharacterInfoWindow(PanelX(), 0);
++    s_writing = false;
++}
++
++static void CardLines(int count) {
++    for (int i = 0; i < count && i < 30; ++i) {
++        const char* line = &TextList[i * 100];
++        if (!*line) break;
++        char head[24];
++        snprintf(head, sizeof(head), "L\t%d\t%d\t", (int)TextListColor[i], TextBold[i] ? 1 : 0);
++        s_card += head; Clean(s_card, line); s_card += '\n';
++    }
++}
++void Card(const ITEM* item, int count) {
++    s_card.clear(); s_cardItem = item;
++    const bool plain = !TradeOpened && !WarehouseOpened && !ChaosMixOpened && !EventWindowOpened && !ShopOpened;
++    const int cell = BagCell(item), slot = WornSlot(item);
++    const bool wearable = EquipSwap_IsWearable(item);
++    const int kind = ItemBehaviorType(item->Type);
++    const bool usable = !wearable && ((kind >= 448 && kind <= 458) || kind == 468 || (kind >= 480 && kind < 512) ||
++                                      (kind >= 391 && kind <= 398) || (kind >= 400 && kind <= 403) || kind == 431 || kind == 467 || kind == 434);
++    const char* main = "";
++    if (In(item, ShopItems, 120)) main = "buy";
++    else if (slot >= 0) main = "off";
++    else if (cell >= 0) main = ShopOpened ? "sell" : WarehouseOpened ? "store" : TradeOpened || ChaosMixOpened ? "put" : wearable ? "wear" : usable ? "use" : "";
++    else if (In(item, OffsetWarehouseItems, 120) || In(item, OffsetTradeItems, 32) || In(item, OffsetMixItems, 32)) main = "take";
++    char head[80];
++    snprintf(head, sizeof(head), "I\t%s\t%d\t%d\n", main, cell >= 0 && plain ? 1 : 0, CanRepair(item) ? 1 : 0);
++    s_card += head;
++    CardLines(count);
++}
++void CardWorn(int count) { s_card += "W\n"; CardLines(count); }
++
++int TakeKey() { const int key = s_key; s_key = 0; return key; }
++
++void Tick() {
++    if (!gWindow.IsTouchHud()) return;
++    // The tap that answers a question is over with it: it is no step on the
++    // ground behind, which would close the shop.
++    static bool s_asked = false;
++    if (s_asked && ErrorMessage == MESSAGE_NONE) {
++        MouseLButton = MouseLButtonPush = MouseLButtonPop = 0;
++        TouchControls_ForgetTap();
++        MapMouse((int)s_fingerX, (int)s_fingerY);
++    }
++    s_asked = ErrorMessage != MESSAGE_NONE;
++    if (InventoryOpened && (CharacterOpened || PartyOpened)) CharacterOpened = PartyOpened = 0;
++    if (!CheckInventory) { s_card.clear(); s_cardItem = nullptr; }
++    if (s_addCount > 0) {
++        --s_addCount;
++        if (CharacterAttribute && *(const short*)((const BYTE*)CharacterAttribute + 0x54) != 0) {
++            const BYTE pkt[5] = { 0xC1, 5, 0xF3, 0x06, (BYTE)s_addStat };
++            gNetwork.Send(pkt, 5);
++        } else s_addCount = 0;
++    }
++    const int command = s_command / 1000, arg = s_command % 1000;
++    s_command = 0;
++    const ITEM* item = s_cardItem && !s_card.empty() ? static_cast<const ITEM*>(s_cardItem) : nullptr;
++    const int cell = item ? BagCell(item) : -1;
++    switch (command) {
++    case 1:   // close
++        if (Shown() == Kind::Other) {
++            if (gEventTimer.IsOpen()) gEventTimer.Close();
++            else if (GuildCreatorOpened) Click(PanelX() + 135, 360);
++            else Click(PanelX() + 37, 407);
++        } else HUD_ClosePanels();
++        PlayBuffer(25, 0, 0);
++        break;
++    case 2:   // the tabs: another panel in place of this one
++        if (HUD_ClosePanels()) s_key = arg;
++        break;
++    case 3:   // what two taps on the item do
++        if (item) { TouchControls_UseNext(); MouseLButtonPush = 1; }
++        break;
++    case 4:
++        if (cell >= 0) { Item_DropFromBag(cell); Forget(); }
++        break;
++    case 5:   // sell: as if it was let go over the shop
++        if (cell >= 0 && ShopOpened && Item_PickFromBag(cell)) Click(SideX() + 95, 200);
++        break;
++    case 6:
++        if (item && CanRepair(item)) {
++            const BYTE pkt[5] = { 0xC1, 5, 0x34, (BYTE)(cell >= 0 ? cell + SlotCount : WornSlot(item)), (BYTE)(ShopOpened ? 0 : 1) };
++            gNetwork.Send(pkt, 5);
++        }
++        break;
++    case 7: BagSort_Begin(); Forget(); break;
++    case 8: s_addStat = arg / 100; s_addCount = arg % 100; break;
++    case 9: Forget(); break;
++    }
++}
++
++// The messages of the game go to the page, which shows each with a picture of
++// what it is about; what players say stays in the chat.
++void NoteAs(const char* kind) { s_noteKind = kind; }
++bool Note(const char* text, int mode) {
++    const char* kind = s_noteKind;
++    s_noteKind = nullptr;
++    if (!text || !*text || (mode != 1 && mode != 2) || SceneFlag != 5 || !gWindow.IsTouchHud()) return false;
++    if (!strcmp(text, GlobalText[375]) || !strcmp(text, GlobalText[495])) kind = "bag";
++    else if (!kind) kind = mode == 2 ? "warn" : "info";
++    if (s_notes.size() > 4000) return true;
++    char head[40];
++    snprintf(head, sizeof(head), "N\t%d\t%s\t", ++s_noteCount, kind);
++    s_notes += head; Clean(s_notes, text); s_notes += '\n';
++    return true;
++}
++void NoRoom() { s_fullUntil = Platform::GetTimer().Ticks() + 15000; }
++
++void Push() {
++#ifdef __EMSCRIPTEN__
++    // A line for each thing: the panel, the bag, the item that is looked at and the page of the hero.
++    const Kind kind = Shown();
++    std::string text;
++    if (SceneFlag == 5 && Hero && CharacterMachine) {
++        int used = 0;
++        for (int i = 0; i < 64; ++i) used += *(const short*)(OffsetInventoryItems + i * sizeof(ITEM)) != -1;
++        bool tight = !Inventory_HasFreeSpace((uintptr_t)OffsetInventoryItems, 8, 8, 2, 2);
++        // What is on its way from one cell to another is still in the bag.
++        static int s_used = 0; static bool s_tight = false;
++        if (EquipmentItem != 0 || (int)pPickedItemKey > 0) { used = s_used; tight = s_tight; }
++        s_used = used; s_tight = tight;
++        const DWORD now = Platform::GetTimer().Ticks();
++        if (used < 32) s_fullUntil = now;
++        const bool full = used == 64 || tight || (int)(s_fullUntil - now) > 0;
++        const bool carried = (int)pPickedItemKey > 0;
++        char line[128];
++        snprintf(line, sizeof(line), "K\t%s\t%d\t%d\n", kind == Kind::Bag ? "bag" : kind == Kind::Hero ? "hero" : kind == Kind::Other ? "other" : "",
++                 kind == Kind::Bag && Side() ? SideWidth : 0, ErrorMessage != MESSAGE_NONE ? 1 : 0);
++        text += line;
++        snprintf(line, sizeof(line), "B\t%d\t%d\t%d\n", used, full ? 1 : 0, *(const int*)((const BYTE*)CharacterMachine + 1352));
++        text += line;
++        snprintf(line, sizeof(line), "P\t%d\n", CharacterAttribute ? (int)*(const unsigned short*)((const BYTE*)CharacterAttribute + 84) : 0);
++        text += line;
++        if (kind == Kind::Bag && !carried) text += s_card;
++        if (kind == Kind::Hero) text += s_hero;
++        text += s_notes;
++    }
++    s_notes.clear();
++    const int pressed = mu_page_panel(text.c_str());
++    if (pressed) s_command = pressed;
++#endif
++}
++}
+diff --git a/client/src/ui/TouchPanel.h b/client/src/ui/TouchPanel.h
+new file mode 100644
+index 0000000..2021756
+--- /dev/null
++++ b/client/src/ui/TouchPanel.h
+@@ -0,0 +1,56 @@
++#pragma once
++
++// The panels on a phone.  The game keeps drawing and reading them where they
++// always were (190x433 at the right edge); here every part of them is shown
++// through a lens, bigger and somewhere else, and the finger is taken back
++// through the same lens.  Titles, buttons, what is known about an item and the
++// hero's page are made by the web page (shell.html, #panel).
++struct ITEM;
++namespace TouchPanel {
++constexpr int Width = 470;      // of 640x480 units, at the right edge
++constexpr int SideWidth = 236;  // what is next to it
++
++enum class Kind { None, Bag, Hero, Other };
++Kind Shown();                   // None: no panel is open, or it is drawn as always
++bool Side();                    // next to the bag: shop, warehouse, trade, chaos box or event
++int  Left();                    // where the world ends
++
++// From where the finger is to where the game thinks it is, and back.
++void MapMouse(int x, int y);
++void Finger(float& x, float& y);
++// The other panels are taller than the screen and are pulled with the finger, so
++// a tap on them counts when it ends.
++bool HoldTap();
++bool ReleaseTap();
++
++// Everything drawn while it lives goes through one lens, or (Slots) each thing
++// through the lens of the slot it belongs to.
++class Lens {
++public:
++    enum class Which { Bag, Slots, Side, Other, Carried };
++    explicit Lens(Which which);
++    ~Lens();
++    Lens(const Lens&) = delete;
++private:
++    bool on = false, slots = false;
++};
++void SlotLens(float x, float y, float width, float height);   // GL_DrawTexture and RenderItem3D
++
++void DrawFrame();
++
++// The hero's page: what the game would write is taken down instead of drawn.
++bool Writing();
++void Write(int x, int y, const char* text);
++void WriteHero();
++
++// What is known about the item that was tapped.
++void Card(const ITEM* item, int count);
++void CardWorn(int count);
++
++bool Note(const char* text, int mode); // a message of the game; true if the page shows it
++void NoteAs(const char* kind);  // what the next message is about: exp, item, zen, map
++void NoRoom();                  // something was left on the ground
++int  TakeKey();                 // the key of the panel to open (HUD_HotkeyTick)
++void Tick();                    // the buttons of the page, in the game's step
++void Push();                    // several times a second: to the page
++}
+diff --git a/client/src/ui/UI_LegacyText.cpp b/client/src/ui/UI_LegacyText.cpp
+index 7621f6a..374b2cd 100644
+--- a/client/src/ui/UI_LegacyText.cpp
++++ b/client/src/ui/UI_LegacyText.cpp
+@@ -1,5 +1,6 @@
+ // UI_LegacyText.cpp
+ #include "stdafx.h"
++#include "ui/TouchPanel.h"
+ #include "render/text/TextCore.h"
+ #include <string_view>
+ #include "platform/Text.h"
+@@ -97,6 +98,7 @@ void __cdecl FUN_00433830(void) {}
+ // on stat panels, inventory headers, party UI, etc.
+ void __cdecl RenderText(int x, int y, const char *text, int p1, int p2, void *p3) {
+     (void)p3;  // matches "extra" stack arg, unused by the underlying call
++    if (TouchPanel::Writing()) { TouchPanel::Write(x, y, text); return; }
+     UI_RenderText((undefined4)x, (undefined4)y, (LPCSTR)text,
+                  (LPSIZE)(uintptr_t)p1, (char)p2, (undefined4)0);
+ }
+diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
+index 4624e4a..1557fe3 100644
+--- a/client/src/ui/inventory/Item_ClickHandler.cpp
++++ b/client/src/ui/inventory/Item_ClickHandler.cpp
+@@ -47,6 +47,8 @@
+ // dispatcher) → SendRequestEquipmentItem.
+ 
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
++DWORD g_ItemMoveGuardSince = 0;   // when the move that is under way was sent
+ #include "platform/ITimer.h"
+ #include "platform/IInput.h"
+ #include "assets/data/ContentCatalog.h"
+@@ -378,6 +380,95 @@ static bool GetHeroDropTile(BYTE* outX, BYTE* outY)
+ }
+ 
+ 
++// From the buttons of the page (TouchPanel.cpp): the item of a cell in the hand.
++unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y, BYTE* invBase, int gridW, int gridH, int slotType);
++extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int gridW);
++void RestorePickedItemToSource(void);
++static bool Item_PickFrom(BYTE* pool, int cell)
++{
++    if (EquipmentItem != 0 || dword_7E91388 > 0 || cell < 0) return false;
++    BYTE* const slot = pool + cell * 0x44;
++    if (*(short*)slot < 0) return false;
++    const int index = pool == OffsetInventoryItems ? cell + 12 : cell;
++    dword_7EA9800 = pool;
++    memcpy(pPickedItem, slot, 0x44);
++    DAT_07ea5b18 = (DWORD)index;
++    ItemPickedPos = index;
++    DAT_07e9138e = slot[62];
++    DAT_07e9138f = slot[63];
++    UI_Main(index, (short*)pool, 8);
++    dword_7E91388 = 1;
++    CheckInventory = 0;
++    PlayBuffer(29, 0, 0);
++    return true;
++}
++bool Item_PickFromBag(int cell) { return cell < 64 && Item_PickFrom(OffsetInventoryItems, cell); }
++
++// Two taps on a phone: from the bag to the warehouse, the trade or the Chaos
++// Machine that is open next to it, and back, to the first place that is free.
++static void Item_PutAcross(BYTE* pool, int cell)
++{
++    extern DWORD TradeInventoryStartX, TradeInventoryStartY;
++    const ITEM_ATTRIBUTE* attr = (const ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068;
++    const int type = *(short*)(pool + cell * 0x44);
++    if (!attr || type < 0) return;
++    BYTE* to = OffsetInventoryItems;
++    int x0 = InventoryStartX + 15, y0 = InventoryStartY + 200, rows = 8, kind = 0;
++    if (pool == OffsetInventoryItems) {
++        if (TradeOpened) { to = OffsetTradeItems; x0 = TradeInventoryStartX + 15; y0 = TradeInventoryStartY + 270; rows = 4; kind = 1; }
++        else if (WarehouseOpened) { to = OffsetWarehouseItems; x0 = DAT_07eaa0c8 + 15; y0 = DAT_07eaa0cc + 50; rows = 15; kind = 2; }
++        else if (ChaosMixOpened && MixState == 0) { to = OffsetMixItems; x0 = DAT_07eaa0c8 + 15; y0 = DAT_07eaa0cc + 110; rows = 4; kind = 3; }
++        else return;
++    }
++    const int width = attr[type].Width, height = attr[type].Height;
++    int place = -1;
++    for (int c = 0; c < 8 * rows && place < 0; ++c) {
++        if (c % 8 + width > 8 || c / 8 + height > rows) continue;
++        bool free = true;
++        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) free = free && *(short*)(to + (c + y * 8 + x) * 0x44) == -1;
++        if (free) place = c;
++    }
++    if (place < 0) { UIChatLogWindow_AddText("", kind == 0 ? GlobalText[375] : OwnText("There is no room for it there."), 2); return; }
++    if (!Item_PickFrom(pool, cell)) return;
++    const auto mouseX = MouseX; const auto mouseY = MouseY;
++    MouseX = x0 + place % 8 * 20 + width * 10;
++    MouseY = y0 + place / 8 * 20 + height * 10;
++    g_PickupLatchX = (DWORD)mouseX; g_PickupLatchY = (DWORD)mouseY;
++    byte_83A42EB = 1;
++    Inventory_DropItemEx(x0, y0, to, 8, rows, kind);
++    byte_83A42EB = 0;
++    MouseX = mouseX; MouseY = mouseY;
++    // Not sent, and nothing is asked (the code of a locked warehouse).
++    if (EquipmentItem == 0 && DAT_07eaa14c == 0) RestorePickedItemToSource();
++}
++
++static bool Item_KeptFromGround(void)
++{
++    const short type = *(short*)pPickedItem;
++    const int level = (((int*)pPickedItem)[1] >> 3) & 0xF;
++    return (type >= ITEM_HELPER_ANGEL && type <= ITEM_HELPER_DINORANT) ||
++        type == ITEM_JEWEL_BLESS || type == ITEM_JEWEL_SOUL || type == ITEM_JEWEL_LIFE || type == ITEM_JEWEL_CREATION ||
++        (type >= ITEM_WING_ELF && type <= ITEM_WING_DARKNESS) ||
++        type == 19 || type == 170 || type == 146 || type == ITEM_JEWEL_CHAOS || type == 430 || type == 431 || type == 435 ||
++        (level > 4 && type < ITEM_WING_ELF) || (*((BYTE*)pPickedItem + 0x6b - 0x44) & 0x3F) != 0;
++}
++
++void Item_DropFromBag(int cell)
++{
++    if (!Hero || !Item_PickFromBag(cell)) return;
++    if (Item_KeptFromGround()) {
++        UIChatLogWindow_AddText("", GlobalText[269], 2);
++        RestorePickedItemToSource();
++        return;
++    }
++    BYTE pkt[4];
++    pkt[0] = 0x23;
++    pkt[1] = (BYTE)AsCharacter(Hero)->PositionX;
++    pkt[2] = (BYTE)AsCharacter(Hero)->PositionY;
++    pkt[3] = (BYTE)(cell + 12);
++    SendC3Packet(pkt, 4);
++}
++
+ // Devuelve el item agarrado a su slot de origen y suelta el cursor.
+ // Se usa al cancelar los diálogos de confirmación (venta / drop al suelo).
+ // No es `static`: la usa tambien el handler del 0x33 (venta rechazada por el
+@@ -596,19 +687,18 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+     // move perdido bloquearía el inventario/baúl para siempre).
+     // The time counts from the move that is under way: it used to go on from an
+     // earlier one, and then the guard was gone at once.
+-    static DWORD s_guardSince = 0;
+     if (EquipmentItem != 0) {
+         DWORD now = Platform::GetTimer().Ticks();
+-        if (s_guardSince == 0) s_guardSince = now;
+-        else if (now - s_guardSince > 2000) {
+-            s_guardSince = 0;
++        if (g_ItemMoveGuardSince == 0) g_ItemMoveGuardSince = now;
++        else if (now - g_ItemMoveGuardSince > 2000) {
++            g_ItemMoveGuardSince = 0;
+             EquipmentItem = 0;
+         }
+         if (EquipmentItem != 0) {
+             return;
+         }
+     } else {
+-        s_guardSince = 0;
++        g_ItemMoveGuardSince = 0;
+     }
+     if (dword_7E91388 > 0)          { return; }
+ 
+@@ -809,6 +899,10 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+             // Touch: two taps do what the right button does, dragging picks up.
+             const bool touch = gWindow.IsTouchHud();
+             const int  tap   = touch ? TouchControls_ItemTap(rowSlot) : TOUCH_ITEM_LOOK;
++            if (tap == TOUCH_ITEM_USE && (WarehouseOpened || TradeOpened || ChaosMixOpened)) {
++                Item_PutAcross((BYTE*)inv_base, grid_w * ((BYTE*)rowSlot)[63] + ((BYTE*)rowSlot)[62]);
++                return;
++            }
+             if (tap == TOUCH_ITEM_USE) MouseRButtonPush = 1;
+             if (touch ? tap == TOUCH_ITEM_PICK : MouseLButtonPush != 0) {     // MouseLButtonPush
+                 int sx = ((BYTE*)rowSlot)[62];
