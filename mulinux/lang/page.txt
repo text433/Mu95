@@ -37,8 +37,6 @@ Bag|Soma|Сумка
 Char|Varonis|Герой
 Skills|Prasmes|Навыки
 Social|Kopā|Вместе
-More|Vairāk|Ещё
-Next monster|Nākamais monstrs|Следующий монстр
 Maps|Kartes|Карты
 Events|Notikumi|События
 Chat|Čats|Чат
