@@ -85,7 +85,7 @@ TEXTS = [
     ('Parate al lado del jugador y tocalo.', 'Stand next to the player and tap them.'),
     ('Tocá un skill para elegirlo.  Después, tocá un círculo del anillo si querés dejarlo ahí.', 'Tap a skill to choose it.  Then tap a circle on the ring to keep it there.'),
     ('Este personaje todavía no tiene skills.', 'This character has no skills yet.'),
-    ("'Nv ' + state.level", "'Lv ' + state.level"),
+    ("'Nv ' + state.level", "word('Lv') + ' ' + state.level"),
     ("'El juego se detuvo por un error: '", "'The game stopped because of an error: '"),
     ("+ '. Recargá la página para volver a entrar.');", "+ '. Reload the page to play again.');"),
     ('La página se abrió por HTTP y el juego necesita HTTPS: el sitio tiene que tener un certificado ', 'The page was opened over HTTP and the game needs HTTPS: the site needs a certificate '),

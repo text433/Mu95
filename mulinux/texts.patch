@@ -1,0 +1,438 @@
+diff --git a/client/src/assets/text/ClientTextLang.h b/client/src/assets/text/ClientTextLang.h
+index cb13aa1..03be56f 100644
+--- a/client/src/assets/text/ClientTextLang.h
++++ b/client/src/assets/text/ClientTextLang.h
+@@ -33,7 +33,7 @@ static const ClientTextRow kClientTextRows[] = {
+     { 28, "Gluds teksts", "Сглаженный текст" },
+     { 29, "Teksta ēna", "Тень текста" },
+     { 30, "Teksta kontūra", "Контур текста" },
+-    { 31, "Krāsaini emocijzīmes", "Цветные эмодзи" },
++    { 31, "Krāsainas emocijzīmes", "Цветные эмодзи" },
+     { 32, "FPS: %.0f", "FPS: %.0f" },
+     { 33, "Brīva zīmēšana", "Свободная отрисовка" },
+     { 34, "VSync", "VSync" },
+@@ -80,7 +80,7 @@ static const ClientTextRow kClientTextRows[] = {
+     { 75, "Neviens NPC tevi neapkalpo", "Вас не обслуживает ни один NPC" },
+     { 76, "NPC ir pārāk tālu", "NPC слишком далеко" },
+     { 77, "Šis NPC neko nelabo", "Этот NPC не чинит" },
+-    { 78, "Maiņa atcelta: esat pārāk tālu", "Обмен отменён: слишком далеко" },
++    { 78, "Maiņa atcelta: attālums par lielu", "Обмен отменён: слишком далеко" },
+     { 79, "Lai labotu, atver veikalu", "Для починки откройте магазин" },
+     { 80, "Serveris nevarēja pierādīt savu identitāti. Savienojums aizvērts.", "Сервер не подтвердил свою подлинность. Соединение закрыто." },
+     { 81, "Dzīvība par nogalinātu monstru +%d%% no maksimuma", "Жизнь за убитого монстра +%d%% от максимума" },
+@@ -141,7 +141,7 @@ static const ClientTextRow kClientTextRows[] = {
+     { 136, "Aizsardzība", "Защита" },
+     { 137, "Nav", "Нет" },
+     { 138, "Lietotne", "Приложение" },
+-    { 139, "Otrā parole (4 līdz 10)", "Второй пароль (4 до 10)" },
++    { 139, "Otrā parole (4 līdz 10)", "Второй пароль (от 4 до 10)" },
+     { 140, "Otrā parole vai lietotnes kods", "Второй пароль или код приложения" },
+     { 141, "Autentifikators", "Аутентификатор" },
+     { 142, "Noskenē ar autentifikatora lietotni", "Отсканируйте приложением" },
+@@ -253,4 +253,36 @@ static const OwnTextRow kOwnTextRows[] = {
+     { "There is too little room to sort the bag.", "Somā ir par maz vietas, lai sakārtotu.", "В инвентаре мало места для сортировки." },
+     { "There is no room for it there.", "Tur tam nav vietas.", "Там нет места." },
+     { "Talk", "Runāt", "Поговорить" },
++    { "any", "jebkura", "любой" },
++    { "Greeting", "Sveiciens", "Приветствие" },
++    { "Goodbye", "Atvadas", "Прощание" },
++    { "Applause", "Aplausi", "Аплодисменты" },
++    { "Cheer", "Gaviles", "Овация" },
++    { "Point", "Rādīt", "Указать" },
++    { "Gesture", "Žests", "Жест" },
++    { "Doubt", "Šaubas", "Сомнение" },
++    { "Cry", "Raudāt", "Плакать" },
++    { "Awkward", "Neveikli", "Неловко" },
++    { "Look", "Skatīties", "Смотреть" },
++    { "Victory", "Uzvara", "Победа" },
++    { "Laugh", "Smiekli", "Смех" },
++    { "Sleep", "Gulēt", "Спать" },
++    { "Cold", "Auksti", "Холодно" },
++    { "Again", "Vēlreiz", "Ещё раз" },
++    { "Respect", "Cieņa", "Уважение" },
++    { "Salute", "Militārs sveiciens", "Воинское приветствие" },
++    { "Charge", "Uzbrukumā!", "В атаку!" },
++    { "Provoke", "Izaicināt", "Дразнить" },
++    { "Look around", "Paskatīties apkārt", "Осмотреться" },
++    { "Toast", "Uzsaukt tostu", "Тост" },
++    { "Dance", "Dejot", "Танцевать" },
++    { "You can't dance while riding.", "Jājot dejot nevar.", "Верхом танцевать нельзя." },
++    { "The dances are loading, try again in a moment.", "Dejas lādējas, pamēģini pēc brīža.", "Танцы загружаются, попробуйте чуть позже." },
++    { "The dances are not loaded.", "Dejas nav ielādētas.", "Танцы не загружены." },
++    { "Write /fortnite or /fortnite N (0 to %d)", "Raksti /fortnite vai /fortnite N (no 0 līdz %d)", "Введите /fortnite или /fortnite N (от 0 до %d)" },
++    { "The number has to be from 0 to %d", "Numuram jābūt no 0 līdz %d", "Номер должен быть от 0 до %d" },
++    { "%s (Score:%d)", "%s (punkti: %d)", "%s (очки: %d)" },
++    { "Tamachan ha aparecido en Lorencia.", "Lorencia parādījies Tamachan!", "В Lorencia появился Tamachan!" },
++    { "Welcome to MuLinux!", "Laipni lūdzam spēlē!", "Добро пожаловать!" },
++    { "Enjoy your stay!", "Lai veicas spēlē!", "Удачной игры!" },
+ };
+diff --git a/client/src/net/Recv/Recv_Chat.cpp b/client/src/net/Recv/Recv_Chat.cpp
+index 412fe32..7edbdf6 100644
+--- a/client/src/net/Recv/Recv_Chat.cpp
++++ b/client/src/net/Recv/Recv_Chat.cpp
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
+ #include "ui/TouchPanel.h"
+ #include "platform/Text.h"
+ #include "net/Recv/NetRecv.h"
+@@ -128,6 +129,9 @@ void NetRecv_0D(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     // Los avisos se guardan en slots de 256: lo que no entre en UTF-8 se corta
+     // sin partir un carácter.
+     NetText::FromServer(text, sizeof(text), Msg + 4, textLen);
++    // The server has these few in one language for everybody.
++    const char* const own = OwnText(text);
++    if (own != text) snprintf(text, sizeof(text), "%s", own);
+     NetLog("NET:  → 0x0D Notice type=%d msg='%s'", type, text);
+ 
+     if (type == 0) {
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index b2a1fab..d141c6a 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -510,7 +510,10 @@ const WORDS = [
+   ["Free points", "Brīvie punkti", "Свободные очки"],
+   ["Experience", "Pieredze", "Опыт"],
+   ["Party", "Komanda", "Группа"],
+-  ["Close", "Aizvērt", "Закрыть"]
++  ["Close", "Aizvērt", "Закрыть"],
++  ["Lv", "Līm.", "Ур."],
++  ["Mipmaps", "Parasta", "Обычное"],
++  ["Mipmaps + bicubic", "Augsta", "Высокое"]
+ ];
+ let language = (/(?:^|; )mu_lang=(en|lv|ru)(?:;|$)/.exec(document.cookie) || [])[1]
+   || (/^(lv|ru)\b/i.exec(navigator.language) || [])[1] || 'en';
+@@ -1519,7 +1522,7 @@ function startTouchControls() {
+     for (const b of document.querySelectorAll('#ptabs button')) onTap(b, () => {
+       const key = Number(b.dataset.tab);
+       if (key) { if (!b.classList.contains('here')) press(2000 + key); }
+-      else { press(1000); document.body.classList.add('picking'); }
++      else { press(1000); pickNext = true; }
+     });
+     for (let i = 0; i < 4; ++i) {
+       const row = document.createElement('div'), about = document.createElement('p'), value = document.createElement('strong');
+@@ -1552,7 +1555,7 @@ function startTouchControls() {
+       set(row.lastElementChild, text + (row.times > 1 && kind !== 'exp' ? '  ×' + row.times : ''));
+       row.timer = setTimeout(() => { row.classList.add('gone'); setTimeout(() => row.remove(), 450); }, (kind === 'exp' ? 2000 : 3000) + text.length * 45);
+     };
+-    let last = '', lastCard = '';
++    let last = '', lastCard = '', pickNext = false;
+     Module.muPanel = (text) => {
+       const exp = hud.exp || 0;
+       if (text + exp === last) return;
+@@ -1575,7 +1578,7 @@ function startTouchControls() {
+       on('sidepanel', side); on('modal', kind && modal); on('points', points > 0); on('bagfull', full); on('pcard', item.length);
+       set(get('bagbtn').querySelector('b'), full ? word('FULL') : used + '/64');
+       get('bagbtn').style.setProperty('--part', (used / 0.64) + '%');
+-      if (!kind) { lastCard = ''; return; }
++      if (!kind) { lastCard = ''; if (pickNext) { pickNext = false; document.body.classList.add('picking'); } return; }
+       document.body.classList.remove('picking');
+       const here = kind === 'bag' ? '86' : kind === 'hero' ? '67' : '';
+       for (const b of document.querySelectorAll('#ptabs button')) { b.classList.toggle('here', b.dataset.tab === here); b.classList.toggle('keep', b.dataset.tab === here); b.classList.toggle('on', b.dataset.tab === here); }
+@@ -1649,36 +1652,71 @@ function startTouchControls() {
+     else if (keyboardAuto) { keyboardAuto = false; closeKeyboard(); }
+   };
+   const clearText = () => { textin.value = sent = ''; };
+-  const openKeyboard = () => { keyboardWanted = false; clearText(); document.body.classList.add('typing'); textin.focus(); };
+-  const closeKeyboard = () => { textin.blur(); document.body.classList.remove('typing'); };
++  // The Chat button opens the chat line of the game too (Enter does): before, the first message
++  // went nowhere.  What is typed before the line is open waits for it.
++  let chatOpened = false, chatWait = 0;
++  const openKeyboard = () => {
++    keyboardWanted = false; clearText(); document.body.classList.add('typing'); textin.focus();
++    if (keyboardAuto || !hud || !hud.inGame) return;
++    textin.maxLength = 42;   // Input_WndProc.cpp
++    if (hud.chat) return;
++    chatOpened = true; tapKey('Enter');
++    const until = performance.now() + 3000;
++    clearInterval(chatWait);
++    chatWait = setInterval(() => {
++      if (!(hud && hud.chat) && performance.now() < until) return;
++      clearInterval(chatWait); chatWait = 0;
++      sendTyped();
++      if (enterWaits) { enterWaits = false; pressEnter(); }
++      else if (!document.body.classList.contains('typing')) endChat();
++    }, 50);
++  };
++  // The line closes with the keyboard, without sending what was left in it.
++  const endChat = () => {
++    textin.removeAttribute('maxlength');
++    if (!chatOpened || chatWait) return;
++    chatOpened = false;
++    if (hud && hud.chat) { for (const ch of [...sent]) tapKey('Backspace'); tapKey('Enter'); }
++    clearText();
++  };
++  const closeKeyboard = () => { textin.blur(); document.body.classList.remove('typing'); endChat(); };
++  let enterWaits = false;
++  const pressEnter = () => {
++    if (chatWait) { enterWaits = true; return; }
++    tapKey('Enter'); clearText();
++    // A message was sent: the game closed its line, so the keyboard goes as well.
++    if (chatOpened) { chatOpened = false; closeKeyboard(); }
++  };
+   document.getElementById('keyboard').addEventListener('pointerup', () => {
+     if (document.body.classList.contains('typing')) closeKeyboard(); else openKeyboard();
+   });
+   // Los botones de la barra no sacan el foco (el teclado sigue abierto).
+   for (const button of document.querySelectorAll('#textbar button'))
+     button.addEventListener('pointerdown', (e) => e.preventDefault());
+-  document.getElementById('textenter').addEventListener('pointerup', () => { tapKey('Enter'); clearText(); });
++  document.getElementById('textenter').addEventListener('pointerup', pressEnter);
+   document.getElementById('texttab').addEventListener('pointerup', () => { tapKey('Tab'); clearText(); });
+   document.getElementById('textclose').addEventListener('pointerup', closeKeyboard);
+   const mask = document.getElementById('textmask');
+   mask.addEventListener('pointerup', () => mask.classList.toggle('on', textin.classList.toggle('masked')));
+   // El teclado se cerró desde el celular (atrás): la barra también.
+   textin.addEventListener('blur', () => setTimeout(() => {
+-    if (document.activeElement !== textin) document.body.classList.remove('typing');
++    if (document.activeElement !== textin && document.body.classList.contains('typing')) { document.body.classList.remove('typing'); endChat(); }
+   }, 100));
+-  textin.addEventListener('input', () => {
++  const sendTyped = () => {
++    if (chatWait) return;
+     const now = textin.value;
+     let same = 0;
+     while (same < sent.length && same < now.length && sent[same] === now[same]) ++same;
+     for (let i = [...sent.slice(same)].length; i > 0; --i) tapKey('Backspace');
+     typeText(now.slice(same));
+     sent = now;
+-  });
++  };
++  textin.addEventListener('input', sendTyped);
+   // Las teclas del <input> no tienen que llegar también al juego por window.
+   for (const type of ['keydown', 'keyup', 'keypress'])
+     textin.addEventListener(type, (e) => {
+       e.stopPropagation();
+-      if (type === 'keydown' && e.key === 'Enter') { e.preventDefault(); tapKey('Enter'); clearText(); }
++      if (type === 'keydown' && e.key === 'Enter') { e.preventDefault(); pressEnter(); }
+     });
+ }
+ 
+diff --git a/client/src/render/HUD_Pass6.cpp b/client/src/render/HUD_Pass6.cpp
+index 14d8540..cb3307e 100644
+--- a/client/src/render/HUD_Pass6.cpp
++++ b/client/src/render/HUD_Pass6.cpp
+@@ -1245,7 +1245,7 @@ extern "C" void __cdecl RenderGuildList(int StartX, int StartY)
+     if (guildIdx == -1) {
+         snprintf(Text, sizeof(Text), "%s", GlobalText[180]);
+     } else {
+-        snprintf(Text, sizeof(Text), "%s (Score:%d)",
++        snprintf(Text, sizeof(Text), OwnText("%s (Score:%d)"),
+                 Guild_GetMarkName(guildIdx), GuildTotalScore);
+     }
+     RenderText(StartX + 35, StartY + 12, Text, 120 * (int)gWindow.GetWidth() / 0x280, 1, (SIZE*)3);
+diff --git a/client/src/scenes/v097/Scene_CharSelect.cpp b/client/src/scenes/v097/Scene_CharSelect.cpp
+index 35ecaae..1c6413a 100644
+--- a/client/src/scenes/v097/Scene_CharSelect.cpp
++++ b/client/src/scenes/v097/Scene_CharSelect.cpp
+@@ -403,19 +403,7 @@ int Scene_CharSelect(void)
+                         BYTE klass = ((BYTE*)CharactersClient)[FieldAddress(iVar9, &AsCharacter(iVar9)->Class)];
+                         WORD lvl   = AsCharacter((BYTE*)CharactersClient + iVar9)->Level;
+                         int  cidx  = (klass & 7) + 4 * (klass >> 3);
+-                        // 0.97k tiene DW/DK/ELF/MG y evolved SM/BK/ME (no DL).
+-                        static const char* kClassNames[16] = {
+-                            /* 0 */ "Dark Wizard",
+-                            /* 1 */ "Dark Knight",
+-                            /* 2 */ "Fairy Elf",
+-                            /* 3 */ "Magic Gladiator",
+-                            /* 4 */ "Soul Master",
+-                            /* 5 */ "Blade Knight",
+-                            /* 6 */ "Muse Elf",
+-                            /* 7 */ "",
+-                            /* 8.. */ "", "", "", "", "", "", "", ""
+-                        };
+-                        const char* cn = kClassNames[cidx & 0xF];
++                        const char* cn = cidx >= 0 && cidx < 7 ? GlobalText[20 + cidx] : "";
+                         crt_sprintf(aCStack_50, "%s %d", cn, (int)lvl);
+                     }
+                     iVar4 = Platform::TextLength(aCStack_50);
+diff --git a/client/src/ui/CharMenu_Build.cpp b/client/src/ui/CharMenu_Build.cpp
+index d36ec0a..ca4f1e6 100644
+--- a/client/src/ui/CharMenu_Build.cpp
++++ b/client/src/ui/CharMenu_Build.cpp
+@@ -4,6 +4,7 @@
+ // GlobalText[120..159]; 3 es la tabla de valores del item DAT_07e11d24.
+ 
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
+ #include "render/Gfx.h"
+ #include "platform/Text.h"
+ #include "globals.h"
+@@ -486,7 +487,7 @@ void __cdecl ItemHelp_RequireClass(const BYTE* pItem)
+ {
+     const BYTE* hero  = (const BYTE*)(uintptr_t)Hero;
+     if (!pItem || !hero) return;
+-    if (TextNum > CHARMENU_ROW_MAX - 4) return;   // guard del buffer de 30 lineas
++    if (TextNum > CHARMENU_ROW_MAX - 5) return;   // guard del buffer de 30 lineas
+ 
+     const BYTE heroSkin  = AsCharacter(hero)->Class;
+     const int  heroClass = heroSkin & 7;
+@@ -494,62 +495,30 @@ void __cdecl ItemHelp_RequireClass(const BYTE* pItem)
+     auto className = [](int cls, int req) { return GlobalText[4 * req + 16 + cls]; };
+     auto line      = [](int i) { return TextList + i * 100; };
+ 
+-    // v6: 2 si la clase del heroe figura en la tabla, 5 si no.
+-    const int notMetColor = pItem[56 + heroClass] ? 2 : 5;
+-
+-    int count = 0, cls[4], step[4];
++    // Every class that can use it, one line each, and red when the hero can't.  The original left
++    // out the other classes for a Magic Gladiator and drew part of the lines black on yellow.
++    // The rule is the server's: CheckItemRequireClass (ItemManager.cpp).
++    int classes = 0;
++    bool all = true;
+     for (int c = 0; c < 4; ++c) {
+-        if (pItem[56 + c]) { cls[count] = c; step[count] = pItem[56 + c] - 1; ++count; }
+-    }
+-    TextListColor[TextNum + 3] = 0;
+-    TextListColor[TextNum + 2] = 0;
+-    if (count < 1) return;
+-
+-    if (heroClass == 3) {                                // Magic Gladiator
+-        crt_sprintf(line(TextNum), "\n");
+-        ++TextNum; ++DAT_07eaa158;
+-        const BYTE mgReq = pItem[59];
+-        if (mgReq && heroStep >= mgReq - 1) {
+-            crt_sprintf(line(TextNum), GlobalText[61], GlobalText[23]);
+-            TextListColor[TextNum] = 0;
+-            TextBold[TextNum] = 0;
+-            ++TextNum;
+-            return;
+-        }
+-        crt_sprintf(line(TextNum), GlobalText[60], GlobalText[23]);
+-        TextListColor[TextNum] = notMetColor;
+-        TextBold[TextNum] = 0;
+-        ++TextNum;
+-        return;
++        if (pItem[56 + c]) ++classes;
++        if (pItem[56 + c] != 1) all = false;
+     }
+-    if (count > 3) return;
++    if (!classes) return;
++    const bool fits = heroClass < 4 && pItem[56 + heroClass] && heroStep + 1 >= pItem[56 + heroClass];
+ 
+     crt_sprintf(line(TextNum), "\n");
++    TextListColor[TextNum] = 0;
+     ++TextNum; ++DAT_07eaa158;
+-    const bool okA = (heroClass == cls[0] && heroStep >= step[0]);
+-    if (count == 1) {
+-        TextListColor[TextNum] = okA ? 0 : notMetColor;
+-        crt_sprintf(line(TextNum), GlobalText[61], className(cls[0], pItem[56 + cls[0]]));
+-    } else if (count == 2) {
+-        const bool ok = okA || (heroClass == cls[1] && heroStep >= step[1]);
+-        TextListColor[TextNum] = ok ? 0 : notMetColor;
+-        crt_sprintf(line(TextNum), GlobalText[61], className(cls[0], pItem[56 + cls[0]]));
+-        TextBold[TextNum] = 0;
++    for (int c = 0; c < 4; ++c) {
++        if (!pItem[56 + c]) continue;
++        const int step = c < 3 && pItem[56 + c] > 1 ? 2 : 1;   // the Gladiator has no second class
++        snprintf(line(TextNum), 100, GlobalText[61], all ? OwnText("any") : className(c, step));
++        TextListColor[TextNum] = fits ? 0 : 2;
++        TextBold[TextNum] = fits ? 0 : 1;
+         ++TextNum;
+-        TextListColor[TextNum] = ok ? 0 : notMetColor;
+-        crt_sprintf(line(TextNum), GlobalText[61], className(cls[1], pItem[56 + cls[1]]));
+-    } else {
+-        // Tres clases: "no puede ser equipado por <la que falta>".  El decompile
+-        // pasa `300 * v25 + 131249300`; se toma como el nombre de clase base de
+-        // v25 (GlobalText[20 + v25]) -- inferencia, la constante no cierra
+-        // contra la direccion de GlobalText que da IDA.
+-        int missing = 0;
+-        while (pItem[56 + missing]) { if (++missing >= 4) return; }
+-        TextListColor[TextNum] = notMetColor;
+-        crt_sprintf(line(TextNum), GlobalText[60], GlobalText[20 + missing]);
++        if (all) break;
+     }
+-    TextBold[TextNum] = 0;
+-    ++TextNum;
+ }
+ 
+ 
+diff --git a/client/src/ui/Chat_Gestures.cpp b/client/src/ui/Chat_Gestures.cpp
+index 3ac7320..bd04c0e 100644
+--- a/client/src/ui/Chat_Gestures.cpp
++++ b/client/src/ui/Chat_Gestures.cpp
+@@ -13,6 +13,7 @@
+ // otra incondicional desde sub_497C70. Se replica tal cual.
+ 
+ #include "stdafx.h"
++#include "assets/text/ClientText.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include <initializer_list>
+@@ -111,7 +112,7 @@ bool Emote_Play(int n, bool faceFront)
+     // Montado en Uniria/Dinorant no se puede, salvo en zona segura (ahi la montura no se dibuja).
+     const WORD helper = *(WORD*)&AsCharacter(Hero)->Helper.Type;
+     if ((helper == 818 || helper == 819) && !AsCharacter(Hero)->SafeZone) {
+-        UIChatLogWindow_AddText("", "fortnite: no se puede usar montado", 1);
++        UIChatLogWindow_AddText("", OwnText("You can't dance while riding."), 1);
+         return false;
+     }
+     // Igual que SetActionClass: solo desde reposo (acciones 1..12); ademas se puede cambiar
+@@ -131,19 +132,19 @@ bool Emote_Play(int n, bool faceFront)
+ // texto en CheckChatText, mas los de 5.2 de los huecos 68..73 (Hustle, Dance...).
+ struct ClassicGestureEntry { const char* name; int action; BYTE code; };
+ static const ClassicGestureEntry kClassicGestures[] = {
+-    { "Saludo", 93, 111 },        { "Despedida", 95, 112 },    { "Aplauso", 97, 113 },
+-    { "Ovaci\xC3\xB3n", 99, 118 },  { "Se\xC3\xB1" "alar", 101, 115 },  { "Gesto", 103, 114 },
+-    { "Duda", 105, 116 },         { "Llorar", 107, 117 },      { "Inc\xC3\xB3modo", 109, 119 },
+-    { "Mirar", 111, 120 },        { "Victoria", 113, 121 },    { "Risa", 115, 122 },
+-    { "Dormir", 117, 123 },       { "Fr\xC3\xADo", 119, 124 },    { "Otra vez", 121, 125 },
+-    { "Respeto", 123, 126 },      { "Saludo militar", 124, 127 }, { "Carga", 128, 128 },
+-    { "Hustle", 68, 132 },        { "Provocar", 69, 133 },     { "Mirar alrededor", 70, 134 },
+-    { "Brindar", 71, 135 },       { "Bailar (Dance)", 73, 136 },
++    { "Greeting", 93, 111 },        { "Goodbye", 95, 112 },    { "Applause", 97, 113 },
++    { "Cheer", 99, 118 },  { "Point", 101, 115 },  { "Gesture", 103, 114 },
++    { "Doubt", 105, 116 },         { "Cry", 107, 117 },      { "Awkward", 109, 119 },
++    { "Look", 111, 120 },        { "Victory", 113, 121 },    { "Laugh", 115, 122 },
++    { "Sleep", 117, 123 },       { "Cold", 119, 124 },    { "Again", 121, 125 },
++    { "Respect", 123, 126 },      { "Salute", 124, 127 }, { "Charge", 128, 128 },
++    { "Hustle", 68, 132 },        { "Provoke", 69, 133 },     { "Look around", 70, 134 },
++    { "Toast", 71, 135 },       { "Dance", 73, 136 },
+ };
+ int ClassicGesture_Count() { return (int)(sizeof(kClassicGestures) / sizeof(kClassicGestures[0])); }
+ const char* ClassicGesture_Name(int index)
+ {
+-    return (index >= 0 && index < ClassicGesture_Count()) ? kClassicGestures[index].name : "";
++    return (index >= 0 && index < ClassicGesture_Count()) ? OwnText(kClassicGestures[index].name) : "";
+ }
+ // Igual que escribir el gesto en el chat (misma regla de montura y de reposo) pero sin
+ // texto; `faceFront` gira al heroe de frente a la camara antes de empezar.
+@@ -165,9 +166,9 @@ bool __cdecl Chat_TryFortniteCommand(const char* text)
+ {
+     if (!text || strncmp(text, "/fortnite", 9) != 0 || (text[9] != '\0' && text[9] != ' ')) return false;
+     char msg[96];
+-    if (!CustomAnim_Request() && CustomAnim_Coming()) { UIChatLogWindow_AddText("", "fortnite: loading, try again in a moment", 1); return true; }
++    if (!CustomAnim_Request() && CustomAnim_Coming()) { UIChatLogWindow_AddText("", OwnText("The dances are loading, try again in a moment."), 1); return true; }
+     const int count = CustomAnim_Count();
+-    if (!Hero || count <= 0) { UIChatLogWindow_AddText("", "fortnite: no hay emotes cargados", 1); return true; }
++    if (!Hero || count <= 0) { UIChatLogWindow_AddText("", OwnText("The dances are not loaded."), 1); return true; }
+     const char* arg = text + 9;
+     while (*arg == ' ') ++arg;
+     int n;
+@@ -175,8 +176,8 @@ bool __cdecl Chat_TryFortniteCommand(const char* text)
+     // se reparte entre los demas.
+     if (*arg == '\0') n = (count <= 1 || rand() % 10 == 0) ? 0 : 1 + rand() % (count - 1);
+     else if (*arg >= '0' && *arg <= '9') n = atoi(arg);
+-    else { snprintf(msg, sizeof(msg), "fortnite: /fortnite o /fortnite N (0 a %d)", count - 1); UIChatLogWindow_AddText("", msg, 1); return true; }
+-    if (n < 0 || n >= count) { snprintf(msg, sizeof(msg), "fortnite: N fuera de rango (0 a %d)", count - 1); UIChatLogWindow_AddText("", msg, 1); return true; }
++    else { snprintf(msg, sizeof(msg), OwnText("Write /fortnite or /fortnite N (0 to %d)"), count - 1); UIChatLogWindow_AddText("", msg, 1); return true; }
++    if (n < 0 || n >= count) { snprintf(msg, sizeof(msg), OwnText("The number has to be from 0 to %d"), count - 1); UIChatLogWindow_AddText("", msg, 1); return true; }
+     if (Emote_Play(n, false)) {
+         snprintf(msg, sizeof(msg), "fortnite %d: %s", n, CustomAnim_Name(n));
+         UIChatLogWindow_AddText("", msg, 1);
+diff --git a/client/src/ui/EmoteMenu.cpp b/client/src/ui/EmoteMenu.cpp
+index a96bab5..f87c932 100644
+--- a/client/src/ui/EmoteMenu.cpp
++++ b/client/src/ui/EmoteMenu.cpp
+@@ -62,7 +62,8 @@ const std::vector<std::string>& Names(int which)
+ {
+     std::vector<std::string>& names = s_state[which].names;
+     const int count = which == Fortnite ? CustomAnim_Count() : ClassicGesture_Count();
+-    if ((int)names.size() != count) {
++    // The language can change while playing.
++    if ((int)names.size() != count || (which != Fortnite && count && names[0] != ClassicGesture_Name(0))) {
+         names.clear();
+         for (int i = 0; i < count; ++i)
+             names.push_back(which == Fortnite ? Pretty(CustomAnim_Name(i)) : ClassicGesture_Name(i));

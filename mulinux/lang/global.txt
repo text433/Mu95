@@ -23,7 +23,7 @@
 50|Zibens|Молния
 51|Uguns|Огонь
 60|Nevar valkāt: %s|Не для класса: %s
-61|Var valkāt: %s|Для класса: %s
+61|Klase: %s|Класс: %s
 62|Pirkšanas cena: %s|Цена покупки: %s
 63|Pārdošanas cena: %s|Цена продажи: %s
 64|Uzbrukuma ātrums: %d|Скорость атаки: %d
@@ -136,7 +136,7 @@
 180|Ģilde|Гильдия
 181|Vai gribi kļūt par ģildes vadītāju?|Стать главой гильдии?
 182|Vārds|Имя
-183|Izvēlies krāsu ar peli|Выберите цвет мышью
+183|Izvēlies krāsu|Выберите цвет
 184|un uzzīmē zīmi.|и нарисуйте знак.
 185|Raksti /guild tā|Напишите /guild перед
 186|ģildes vadītāja priekšā,|главой гильдии,
@@ -308,7 +308,7 @@
 446|Šajā līmenī vairāk punktu pielikt nevar.|На этом уровне больше очков нельзя.
 447|: Piekrītu noteikumiem.|: Я согласен с условиями.
 448|Pāriet uz citu serveri?|Перейти на другой сервер?
-449|Vispirms izej no ģildes vai izformē to.|Сначала выйдите из гильдии.
+449|Vispirms izej no ģildes vai izformē to.|Сначала выйдите из гильдии или распустите её.
 450|Konts|Аккаунт
 451|Parole|Пароль
 452|Pieslēgties|Войти

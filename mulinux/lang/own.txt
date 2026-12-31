@@ -43,3 +43,35 @@ Cream|Krēmkrāsas|Кремовый
 There is too little room to sort the bag.|Somā ir par maz vietas, lai sakārtotu.|В инвентаре мало места для сортировки.
 There is no room for it there.|Tur tam nav vietas.|Там нет места.
 Talk|Runāt|Поговорить
+any|jebkura|любой
+Greeting|Sveiciens|Приветствие
+Goodbye|Atvadas|Прощание
+Applause|Aplausi|Аплодисменты
+Cheer|Gaviles|Овация
+Point|Rādīt|Указать
+Gesture|Žests|Жест
+Doubt|Šaubas|Сомнение
+Cry|Raudāt|Плакать
+Awkward|Neveikli|Неловко
+Look|Skatīties|Смотреть
+Victory|Uzvara|Победа
+Laugh|Smiekli|Смех
+Sleep|Gulēt|Спать
+Cold|Auksti|Холодно
+Again|Vēlreiz|Ещё раз
+Respect|Cieņa|Уважение
+Salute|Militārs sveiciens|Воинское приветствие
+Charge|Uzbrukumā!|В атаку!
+Provoke|Izaicināt|Дразнить
+Look around|Paskatīties apkārt|Осмотреться
+Toast|Uzsaukt tostu|Тост
+Dance|Dejot|Танцевать
+You can't dance while riding.|Jājot dejot nevar.|Верхом танцевать нельзя.
+The dances are loading, try again in a moment.|Dejas lādējas, pamēģini pēc brīža.|Танцы загружаются, попробуйте чуть позже.
+The dances are not loaded.|Dejas nav ielādētas.|Танцы не загружены.
+Write /fortnite or /fortnite N (0 to %d)|Raksti /fortnite vai /fortnite N (no 0 līdz %d)|Введите /fortnite или /fortnite N (от 0 до %d)
+The number has to be from 0 to %d|Numuram jābūt no 0 līdz %d|Номер должен быть от 0 до %d
+%s (Score:%d)|%s (punkti: %d)|%s (очки: %d)
+Tamachan ha aparecido en Lorencia.|Lorencia parādījies Tamachan!|В Lorencia появился Tamachan!
+Welcome to MuLinux!|Laipni lūdzam spēlē!|Добро пожаловать!
+Enjoy your stay!|Lai veicas spēlē!|Удачной игры!

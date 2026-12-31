@@ -99,3 +99,6 @@ Account|Konts|Аккаунт
 User name|Lietotājvārds|Имя пользователя
 Sound|Skaņa|Звук
 Music|Mūzika|Музыка
+Lv|Līm.|Ур.
+Mipmaps|Parasta|Обычное
+Mipmaps + bicubic|Augsta|Высокое

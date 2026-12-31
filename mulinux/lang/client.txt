@@ -28,7 +28,7 @@
 28|Gluds teksts|Сглаженный текст
 29|Teksta ēna|Тень текста
 30|Teksta kontūra|Контур текста
-31|Krāsaini emocijzīmes|Цветные эмодзи
+31|Krāsainas emocijzīmes|Цветные эмодзи
 32|FPS: %.0f|FPS: %.0f
 33|Brīva zīmēšana|Свободная отрисовка
 34|VSync|VSync
@@ -74,7 +74,7 @@
 75|Neviens NPC tevi neapkalpo|Вас не обслуживает ни один NPC
 76|NPC ir pārāk tālu|NPC слишком далеко
 77|Šis NPC neko nelabo|Этот NPC не чинит
-78|Maiņa atcelta: esat pārāk tālu|Обмен отменён: слишком далеко
+78|Maiņa atcelta: attālums par lielu|Обмен отменён: слишком далеко
 79|Lai labotu, atver veikalu|Для починки откройте магазин
 80|Serveris nevarēja pierādīt savu identitāti. Savienojums aizvērts.|Сервер не подтвердил свою подлинность. Соединение закрыто.
 81|Dzīvība par nogalinātu monstru +%d%% no maksimuma|Жизнь за убитого монстра +%d%% от максимума
@@ -127,7 +127,7 @@
 136|Aizsardzība|Защита
 137|Nav|Нет
 138|Lietotne|Приложение
-139|Otrā parole (4 līdz 10)|Второй пароль (4 до 10)
+139|Otrā parole (4 līdz 10)|Второй пароль (от 4 до 10)
 140|Otrā parole vai lietotnes kods|Второй пароль или код приложения
 141|Autentifikators|Аутентификатор
 142|Noskenē ar autentifikatora lietotni|Отсканируйте приложением

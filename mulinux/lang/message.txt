@@ -20,7 +20,7 @@
 19|'%s' sākās|'%s': началось
 20|'%s' sakāva '%s'|'%s' победил '%s'
 21|'%s' beidzās|'%s': закончилось
-22|Mirstot mainīties nevar|Умирая, нельзя обмениваться
+22|Kamēr esi miris, mainīties nevar|Мёртвый персонаж не может обмениваться
 23|Spēle sāksies pēc 10 sekundēm|Игра начнётся через 10 секунд
 24|Līmeņu starpība ne lielāka par %d|Разница уровней не больше %d
 25|Sargi ar slepkavām nerunā.|Стража не говорит с убийцами.
