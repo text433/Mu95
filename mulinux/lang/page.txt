@@ -19,7 +19,7 @@ Turn your phone sideways to play.|Lai spēlētu, pagriez telefonu sāniski.|Чт
 Stand next to the player and tap them.|Nostājies blakus spēlētājam un pieskaries viņam.|Встаньте рядом с игроком и нажмите на него.
 Tap a skill to choose it.  Then tap a circle on the ring to keep it there.|Pieskaries prasmei, lai to izvēlētos. Tad pieskaries aplim, kurā to glabāt.|Нажмите на навык, чтобы выбрать его. Затем нажмите на круг, где его хранить.
 This character has no skills yet.|Šim varonim vēl nav prasmju.|У этого персонажа пока нет навыков.
-Pick up the nearest item; hold: item names|Pacelt mantas; turi nospiestu: mantu nosaukumi|Поднять предметы; удерживать: названия предметов
+Pick up everything nearby|Pacelt visas mantas tuvumā|Поднять всё рядом
 Use the chosen skill on the nearest monster|Lietot izvēlēto prasmi pret tuvāko monstru|Применить навык к ближайшему монстру
 Basic attack|Parasts uzbrukums|Обычная атака
 Inventory|Soma|Инвентарь

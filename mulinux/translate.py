@@ -17,7 +17,7 @@ TEXTS = [
     ('Elegí las opciones mientras se prepara el juego', 'Choose your options while the game loads'),
     ('id="note">Cargando…<', 'id="note">Loading…<'),
     ('disabled>Jugar<', 'disabled>Play<'),
-    ('Levantar el item más cercano; sostener: nombres de los items', 'Pick up the nearest item; hold: item names'),
+    ('Levantar el item más cercano; sostener: nombres de los items', 'Pick up everything nearby'),
     ('Lanzar el skill elegido al monstruo más cercano', 'Use the chosen skill on the nearest monster'),
     ('title="Golpe básico"', 'title="Basic attack"'),
     ('title="Inventario">Bolso<', 'title="Inventory">Bag<'),

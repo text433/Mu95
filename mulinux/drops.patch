@@ -1,0 +1,556 @@
+diff --git a/client/src/app/core/Runtime_Medium.cpp b/client/src/app/core/Runtime_Medium.cpp
+index 7a2a6ec..c7c91b9 100644
+--- a/client/src/app/core/Runtime_Medium.cpp
++++ b/client/src/app/core/Runtime_Medium.cpp
+@@ -13,6 +13,7 @@
+ 
+ #include "stdafx.h"
+ #include "ui/BuffBar.h"
++#include "render/EffectIds.h"
+ #include "assets/model/SmdImport.h"
+ #include "game/physics/ClothTypes.h"
+ #include "render/text/TextCore.h"
+@@ -288,6 +289,30 @@ void __cdecl FUN_00451ea0(intptr_t param_1, void *param_2, int param_3) {
+         Position, WorldPosition, false);
+ }
+ 
++// Touch screen: a light in the colour of its name under each thing on the ground
++// that is more than plain, and a brighter one under what the hand would take.
++static void ItemGlow_Render()
++{
++  if (!gWindow.IsTouchHud() || SceneFlag != 5) return;
++  EnableAlphaBlend();
++  const int chosen = TouchControls_LootChosen();
++  int drawn = 0;
++  for (int i = 0; i < 1000 && drawn < 40; ++i)
++  {
++    const BYTE* item = &Items[0] + (size_t)i * GROUND_ITEM_STRIDE;
++    if (!item[72] || !AsObject(item + 72)->Visible) continue;
++    char name[256]; float light[3];
++    ItemName_Describe(i, name, sizeof(name), light);
++    const bool plain = light[0] == light[1] && light[1] == light[2];
++    if (plain && i != chosen) continue;
++    const float strength = i == chosen ? 0.75f + 0.25f * sinf((float)WorldTime * 0.008f) : 0.5f;
++    for (float& c : light) c *= strength;
++    const float size = i == chosen ? 2.0f : 1.4f;
++    RenderTerrainAlphaBitmap(BITMAP_FLARE, *(const float*)(item + 88), *(const float*)(item + 92), size, size, light, 0.0f, 1.0f);
++    ++drawn;
++  }
++}
++
+ // RenderTerrainAlphaBitmaps @ 0x00479540 (120 bytes) — render terrain alpha bitmaps
+ // RenderTerrainAlphaBitmaps (IDA-activated)
+ void RenderTerrainAlphaBitmaps()
+@@ -315,7 +340,7 @@ void RenderTerrainAlphaBitmaps()
+     }
+     v0 += 28;
+   }
+-
++  ItemGlow_Render();
+ }
+ 
+ // OpenSMDFile @ 0x0040B200 (106 bytes) — open and parse SMD model file
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 7e5ebc3..becd4ba 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -467,6 +467,13 @@ void  TouchControls_DoubleTap(void);
+ bool  TouchControls_DropOnRelease(void);
+ void  TouchControls_LootAnswer(int item, bool taken);
+ bool  ItemNames_Shown(void);   // names of the items on the ground (Alt)
++void  ItemNames_Begin(void);
++void  ItemName_Describe(int item, char* text, int size, float rgb[3]);   // its name and the colour of the name
++// Touch screen: what lies near the hero, in a list; `chosen` is the one that the hand takes.
++int   TouchControls_LootList(int* items, int most, int& chosen);
++bool  TouchControls_LootListed(int item);
++int   TouchControls_LootChosen(void);
++void  TouchControls_LootPick(int item);
+ void  __cdecl Mouse_UpdateHoverTargets(void);                                    // IDA: FUN_004b0310
+ char  __cdecl SelectSkillByHotkey(int number);                              // SelectSkillByHotkey (0x4B0E80)
+ void  __cdecl Chat_InputTick(void);
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 4bbc72b..537065b 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -956,7 +956,8 @@ static void Pad_BreakOut(CHARACTER* hero, int tx, int ty) {
+ static struct {
+     bool active = false; int only = -1, target = -1, taken = 0, wait = 0, idle = 0, world = -1;
+     bool full = false;
+-    BYTE tries[1000] = {}; DWORD skipUntil[1000] = {};
++    bool hand = false;   // from the list: the stick doesn't end it at once
++    BYTE tries[1000] = {}; DWORD skipUntil[1000] = {}, takenAt[1000] = {};
+ } s_loot;
+ constexpr int LootRange = 8;       // tiles
+ constexpr int LootTries = 5;       // then it is left alone for a while: somebody else's
+@@ -966,7 +967,7 @@ static BYTE* Loot_Item(int i) { return &Items[0] + (size_t)i * GROUND_ITEM_STRID
+ static void Loot_Start(int only) {
+     if (s_loot.active && only >= 0 && s_loot.only == only) return;
+     s_loot.active = true; s_loot.only = only; s_loot.target = -1;
+-    s_loot.taken = s_loot.wait = s_loot.idle = 0; s_loot.full = false; s_loot.world = (int)gMapManager.GetCurrentMap();
++    s_loot.taken = s_loot.wait = s_loot.idle = 0; s_loot.full = s_loot.hand = false; s_loot.world = (int)gMapManager.GetCurrentMap();
+     memset(s_loot.tries, 0, sizeof(s_loot.tries));
+     if (only >= 0) s_loot.skipUntil[only] = 0;
+     // Else the blow that goes on by itself holds the hero beside the monster.
+@@ -976,6 +977,90 @@ static bool Loot_Fits(const BYTE* item) {
+     const WORD type = *(const WORD*)(item + 4);
+     return type == 463 || FindEmptySlot(type, reinterpret_cast<const BYTE*>(OffsetInventoryItems), 8, 8);
+ }
++// The list of what lies near.  The hand is at one of them; pushing the stick
++// takes it to the one that way, and with several on one tile to the next one.
++static struct { int items[24]; int count = 0, chosen = -1; bool pushed = false; } s_near;
++constexpr float NearRange = 4.5f, NearLeave = 5.5f;   // tiles
++int TouchControls_LootList(int* items, int most, int& chosen) {
++    const auto gone = [] { s_near.count = 0; s_near.chosen = -1; };
++    if (!Hero || !gWindow.IsTouchHud() || SceneFlag != 5 || LoadingWorld > 30 || AsCharacter(Hero)->Dead != 0) { gone(); chosen = -1; return 0; }
++    const float heroX = *(const float*)(Hero + 16) / 100.0f, heroY = *(const float*)(Hero + 20) / 100.0f;
++    const DWORD now = Platform::GetTimer().Ticks();
++    const auto away = [&](int i, float& dx, float& dy) {
++        const BYTE* item = Loot_Item(i);
++        dx = *(const float*)(item + 88) / 100.0f - heroX; dy = *(const float*)(item + 92) / 100.0f - heroY;
++        return sqrtf(dx * dx + dy * dy);
++    };
++    // What was just taken stays on the ground for up to a second.
++    const auto there = [&](int i, float range) {
++        const BYTE* item = Loot_Item(i);
++        float dx, dy;
++        return item[72] && !(s_loot.takenAt[i] != 0 && now - s_loot.takenAt[i] < 2000) && away(i, dx, dy) < range;
++    };
++    // In the order in which they came near, so that the lines don't jump about.
++    int kept = 0;
++    for (int n = 0; n < s_near.count; ++n)
++        if (there(s_near.items[n], NearLeave)) s_near.items[kept++] = s_near.items[n];
++    s_near.count = kept;
++    for (int i = 0; i < 1000 && s_near.count < 24; ++i) {
++        if (!Loot_Item(i)[72] || !there(i, NearRange)) continue;
++        bool known = false;
++        for (int n = 0; n < s_near.count; ++n) known |= s_near.items[n] == i;
++        if (!known) s_near.items[s_near.count++] = i;
++    }
++    int at = -1;
++    for (int n = 0; n < s_near.count; ++n) if (s_near.items[n] == s_near.chosen) at = n;
++    const bool pushed = Pad_StickPushed();
++    if (at < 0 || pushed) {
++        int wayX = 0, wayY = 0;
++        if (pushed && s_padHeading >= 0) Pad_Tile(s_padHeading, 1, wayX, wayY);
++        const float way = sqrtf((float)(wayX * wayX + wayY * wayY));
++        const auto cost = [&](int i) {
++            float dx, dy;
++            const float d = away(i, dx, dy);
++            if (way == 0.0f) return d;
++            // The way counts for more than how near it is: behind the hero is like 6 tiles farther.
++            return d < 0.5f ? 2.0f : d + 3.0f * (1.0f - (dx * wayX + dy * wayY) / (d * way));
++        };
++        int best = -1; float bestCost = 0.0f;
++        for (int n = 0; n < s_near.count; ++n) {
++            const float c = cost(s_near.items[n]);
++            if (best < 0 || c < bestCost) { best = n; bestCost = c; }
++        }
++        if (at < 0) at = best;
++        else if (bestCost + 0.4f < cost(s_near.items[at])) at = best;
++        else if (!s_near.pushed) {
++            // A new push, and still the same one: the next that lies on the same tile.
++            const BYTE* here = Loot_Item(s_near.items[at]);
++            for (int n = 1; n < s_near.count; ++n) {
++                const int other = (at + n) % s_near.count;
++                if (memcmp(Loot_Item(s_near.items[other]) + 88, here + 88, 8) == 0) { at = other; break; }
++            }
++        }
++    }
++    s_near.pushed = pushed;
++    s_near.chosen = at < 0 ? -1 : s_near.items[at];
++    // At most `most` lines, the chosen one always among them.
++    int first = at - most / 2;
++    if (first > s_near.count - most) first = s_near.count - most;
++    if (first < 0) first = 0;
++    int count = 0;
++    for (int n = first; n < s_near.count && count < most; ++n) items[count++] = s_near.items[n];
++    chosen = s_near.chosen;
++    return count;
++}
++bool TouchControls_LootListed(int item) {
++    for (int n = 0; n < s_near.count; ++n) if (s_near.items[n] == item) return true;
++    return false;
++}
++int TouchControls_LootChosen(void) { return s_near.chosen; }
++void TouchControls_LootPick(int item) {
++    if (item < 0 || item >= 1000 || !Loot_Item(item)[72] || (int)pPickedItemKey > 0) return;
++    s_near.chosen = item;
++    Loot_Start(item);
++    s_loot.hand = true;
++}
++
+ static int Loot_Choose(const CHARACTER* hero) {
+     int best = -1, bestCost = 0;
+     const DWORD now = Platform::GetTimer().Ticks();
+@@ -997,6 +1082,7 @@ static int Loot_Choose(const CHARACTER* hero) {
+ }
+ // The server's answer.  What was taken stays in sight for up to a second more.
+ void TouchControls_LootAnswer(int item, bool taken) {
++    if (taken && item >= 0 && item < 1000) s_loot.takenAt[item] = Platform::GetTimer().Ticks();
+     if (!s_loot.active || !taken || item < 0 || item >= 1000) return;
+     s_loot.skipUntil[item] = Platform::GetTimer().Ticks() + 3000;
+     ++s_loot.taken; s_loot.idle = 0; s_loot.target = -1; s_loot.wait = 0;
+@@ -1004,7 +1090,11 @@ void TouchControls_LootAnswer(int item, bool taken) {
+ }
+ static void Loot_Tick(CHARACTER* hero) {
+     if (!s_loot.active) return;
+-    if (Pad_StickPushed() || PadControls_ActionHeld() || hero->Dead != 0 || (int)gMapManager.GetCurrentMap() != s_loot.world ||
++    // With the thumb still on the stick the hand takes what is within reach, or
++    // comes within it in the next second.
++    const bool passing = s_loot.hand && s_loot.only >= 0 && Pad_StickPushed();
++    if (passing && ++s_loot.idle > 50) { s_loot.active = false; return; }
++    if ((Pad_StickPushed() && !passing) || PadControls_ActionHeld() || hero->Dead != 0 || (int)gMapManager.GetCurrentMap() != s_loot.world ||
+         (int)pPickedItemKey > 0 || !gWindow.IsTouchHud()) { s_loot.active = false; return; }
+     if (s_loot.wait > 0) { --s_loot.wait; return; }
+     if (SendGetItem != -1) { if (++s_loot.idle > 75) s_loot.active = false; return; }
+@@ -1035,7 +1125,7 @@ static void Loot_Tick(CHARACTER* hero) {
+         s_loot.wait = 8;   // before it is tried again; an answer that it was taken ends this
+         return;
+     }
+-    if (hero->Movement != 0) return;
++    if (hero->Movement != 0 || passing) return;
+     // To the item, or else to a tile from which it can be reached.
+     const int longest = s_loot.only >= 0 ? 40 : LootRange * 2;
+     for (int reach = 0; reach <= 2; ++reach)
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 2cc7c2f..3eef74f 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -89,6 +89,15 @@ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double
+     hud.potions = [q, w, e]; hud.panel = !!panel;
+     if (Module.muHudChanged) Module.muHudChanged(hud);
+ });
++// What lies on the ground near the hero: a line "item<tab>colour<tab>name" for
++// each.  Returns the item whose line was pressed, or -1.
++EM_JS(int, mu_page_loot, (const char* lines, int chosen), {
++    if (Module.muLootList) Module.muLootList(UTF8ToString(lines), chosen);
++    const pick = Module.muLootPick;
++    if (pick === undefined || pick < 0) return -1;
++    Module.muLootPick = -1;
++    return pick;
++});
+ // Interfaz táctil de la página (shell.html, muSetTouch): se prende o se apaga
+ // cuando el jugador cambia los controles en Opciones.
+ EM_JS(void, mu_page_set_touch, (int on), { if (window.muSetTouch) window.muSetTouch(!!on); });
+@@ -202,6 +211,21 @@ void PushHud() {
+ }
+ }
+ 
++// Several times a second (see Tick): the list, and what the player picked from it.
++static void PushLoot() {
++    int items[6], chosen = -1;
++    const int count = TouchControls_LootList(items, 6, chosen);
++    char lines[6 * 160]; int used = 0; lines[0] = '\0';
++    for (int n = 0; n < count; ++n) {
++        char name[128]; float rgb[3];
++        ItemName_Describe(items[n], name, sizeof(name), rgb);
++        used += snprintf(lines + used, sizeof(lines) - used, "%d\t%02x%02x%02x\t%s\n", items[n],
++                         (int)(rgb[0] * 255.0f), (int)(rgb[1] * 255.0f), (int)(rgb[2] * 255.0f), name);
++    }
++    const int pick = mu_page_loot(lines, chosen);
++    if (pick >= 0) TouchControls_LootPick(pick);
++}
++
+ void Size(DWORD& width, DWORD& height) {
+     // En píxeles de pantalla, no CSS: en un celular la página mide ~800x360
+     // CSS y dibujar a eso se veía pixelado al estirarlo x3.
+@@ -299,7 +323,7 @@ void Tick() {
+     const bool touch = IsTouch();
+     if ((int)touch != s_pageTouch) { s_pageTouch = touch; mu_page_set_touch(touch ? 1 : 0); }
+     gWindow.SetTouchHud(touch);
+-    if (touch) PushHud();
++    if (touch) { PushHud(); PushLoot(); }
+     // The login box is left out: the site signs the player in, and a tap on a
+     // field opens the keyboard there.
+     static bool s_fieldOpen = false;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index ad9c9c9..968c362 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -48,10 +48,10 @@
+ 
+   /* Controles táctiles (celular y tablet): una capa sobre el canvas que pasa
+      los toques al juego como mouse, y botones para las teclas. */
+-  #touch, #joy, #loot, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
++  #touch, #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
+   body.touch:not(.menu) #touch { display: block; position: fixed; inset: 0; z-index: 1; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+-  #joy, #loot, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
++  #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+   /* Con un panel del juego abierto (inventario, personaje, mapas) el anillo
+      no se muestra: los paneles van de ese lado. */
+@@ -64,8 +64,19 @@
+      the hero walked that way. */
+   #joy::before { content: ''; position: absolute; left: -3vh; right: -13vh; top: -13vh; bottom: -8vh; }
+   #joy.on { background-image: url(touch/joy-active.png); opacity: 1; }
+-  /* Items del piso, debajo del joystick: un toque levanta el más cercano;
+-     sostenerlo deja a la vista (o esconde) los nombres, como Alt en la PC.
++  /* What lies near the hero, one line under another.  The hand is at the one
++     that the stick has chosen; pressing it (or any line) takes that one, and
++     holding it takes everything around. */
++  body.touch.ingame.looting:not(.menu):not(.panel) #lootlist { display: flex; flex-direction: column; align-items: flex-end; gap: .7vh;
++          right: 48vh; top: 50%; transform: translateY(-50%); }
++  #lootlist button { display: flex; align-items: center; justify-content: flex-end; height: 7.6vh; max-width: 74vh; padding: 0 1.6vh; border: 0;
++          border-radius: .8vh; font: 600 2.9vh sans-serif; white-space: nowrap; background: rgba(6, 7, 11, .6);
++          text-shadow: 0 0 3px #000; touch-action: none; }
++  #lootlist button.chosen { height: 9.6vh; padding-right: .6vh; font-size: 3.3vh; background: rgba(6, 7, 11, .88);
++          box-shadow: 0 0 0 .3vh currentColor; }
++  #lootlist button.chosen::after { content: ''; width: 8.6vh; height: 8.6vh; margin-left: 1.4vh; background: url(touch/loot.png) center / contain no-repeat; }
++  #lootlist button.pressed { filter: brightness(1.6); }
++  /* Items del piso, debajo del joystick: levanta todo lo que hay cerca.
+      La imagen es la mano del botón de comprar de la tienda (Interface/Buy_01). */
+   body.touch.ingame:not(.menu) #loot { display: block; left: 17vh; bottom: 0; width: 8vh; height: 8vh; padding: 0;
+           font-size: 0; border: 0; background: url(touch/loot.png) center / 100% 100% no-repeat; opacity: .85; }
+@@ -188,6 +199,7 @@
+ <div id="touch"></div>
+ <div id="joy"><i></i></div>
+ <button id="loot" title="Levantar el item más cercano; sostener: nombres de los items"></button>
++<div id="lootlist"></div>
+ <div id="ring">
+   <button id="cast" style="left:56%;top:56%" title="Lanzar el skill elegido al monstruo más cercano"></button>
+   <button data-slot="0" style="left:26.5%;top:85%"></button>
+@@ -286,7 +298,7 @@ const WORDS = [
+   ["Stand next to the player and tap them.", "Nostājies blakus spēlētājam un pieskaries viņam.", "Встаньте рядом с игроком и нажмите на него."],
+   ["Tap a skill to choose it.  Then tap a circle on the ring to keep it there.", "Pieskaries prasmei, lai to izvēlētos. Tad pieskaries aplim, kurā to glabāt.", "Нажмите на навык, чтобы выбрать его. Затем нажмите на круг, где его хранить."],
+   ["This character has no skills yet.", "Šim varonim vēl nav prasmju.", "У этого персонажа пока нет навыков."],
+-  ["Pick up the nearest item; hold: item names", "Pacelt mantas; turi nospiestu: mantu nosaukumi", "Поднять предметы; удерживать: названия предметов"],
++  ["Pick up everything nearby", "Pacelt visas mantas tuvumā", "Поднять всё рядом"],
+   ["Use the chosen skill on the nearest monster", "Lietot izvēlēto prasmi pret tuvāko monstru", "Применить навык к ближайшему монстру"],
+   ["Basic attack", "Parasts uzbrukums", "Обычная атака"],
+   ["Inventory", "Soma", "Инвентарь"],
+@@ -1097,18 +1109,37 @@ function startTouchControls() {
+     const code = button.dataset.key;
+     hold(button, () => keyEvent('keydown', code), () => keyEvent('keyup', code));
+   }
+-  // Items del piso: toque corto = Espacio (levanta el más cercano); sostenido
+-  // = Alt (alterna los nombres; el botón queda encendido mientras se ven).
++  // Things on the ground: this button takes all that lies around (Space).
++  document.getElementById('loot').addEventListener('pointerdown', () => tapKey('Space'));
++  // The list (WebPage.cpp, PushLoot): a line is taken when it is pressed, and
++  // everything when it is held.
+   {
+-    const loot = document.getElementById('loot');
+-    let lootTimer = 0;
+-    loot.addEventListener('pointerdown', (e) => {
+-      try { loot.setPointerCapture(e.pointerId); } catch (_) {}
+-      clearTimeout(lootTimer);
+-      lootTimer = setTimeout(() => { lootTimer = 0; tapKey('AltLeft'); loot.classList.toggle('on'); }, 450);
++    const list = document.getElementById('lootlist');
++    let shown = '', timer = 0;
++    Module.muLootList = (lines, chosen) => {
++      if (shown === lines + chosen) return;
++      shown = lines + chosen;
++      const rows = lines.split('\n').filter(Boolean).map((line) => line.split('\t'));
++      document.body.classList.toggle('looting', rows.length > 0);
++      while (list.children.length > rows.length) list.lastChild.remove();
++      while (list.children.length < rows.length) list.append(document.createElement('button'));
++      rows.forEach(([item, color, name], i) => {
++        const row = list.children[i];
++        row.dataset.item = item; row.textContent = name; row.style.color = '#' + color;
++        row.className = Number(item) === chosen ? 'chosen' : '';
++      });
++    };
++    list.addEventListener('pointerdown', (e) => {
++      e.preventDefault();
++      const row = e.target.closest('button');
++      if (!row) return;
++      Module.muLootPick = Number(row.dataset.item);
++      row.classList.add('pressed');
++      clearTimeout(timer);
++      timer = setTimeout(() => tapKey('Space'), 550);
+     });
+-    loot.addEventListener('pointerup', () => { if (lootTimer) { clearTimeout(lootTimer); lootTimer = 0; tapKey('Space'); } });
+-    loot.addEventListener('pointercancel', () => { clearTimeout(lootTimer); lootTimer = 0; });
++    for (const type of ['pointerup', 'pointercancel'])
++      list.addEventListener(type, () => { clearTimeout(timer); for (const row of list.children) row.classList.remove('pressed'); });
+   }
+   // Los tres puntos despliegan o pliegan la barra de arriba.
+   document.getElementById('padtoggle').addEventListener('pointerdown', () => {
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index d07583a..87c2a9a 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -653,7 +653,7 @@ extern "C" void ChaosBoxCloseAck(void) {
+ extern "C" SIZE* __cdecl RenderCenteredText(int iPos_x, int iPos_y, const char* pszText);
+ extern "C" int __cdecl GetScreenWidth(void);
+ static int s_altNameToggle = 0;
+-bool ItemNames_Shown(void) { return s_altNameToggle || (Platform::GetInput().KeyState(VK_MENU) & 0x8000) != 0; }
++bool ItemNames_Shown(void) { return gWindow.IsTouchHud() || s_altNameToggle || (Platform::GetInput().KeyState(VK_MENU) & 0x8000) != 0; }
+ void ItemNames_TickInput() {
+     if (SceneFlag == 5 && EnableMainRender && LoadingWorld <= 30 && PressKey(VK_MENU))
+         s_altNameToggle = !s_altNameToggle;
+@@ -682,7 +682,7 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+     //   o = &Items[i][72] (= slot base + 72, donde RenderItemName lee o+2 =
+     //   model y hace -400 para el ItemAttribute). ItemLevel = ip+8, Option = ip+31.
+     auto drawHoveredItem = [&]() {
+-        if (hovered < 0 || hovered >= 1000) return;
++        if (hovered < 0 || hovered >= 1000 || gWindow.IsTouchHud()) return;   // there all names are shown
+         BYTE* o = itemPool + hovered * GROUND_ITEM_STRIDE + 72;
+         if (o[0] && AsObject(o)->Visible)
+             RenderItemName(hovered, AsObject(o),
+@@ -747,8 +747,10 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+     // O Alt esta mantenido.  El global no lo usa nadie mas (ni InitGame), asi
+     // que el static local es equivalente.
+     if (ItemNames_Shown()) {
++        ItemNames_Begin();
+         for (int i = 0; i < 1000; ++i) {
+-            if (i == hovered) continue;
++            if (i == hovered && !gWindow.IsTouchHud()) continue;
++            if (TouchControls_LootListed(i)) continue;   // the page's list has it
+             BYTE* o = itemPool + i * GROUND_ITEM_STRIDE + 72;
+             if (o[0] && AsObject(o)->Visible) {
+                 RenderItemName(i, AsObject(o),
+diff --git a/client/src/ui/inventory/Item_Display.cpp b/client/src/ui/inventory/Item_Display.cpp
+index e6e1497..b0d3ebe 100644
+--- a/client/src/ui/inventory/Item_Display.cpp
++++ b/client/src/ui/inventory/Item_Display.cpp
+@@ -63,6 +63,17 @@ int __cdecl ConvertGold64(int Zen, char* Buffer) {
+ // Desviación: donde IDA hace `sprintf(String, GlobalText[N])` (una cadena de
+ // datos usada como formato) nosotros usamos `snprintf(String, sizeof(String), "%s", GlobalText[N])`, porque las
+ // entradas de GlobalText son de 300 bytes y String de 256.
++// On a touch screen the same name and colour go to the page's list of what lies near (ItemName_Describe).
++static struct { bool on; char* text; int size; float rgb[3]; } s_describe = {};
++static void NameColor(float r, float g, float b) {
++    s_describe.rgb[0] = r; s_describe.rgb[1] = g; s_describe.rgb[2] = b;
++    if (!s_describe.on) Gfx::Color3f(r, g, b);
++}
++// Names drawn in this frame: one that would cover another goes above it.
++static struct { int x, y, w; } s_drawnNames[64];
++static int s_drawnNameCount = 0;
++void ItemNames_Begin(void) { s_drawnNameCount = 0; }
++
+ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int ItemOption, bool Sort) {
+     (void)i;
+     const BYTE* o = reinterpret_cast<const BYTE*>(object);
+@@ -105,20 +116,20 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+ 
+     switch (v7) {
+     case 863:                                   // Zen / dinero
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s %d", name, v5);
+         goto renderLabel;
+ 
+     case 861: case 862: case 864:               // joyas
+     case 799: case 870: case 830:
+         gFont.SelectFont(gFont.GetTextDC(), (HGDIOBJ)gFont.GetFont(FONT_BOLD));
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s", name);
+         goto renderLabel;
+ 
+     case 865: case 866: case 867:               // Devil (Chaos) items
+         gFont.SelectFont(gFont.GetTextDC(), (HGDIOBJ)gFont.GetFont(FONT_BOLD));
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         if ((v5 & 0x78) != 0) snprintf(String, sizeof(String), "%s +%d", name, v6);
+         else                  snprintf(String, sizeof(String), "%s", name);
+         goto renderLabel;
+@@ -127,20 +138,20 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+     // Glow Crystal: el nivel es el color, como la Box of Luck de abajo.
+     if (const char* crystal = ItemGlow::CrystalNameForModel(v7, v6)) {
+         gFont.SelectFont(gFont.GetTextDC(), (HGDIOBJ)gFont.GetFont(FONT_BOLD));
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s", crystal);
+         goto renderLabel;
+     }
+ 
+     if (levelName) {
+         gFont.SelectFont(gFont.GetTextDC(), (HGDIOBJ)gFont.GetFont(FONT_BOLD));
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s", levelName);
+         goto renderLabel;
+     }
+ 
+     if (v7 == 859 && v6 == 7) {
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s", GlobalText[111]);
+         goto renderLabel;
+     }
+@@ -153,7 +164,7 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+         goto renderLabel;
+ 
+     case 831:                                   // alas: prefijo por sub-tipo
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         switch (v6) {
+         case 0: snprintf(String, sizeof(String), "%s %s", GlobalText[168], name); break;
+         case 1: snprintf(String, sizeof(String), "%s %s", GlobalText[169], name); break;
+@@ -171,7 +182,7 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+     case 956: snprintf(String, sizeof(String), "%s", GlobalText[110]); goto renderLabel;
+     case 957: snprintf(String, sizeof(String), "%s +%d", GlobalText[115], v6 - 7); goto renderLabel;
+     case 958:
+-        Gfx::Color3f(1.0f, 0.8f, 0.1f);
++        NameColor(1.0f, 0.8f, 0.1f);
+         snprintf(String, sizeof(String), "%s", GlobalText[810]);
+         goto renderLabel;
+ 
+@@ -200,7 +211,7 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+             if (v6 < 7) {
+                 if ((v5 & 0x87) != 0) goto LABEL_115;
+                 if (v6 == 0) {
+-                    Gfx::Color3f(0.7f, 0.7f, 0.7f);
++                    NameColor(0.7f, 0.7f, 0.7f);
+                     goto LABEL_119;
+                 }
+                 if (v6 < 3) {
+@@ -219,7 +230,7 @@ LABEL_115:
+         }
+         v38[0] = 1.0f;
+ LABEL_118:
+-        Gfx::Color3f(v38[0], v38[1], v38[2]);
++        NameColor(v38[0], v38[1], v38[2]);
+         if (v6 != 0) {
+             snprintf(String, sizeof(String), "%s +%d", name, v6);
+             goto LABEL_121;
+@@ -257,6 +268,10 @@ LABEL_121:
+     }
+ 
+ renderLabel:
++    if (s_describe.on) {
++        snprintf(s_describe.text, (size_t)s_describe.size, "%s", String);
++        return;
++    }
+     {
+         int  textLen = Platform::TextLength(String);
+         SIZE sz;
+@@ -265,6 +280,19 @@ renderLabel:
+             // Centrado sobre la posición de pantalla del item (o+0x5c / o+0x5e)
+             int x = (int)*(short*)(o + 0x5c) - 640 * (sz.cx / 2) / (int)gWindow.GetWidth();
+             int y = (int)*(short*)(o + 0x5e) - 15;
++            if (gWindow.IsTouchHud()) {
++                const int w = 640 * sz.cx / (int)gWindow.GetWidth() + 4;
++                for (int n = 0, moved = 0; n < s_drawnNameCount && moved < 12; ++n)
++                    if (abs(s_drawnNames[n].y - y) < 13 && x < s_drawnNames[n].x + s_drawnNames[n].w && s_drawnNames[n].x < x + w) {
++                        y = s_drawnNames[n].y - 13; n = -1; ++moved;
++                    }
++                if (s_drawnNameCount < 64) s_drawnNames[s_drawnNameCount++] = { x, y, w };
++                const DWORD back = SetBackgroundTextColor;
++                SetBackgroundTextColor = 0x90000000;
++                RenderText(x, y, String, 0, 0, (SIZE*)3);
++                SetBackgroundTextColor = back;
++                return;
++            }
+             RenderText(x, y, String, 0, 0, (SIZE*)3);
+         } else {
+             int x = (int)MouseX - 640 * (sz.cx / 2) / (int)gWindow.GetWidth();
+@@ -274,6 +302,15 @@ renderLabel:
+     }
+ }
+ 
++void ItemName_Describe(int i, char* text, int size, float rgb[3]) {
++    text[0] = '\0';
++    const BYTE* item = &Items[0] + (size_t)i * GROUND_ITEM_STRIDE;
++    s_describe = { true, text, size, { 1.0f, 1.0f, 1.0f } };
++    RenderItemName(i, AsObject(item + 72), *(const int*)(item + 8), (int)*(const char*)(item + 31), true);
++    s_describe.on = false;
++    for (int c = 0; c < 3; ++c) rgb[c] = s_describe.rgb[c];
++}
++
+ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+                                             BYTE* invBase, int gridW,
+                                             int gridH, int slotType);
