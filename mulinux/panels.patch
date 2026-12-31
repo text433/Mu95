@@ -1942,3 +1942,73 @@ index 4624e4a..1557fe3 100644
              if (tap == TOUCH_ITEM_USE) MouseRButtonPush = 1;
              if (touch ? tap == TOUCH_ITEM_PICK : MouseLButtonPush != 0) {     // MouseLButtonPush
                  int sx = ((BYTE*)rowSlot)[62];
+diff --git a/client/src/ui/HealthBar.cpp b/client/src/ui/HealthBar.cpp
+index 0d574e7..d4350be 100644
+--- a/client/src/ui/HealthBar.cpp
++++ b/client/src/ui/HealthBar.cpp
+@@ -85,19 +85,36 @@ const Proto::PMSG_HEALTH_BAR* CHealthBar::FindEntity(const BYTE* entity) const
+ 
+ namespace {
+ struct HealthBarLayout {
+-    static constexpr int Width = 70, Height = 6, LabelOffset = 8;
+-    static constexpr float WorldOffset = 100.0f;
+-    static constexpr int TargetX = 220, TargetY = 10, TargetWidth = 200, TargetHeight = 12;
++    static constexpr int Width = 44, Height = 5, LabelOffset = 14;
++    static constexpr float WorldOffset = 34.0f;
++    static constexpr int TargetX = 236, TargetY = 19, TargetWidth = 168, TargetHeight = 9;
+ };
+ 
+ void DrawBar(int x, int y, float width, float height, BYTE percent, bool selected)
+ {
+     EnableAlphaTest(true);
+-    Gfx::Color4f(0.0f, 0.0f, 0.0f, selected ? 1.0f : 0.5f);
+-    GL_DrawRect((float)x, (float)y, width, height);
+-    Gfx::Color4f(selected ? 0.5f : 0.8f, 0.0f, 0.0f, 1.0f);
+-    const float pad = height >= 6.0f ? 2.0f : 1.0f;
+-    GL_DrawRect((float)x + pad, (float)y + pad, (width - 2 * pad) * percent / 100.0f, height - 2 * pad);
++    const float left = float(x), top = float(y);
++    const float pad = selected ? 2.0f : 1.0f;
++    const float inner = width - 2 * pad;
++    const float fill = inner * percent / 100.0f;
++    // Keep an opaque header behind the target name and a dark lip around the gauge.
++    Gfx::Color4f(0.035f, 0.028f, 0.025f, 1.0f);
++    if (selected) GL_DrawRect(left - 2, top - 16, width + 4, height + 18);
++    else GL_DrawRect(left, top, width, height);
++    if (selected) {
++        Gfx::Color4f(0.66f, 0.53f, 0.32f, 1.0f);
++        GL_DrawRect(left, top, width, height);
++        Gfx::Color4f(0.09f, 0.06f, 0.045f, 1.0f);
++        GL_DrawRect(left + 1, top + 1, width - 2, height - 2);
++    }
++    if (percent < 100) {
++        Gfx::Color4f(0.19f, 0.14f, 0.13f, 1.0f);
++        GL_DrawRect(left + pad, top + pad, inner, height - 2 * pad);
++    }
++    Gfx::Color4f(0.64f, 0.035f, 0.05f, 1.0f);
++    GL_DrawRect(left + pad, top + pad, fill, height - 2 * pad);
++    Gfx::Color4f(0.98f, 0.31f, 0.22f, 1.0f);
++    GL_DrawRect(left + pad, top + pad, fill, 1.0f);
+     Gfx::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+     GL_ResetState();
+ }
+@@ -146,7 +163,11 @@ void CHealthBar::DrawViewport() const
+         float scale = span / 31.0f;
+         scale = scale < 0.4f ? 0.4f : scale > 1.0f ? 1.0f : scale;
+         const int width = int(HealthBarLayout::Width * scale + 0.5f);
+-        const int height = int(HealthBarLayout::Height * scale + 0.5f) < 3 ? 3 : int(HealthBarLayout::Height * scale + 0.5f);
++        const int height = scale < 0.9f ? 4 : HealthBarLayout::Height;
++        // Reserve the fixed target header, even if the viewport is drawn last.
++        if (y < HealthBarLayout::TargetY + HealthBarLayout::TargetHeight + 2 &&
++            x + width / 2 > HealthBarLayout::TargetX - 2 &&
++            x - width / 2 < HealthBarLayout::TargetX + HealthBarLayout::TargetWidth + 2) continue;
+         x -= width / 2;
+         if (MouseX >= (DWORD)x && MouseX < (DWORD)(x + width) && MouseY >= (DWORD)y && MouseY < (DWORD)(y + height))
+             DrawLabel(entity, bar->rateHP, x + width / 2, y - HealthBarLayout::LabelOffset, 0x80000000u);
+@@ -163,6 +184,6 @@ bool CHealthBar::DrawSelected(const BYTE* entity) const
+     DrawBar(HealthBarLayout::TargetX, HealthBarLayout::TargetY,
+         (float)HealthBarLayout::TargetWidth, (float)HealthBarLayout::TargetHeight, bar->rateHP, true);
+     DrawLabel(entity, bar->rateHP, HealthBarLayout::TargetX + HealthBarLayout::TargetWidth / 2,
+-        HealthBarLayout::TargetY + 2, 0);
++        HealthBarLayout::TargetY - 14, 0);
+     return true;
+ }
