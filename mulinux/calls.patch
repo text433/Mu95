@@ -1,0 +1,332 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index 9805b58..e0acc6a 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -647,7 +647,7 @@ float10 __cdecl Screen_ToGLX(float);  // GL_sin or trig helper
+ float10 __cdecl Screen_ToGLY(float);  // GL_cos or trig helper
+ // FUN_005119B0
+ void  __cdecl GL_BeginViewport(int x, int y, int w, int h);       // Viewport_Set
+-void  __cdecl GL_DrawBillboard(float w, float h, float *rot_mat);     // SkillEffect_DrawBillboard
++void  __cdecl GL_DrawBillboard(float w, float h, float *rot_mat, const float *at = nullptr);     // SkillEffect_DrawBillboard
+ void  __cdecl GL_BeginSprite(void);
+ void  __cdecl GL_EndOpenGL(void);                                  // EndOpengl
+ void  __cdecl RenderSprite_0(int type, float *pos, float r, float g, // SkillEffect_Draw2D
+diff --git a/client/src/render/GL_2D.cpp b/client/src/render/GL_2D.cpp
+index 9c35f02..98c2d5f 100644
+--- a/client/src/render/GL_2D.cpp
++++ b/client/src/render/GL_2D.cpp
+@@ -203,7 +203,8 @@ GL_DrawTexture(int param_1,float param_2,float param_3,float param_4,float param
+ // param_3: view matrix (float[12]) used to transform the 4 corner vertices
+ //          via Vector_Transform (Vec3_TransformByMatrix_WithTranslate).
+ // Emits GL_QUADS (glBegin(7)) with UV corners (0,1), (1,1), (1,0), (0,0).
+-void __cdecl GL_DrawBillboard(float param_1,float param_2,float *param_3)
++// `at` moves it without a matrix of its own, so that many of them make one draw.
++void __cdecl GL_DrawBillboard(float param_1,float param_2,float *param_3,const float *at)
+ {
+   // ── Patron de locales contiguos de Ghidra ───────────────────────────────────
+   // IDA `sub_511C10` recorre `in1[0..11]` y `v[0..11]` como 4 vec3 cada uno:
+@@ -228,6 +229,7 @@ void __cdecl GL_DrawBillboard(float param_1,float param_2,float *param_3)
+ 
+   for (int i = 0; i < 12; i += 3) {
+     Vector_Transform(&in1[i], param_3, &out[i]);
++    if (at) for (int k = 0; k < 3; ++k) out[i + k] += at[k];
+   }
+ 
+   BufferedDraw::Begin(BufferedDraw::Primitive::Quads);
+diff --git a/client/src/render/SkillEffect_Render.cpp b/client/src/render/SkillEffect_Render.cpp
+index 8dc3275..50fadb7 100644
+--- a/client/src/render/SkillEffect_Render.cpp
++++ b/client/src/render/SkillEffect_Render.cpp
+@@ -134,8 +134,6 @@ void SkillEffect_Render(void)
+         } else {
+             // Other states: 3D billboard via Euler matrix
+             float local_30[12];
+-            Gfx::PushMatrix();
+-            Gfx::Translate(pfVar1[1], pfVar1[2], pfVar1[3]);
+             Matrix_BuildFromEuler(pfVar1 + 4, local_30);   // Matrix_FromEuler(angles, mat)
+ 
+             float fVar2, fVar3;
+@@ -144,8 +142,7 @@ void SkillEffect_Render(void)
+             } else {
+                 fVar3 = 3.0f;  fVar2 = 3.0f;
+             }
+-            GL_DrawBillboard(fVar2, fVar3, local_30);
+-            Gfx::PopMatrix();
++            GL_DrawBillboard(fVar2, fVar3, local_30, pfVar1 + 1);
+         }
+     }
+ }
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index d0c592f..5c6964f 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -19,8 +19,10 @@
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstring>
++#include <map>
+ #include <memory>
+ #include <string>
++#include <tuple>
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -547,13 +549,22 @@ struct Draw {
+     int clip[4];   // Gfx::Clip; ancho 0 = sin recorte
+     // Malla residente: sus propios buffers (nulos en el dibujo inmediato).
+     WGPUBuffer vertexBuffer, indexBuffer;
+-    uint32_t indexCount;
++    uint32_t indexCount, firstIndex, baseVertex;
+     uint32_t id;   // fila de drawTable; se asigna al codificar (firstInstance)
+     Order order;
+ };
+ // Buffers de una malla BMD residente; se rehacen al cambiar su topología.
++// They lie in a few large buffers that all the meshes share: a draw then only
++// says where its mesh starts, and the pass doesn't set two buffers for each one.
++struct MeshPage {
++    WGPUBuffer buffer = nullptr;
++    WGPUBufferUsage usage = 0;
++    uint32_t size = 0;                     // bytes
++    std::map<uint32_t, uint32_t> free;     // offset -> bytes, never two side by side
++};
++struct MeshSpan { MeshPage* page = nullptr; uint32_t offset = 0, size = 0; };
+ struct GpuMesh {
+-    WGPUBuffer indices = nullptr, vertices = nullptr;
++    MeshSpan indices, vertices;
+     uint64_t revision = 0, residentRevision = 0, usedFrame = 0;
+ };
+ // Buffer de staging mapeable que se reusa entre cuadros. Las subidas grandes de
+@@ -598,6 +609,8 @@ struct State {
+     std::vector<Draw> casters;         // the frame's casters, alike together
+     std::vector<uint32_t> drawTable;   // por dibujo: fila de uniforms y de skin
+     std::unordered_map<const void*, GpuMesh> meshes;
++    std::vector<std::unique_ptr<MeshPage>> meshPages;
++    std::vector<MeshSpan> retiredSpans;   // the frame being recorded still draws them
+     bool residentEnabled = true;
+     WGPUTexture depth = nullptr;
+     WGPUTextureView depthView = nullptr;
+@@ -1103,6 +1116,11 @@ uint32_t UniformOffset() {
+     u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
+     std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
+     u.extra[3] = receives >> 2;
++    // Set anew, but to the same: the draw can go on in the one before.
++    if (!g.uniforms.empty() && !std::memcmp(&g.uniforms[g.lastUniform], &u, sizeof(u))) {
++        g.matrixRevision = matrices; g.materialRevision = material; g.lastReceiver = receives;
++        return g.lastUniform;
++    }
+     const uint32_t offset = uint32_t(g.uniforms.size());
+     g.uniforms.resize(g.uniforms.size() + UniformStride);
+     std::memcpy(&g.uniforms[offset], &u, sizeof(u));
+@@ -1192,6 +1210,24 @@ void EnsureDepth(unsigned width, unsigned height) {
+     g.depthWidth = width; g.depthHeight = height;
+ }
+ 
++// Gives the place of a mesh back; a page with nothing in it goes, but for one of each kind.
++void FreeSpan(const MeshSpan& span) {
++    MeshPage& page = *span.page;
++    auto it = page.free.emplace(span.offset, span.size).first;
++    if (const auto after = std::next(it); after != page.free.end() && it->first + it->second == after->first) {
++        it->second += after->second; page.free.erase(after);
++    }
++    if (it != page.free.begin())
++        if (const auto before = std::prev(it); before->first + before->second == it->first) {
++            before->second += it->second; page.free.erase(it); it = before;
++        }
++    if (it->second != page.size) return;
++    const auto same = [&](const auto& other) { return other->usage == page.usage; };
++    if (std::count_if(g.meshPages.begin(), g.meshPages.end(), same) < 2) return;
++    wgpuBufferRelease(page.buffer);
++    g.meshPages.erase(std::find_if(g.meshPages.begin(), g.meshPages.end(), [&](const auto& other) { return other.get() == &page; }));
++}
++
+ // Buffer de al menos `size` bytes; si crece se recrea (el anterior ya se envió).
+ void Reserve(WGPUBuffer& buffer, uint64_t& capacity, uint64_t size, WGPUBufferUsage usage) {
+     if (buffer && capacity >= size) return;
+@@ -1222,6 +1258,8 @@ void ReleaseRetired() {
+     for (auto view : g.retiredViews) wgpuTextureViewRelease(view);
+     for (auto texture : g.retiredTextures) wgpuTextureRelease(texture);
+     for (auto buffer : g.retiredBuffers) wgpuBufferRelease(buffer);
++    for (const auto& span : g.retiredSpans) FreeSpan(span);
++    g.retiredSpans.clear();
+     g.retiredGroups.clear(); g.retiredViews.clear(); g.retiredTextures.clear(); g.retiredBuffers.clear();
+ }
+ 
+@@ -1384,10 +1422,7 @@ void ReleaseObjects() {
+         (void)staging.release();
+     }
+     for (auto& [key, sampler] : g.samplers) wgpuSamplerRelease(sampler);
+-    for (auto& [key, mesh] : g.meshes) {
+-        if (mesh.indices) wgpuBufferRelease(mesh.indices);
+-        if (mesh.vertices) wgpuBufferRelease(mesh.vertices);
+-    }
++    for (auto& page : g.meshPages) wgpuBufferRelease(page->buffer);
+     if (g.skinBuffer) wgpuBufferRelease(g.skinBuffer);
+     if (g.paletteBuffer) wgpuBufferRelease(g.paletteBuffer);
+     if (g.drawBuffer) wgpuBufferRelease(g.drawBuffer);
+@@ -1416,16 +1451,43 @@ void ReleaseObjects() {
+     if (g.module) wgpuShaderModuleRelease(g.module);
+     g = State{};
+ }
+-WGPUBuffer UploadBuffer(const void* data, uint64_t size, WGPUBufferUsage usage) {
+-    WGPUBuffer buffer = CreateBuffer((size + 3) & ~uint64_t(3), usage);
+-    wgpuQueueWriteBuffer(GetQueue(), buffer, 0, data, size);
+-    return buffer;
++// Puts a mesh into the first page with room.  `unit` divides the offset: a draw counts in vertices.
++MeshSpan UploadMesh(const void* data, uint32_t size, uint32_t unit, WGPUBufferUsage usage) {
++    constexpr uint32_t PageSize = 2u << 20;
++    if (!size) return {};
++    MeshSpan span{nullptr, 0, size};
++    const auto take = [&](MeshPage& page) {
++        if (page.usage != usage) return false;
++        for (auto it = page.free.begin(); it != page.free.end(); ++it) {
++            const uint32_t begin = it->first, end = begin + it->second, at = (begin + unit - 1) / unit * unit;
++            if (at + size > end) continue;
++            page.free.erase(it);
++            if (at > begin) page.free[begin] = at - begin;
++            if (end > at + size) page.free[at + size] = end - at - size;
++            span.page = &page; span.offset = at;
++            return true;
++        }
++        return false;
++    };
++    bool placed = false;
++    for (auto& page : g.meshPages) if ((placed = take(*page))) break;
++    if (!placed) {
++        auto page = std::make_unique<MeshPage>();
++        page->usage = usage; page->size = std::max(size, PageSize);
++        page->buffer = CreateBuffer(page->size, usage);
++        page->free[0] = page->size;
++        g.meshPages.push_back(std::move(page));
++        take(*g.meshPages.back());
++    }
++    wgpuQueueWriteBuffer(GetQueue(), span.page->buffer, span.offset, data, size);
++    return span;
+ }
+ void RetireMesh(GpuMesh& mesh, bool vertices) {
+-    WGPUBuffer& buffer = vertices ? mesh.vertices : mesh.indices;
+-    if (!buffer) return;
+-    if (mesh.usedFrame == g.frame) g.retiredBuffers.push_back(buffer); else wgpuBufferRelease(buffer);
+-    buffer = nullptr;
++    MeshSpan& span = vertices ? mesh.vertices : mesh.indices;
++    if (!span.page) return;
++    // Its place may be written again only once this frame has been sent.
++    if (mesh.usedFrame == g.frame) g.retiredSpans.push_back(span); else FreeSpan(span);
++    span = {};
+ }
+ } // namespace
+ 
+@@ -1442,16 +1504,17 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     BufferedDraw::Flush();
+ 
+     GpuMesh& mesh = g.meshes[key];
+-    if (!mesh.indices || mesh.revision != topology.revision) {
++    if (!mesh.indices.page || mesh.revision != topology.revision) {
+         RetireMesh(mesh, false); RetireMesh(mesh, true);
+-        mesh.indices = UploadBuffer(topology.indices.data(), topology.indices.size() * sizeof(unsigned), WGPUBufferUsage_Index);
++        mesh.indices = UploadMesh(topology.indices.data(), uint32_t(topology.indices.size() * sizeof(unsigned)), sizeof(unsigned), WGPUBufferUsage_Index);
+         mesh.revision = topology.revision; mesh.residentRevision = 0;
+     }
+-    if (!mesh.vertices || mesh.residentRevision != topology.residentRevision) {
++    if (!mesh.vertices.page || mesh.residentRevision != topology.residentRevision) {
+         RetireMesh(mesh, true);
+-        mesh.vertices = UploadBuffer(topology.resident.data(), topology.resident.size() * sizeof(Skinning::StaticVertex), WGPUBufferUsage_Vertex);
++        mesh.vertices = UploadMesh(topology.resident.data(), uint32_t(topology.resident.size() * sizeof(Skinning::StaticVertex)), sizeof(Skinning::StaticVertex), WGPUBufferUsage_Vertex);
+         mesh.residentRevision = topology.residentRevision;
+     }
++    if (!mesh.indices.page || !mesh.vertices.page) return true;   // nothing in it
+     mesh.usedFrame = g.frame;
+ 
+     // La paleta de la pose se agrega una vez por cuadro y por pose.
+@@ -1492,8 +1555,10 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     draw.skinOffset = skinOffset;
+     std::memcpy(draw.viewport, RenderState::Get().viewport, sizeof(draw.viewport));
+     std::memcpy(draw.clip, RenderState::Get().clip, sizeof(draw.clip));
+-    draw.vertexBuffer = mesh.vertices;
+-    draw.indexBuffer = mesh.indices;
++    draw.vertexBuffer = mesh.vertices.page->buffer;
++    draw.indexBuffer = mesh.indices.page->buffer;
++    draw.baseVertex = mesh.vertices.offset / uint32_t(sizeof(Skinning::StaticVertex));
++    draw.firstIndex = mesh.indices.offset / uint32_t(sizeof(unsigned));
+     draw.indexCount = uint32_t(d.indices);
+     CurrentPass().draws.push_back(draw);
+     return true;
+@@ -3110,6 +3175,7 @@ void EncodeWater(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
+ // The same mesh with the same look: one instanced draw does them all. Each row of drawTable is an instance.
+ bool SameMesh(const Draw& a, const Draw& b) {
+     return a.vertexBuffer && a.vertexBuffer == b.vertexBuffer && a.indexBuffer == b.indexBuffer && a.indexCount == b.indexCount &&
++           a.baseVertex == b.baseVertex && a.firstIndex == b.firstIndex &&
+            a.pipeline == b.pipeline && a.textureGroup == b.textureGroup &&
+            !std::memcmp(a.viewport, b.viewport, sizeof(a.viewport)) && !std::memcmp(a.clip, b.clip, sizeof(a.clip));
+ }
+@@ -3122,11 +3188,12 @@ uint32_t Instances(const std::vector<Draw>& draws, size_t first) {
+ void Gather(std::vector<Draw>& draws, size_t first, size_t last) {
+     struct Look {
+         const void *pipeline, *texture, *mesh;
+-        bool operator==(const Look& o) const { return pipeline == o.pipeline && texture == o.texture && mesh == o.mesh; }
++        uint32_t base;
++        bool operator==(const Look& o) const { return pipeline == o.pipeline && texture == o.texture && mesh == o.mesh && base == o.base; }
+     };
+     struct Hash {
+         size_t operator()(const Look& l) const {
+-            return (size_t(l.pipeline) * 31 + size_t(l.texture)) * 31 + size_t(l.mesh);
++            return ((size_t(l.pipeline) * 31 + size_t(l.texture)) * 31 + size_t(l.mesh)) * 31 + l.base;
+         }
+     };
+     if (last - first < 3) return;
+@@ -3138,13 +3205,28 @@ void Gather(std::vector<Draw>& draws, size_t first, size_t last) {
+         const Draw& draw = draws[i];
+         const uint32_t next = uint32_t(i - first);
+         const uint32_t rank = draw.vertexBuffer
+-            ? ranks.try_emplace({draw.pipeline, draw.textureGroup, draw.vertexBuffer}, next).first->second : next;
++            ? ranks.try_emplace({draw.pipeline, draw.textureGroup, draw.vertexBuffer, draw.baseVertex}, next).first->second : next;
+         order.push_back({rank, next});
+     }
+     std::sort(order.begin(), order.end());
+     for (const auto& [rank, index] : order) sorted.push_back(draws[first + index]);
+     std::copy(sorted.begin(), sorted.end(), draws.begin() + ptrdiff_t(first));
+ }
++// The light's view keeps only the depth, so there any order will do: texture by texture.
++void GatherCasters(std::vector<Draw>& draws) {
++    static std::vector<uint32_t> order;
++    static std::vector<Draw> sorted;
++    order.resize(draws.size());
++    for (uint32_t i = 0; i < order.size(); ++i) order[i] = i;
++    const auto key = [&](uint32_t i) {
++        const Draw& d = draws[i];
++        return std::make_tuple(size_t(d.vertexBuffer), d.quads, d.topology, size_t(d.textureGroup), size_t(d.indexBuffer), d.baseVertex, d.firstIndex, i);
++    };
++    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
++    sorted.clear();
++    for (const uint32_t i : order) sorted.push_back(draws[i]);
++    draws.swap(sorted);
++}
+ void GatherPass(std::vector<Draw>& draws) {
+     for (size_t first = 0; first < draws.size();) {
+         if (draws[first].order == Order::Fixed) { ++first; continue; }
+@@ -3191,7 +3273,7 @@ void EncodeShadows(WGPUCommandEncoder encoder) {
+             lastIndices = indices;
+         }
+         if (draw.textureGroup != lastTexture) { wgpuRenderPassEncoderSetBindGroup(pass, 1, draw.textureGroup, 0, nullptr); lastTexture = draw.textureGroup; }
+-        if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, instances, 0, 0, draw.id);
++        if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, instances, draw.firstIndex, int32_t(draw.baseVertex), draw.id);
+         else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(pass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
+         else wgpuRenderPassEncoderDraw(pass, draw.vertexCount, 1, draw.firstVertex, draw.id);
+     }
+@@ -3289,7 +3371,7 @@ void EncodePasses(bool last) {
+             GatherPass(pass.draws);
+             number(pass.draws);
+         }
+-        Gather(g.casters, 0, g.casters.size());
++        GatherCasters(g.casters);
+         number(g.casters);
+         if (g.drawTable.empty()) g.drawTable.assign(2, 0);
+         Reserve(g.drawBuffer, g.drawCapacity, g.drawTable.size() * sizeof(uint32_t), WGPUBufferUsage_Storage);
+@@ -3405,7 +3487,7 @@ void EncodePasses(bool last) {
+                 wgpuRenderPassEncoderSetBindGroup(encoderPass, 1, draw.textureGroup, 0, nullptr);
+                 lastTexture = draw.textureGroup;
+             }
+-            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.indexCount, instances, 0, 0, draw.id);
++            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.indexCount, instances, draw.firstIndex, int32_t(draw.baseVertex), draw.id);
+             else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(encoderPass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
+             else wgpuRenderPassEncoderDraw(encoderPass, draw.vertexCount, 1, draw.firstVertex, draw.id);
+         }

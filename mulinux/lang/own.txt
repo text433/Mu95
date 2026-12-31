@@ -42,3 +42,4 @@ Sapphire|Safīra|Сапфировый
 Cream|Krēmkrāsas|Кремовый
 There is too little room to sort the bag.|Somā ir par maz vietas, lai sakārtotu.|В инвентаре мало места для сортировки.
 There is no room for it there.|Tur tam nav vietas.|Там нет места.
+Talk|Runāt|Поговорить
