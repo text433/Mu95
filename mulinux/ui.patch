@@ -29,10 +29,29 @@ index e34e47b..c926320 100644
  }
  }
 diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
-index d06a703..2192911 100644
+index d06a703..aff690c 100644
 --- a/client/src/platform/Web/shell.html
 +++ b/client/src/platform/Web/shell.html
-@@ -653,7 +653,7 @@ var Module = {
+@@ -89,12 +89,14 @@
+                                transform: translateX(-50%); pointer-events: none;
+                                background: url(touch/hud-main.png) center / 100% 100% no-repeat; }
+   body.touch.chatting #hud { opacity: .25; }
+-  #hud .gem { position: absolute; top: 12.9%; width: 12.27%; height: 61.3%; }
+-  #hud .gem i { position: absolute; inset: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
++  /* Mirrored sockets on the 1456 x 277 dragon plate. Only the coloured layer is clipped. */
++  #hud .gem { position: absolute; top: 11.1913%; width: 12.294%; height: 61.0108%; }
++  #hud .gem::before { content: ''; filter: grayscale(1) brightness(.53); }
++  #hud .gem::before, #hud .gem i { position: absolute; inset: 0; background: var(--crystal) center / 100% 100% no-repeat; }
+   #hud .gem b { position: absolute; left: -30%; right: -30%; top: 34%; text-align: center;
+                 font: 700 2.5vh sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+-  #hudhp { left: 24.4%; } #hudhp i { background-image: url(touch/hud-hp.png); }
+-  #hudmp { left: 63.3%; } #hudmp i { background-image: url(touch/hud-mp.png); }
++  #hudhp { left: 23.35165%; --crystal: url(touch/hud-hp.png); }
++  #hudmp { right: 23.35165%; --crystal: url(touch/hud-mp.png); }
+   #hud button { position: absolute; top: 19.4%; width: 7.4%; height: 43.5%; padding: 0; border: 0;
+                 background: transparent; pointer-events: auto; touch-action: none;
+                 font: 700 2.6vh sans-serif; color: #e8cf96; text-shadow: 0 0 3px #000; }
+@@ -653,7 +655,7 @@ var Module = {
              const full = ROOT + '/' + path;
              FS.writeFile(full, new Uint8Array(0));
              pending.set(full, BASE + path.split('/').map(encodeURIComponent).join('/') + '?v=' + (version || size));
