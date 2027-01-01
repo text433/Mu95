@@ -2,7 +2,7 @@ name: Mu-Linux test
 
 on:
   push:
-    branches: [main, claude/project-thread-eziqbb, claude/project-thread-0iwr59, claude/project-thread-bcscdp, claude/project-thread-17op1g, claude/project-thread-ucugux, claude/project-thread-rvzf4s]
+    branches: [main, claude/project-thread-eziqbb, claude/project-thread-0iwr59, claude/project-thread-bcscdp, claude/project-thread-17op1g, claude/project-thread-ucugux, claude/project-thread-rvzf4s, claude/project-thread-urb0ho]
     paths: ['mulinux/**', 'MU-Zvinas/PNG/**', 'modeli-3d/spele/**', 'modeli-3d/riki/viss/game.py', 'modeli-3d/riki/viss/detail.py', '.github/workflows/mulinux.yml']
   workflow_dispatch:
 

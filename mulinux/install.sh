@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Mu-Linux 0.97k test on a Linux server with Docker. Installs into ~/mulinux-test
-# and touches nothing else. Run it again to update or to see the address again.
+# and touches nothing else but the command "mu", which later updates it (see mu.sh).
+# Run it again to update or to see the address again.
 #
 #   bash install.sh          install or update, then print the address
 #   bash install.sh url      print the current address
@@ -270,6 +271,25 @@ languages() {
   server_ready
 }
 
+# The command "mu": for everyone if that folder can be written, else for this user.
+# A "mu" that is not ours stays as it is.
+MU_MARK='The command "mu" of the Mu-Linux test server'
+mu_command() {
+  local bin=/usr/local/bin other
+  [ -w "$bin" ] || { bin=$HOME/.local/bin; mkdir -p "$bin" || return 1; }
+  other=$(type -P mu || true)
+  [ -n "$other" ] || other=$bin/mu
+  if [ -e "$other" ] && ! grep -qF "$MU_MARK" "$other"; then
+    echo "Another program is already called mu ($other), so the short command was not added." >&2; return
+  fi
+  sed "s|@DIR@|$DIR|" "$DIR/build/mu.sh" > "$bin/.mu.new" && chmod 755 "$bin/.mu.new" && mv "$bin/.mu.new" "$bin/mu" || return 1
+  echo
+  case ":$PATH:" in
+    *":$bin:"*) echo "From now on, to update, type only:  mu" ;;
+    *) echo "From now on, to update, type only:  $bin/mu   (after the next login just: mu)" ;;
+  esac
+}
+
 command -v docker >/dev/null || die "Docker is not installed"
 docker compose version >/dev/null 2>&1 || die "The docker compose plugin is missing"
 
@@ -306,7 +326,10 @@ case "${1:-install}" in
   remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/site" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
             "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
             "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy" \
-            "$DIR/dragons-before.tar" "$DIR/languages-before.tar" "$DIR/christmas-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
+            "$DIR/dragons-before.tar" "$DIR/languages-before.tar" "$DIR/christmas-before.tar" "$DIR/backup.sh" "$DIR/.env.old" "$DIR/.release"
+          for file in /usr/local/bin/mu "$HOME/.local/bin/mu"; do
+            if grep -qsF "DIR='$DIR'" "$file"; then rm -f "$file"; fi
+          done
           echo "Removed. The copies of the accounts stay in $DIR/backups."; exit ;;
   *) die "Unknown command: $1 (install, url, address, dragons, christmas, backup, restore, stop, remove)" ;;
 esac
@@ -383,4 +406,6 @@ else
   [ "$event" = off ] || echo "The Christmas event is on. To end it: bash $DIR/install.sh christmas off"
 fi
 languages || echo "The quests and the Latvian and Russian texts of the server were not added; the game works all the same." >&2
+echo "$RELEASE" > "$DIR/.release"
+mu_command || echo "The short command mu was not added; the game works all the same." >&2
 show_url
