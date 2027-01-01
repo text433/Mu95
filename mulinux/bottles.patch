@@ -1,0 +1,494 @@
+diff --git a/client/src/net/Recv/Recv_Chat.cpp b/client/src/net/Recv/Recv_Chat.cpp
+index 7edbdf6..01a1ed2 100644
+--- a/client/src/net/Recv/Recv_Chat.cpp
++++ b/client/src/net/Recv/Recv_Chat.cpp
+@@ -139,7 +139,7 @@ void NetRecv_0D(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+         // slot[0x104]; el renderer UI_RenderNotices lo lee para cambiar
+         // between blink-cyan (flag=0) and gold (flag=1).
+         extern void __cdecl UI_AddNotice(char*, unsigned char);
+-        if (!TouchPanel::Note(text, 1)) UI_AddNotice(text, 0);
++        if (!TouchPanel::Event(text)) UI_AddNotice(text, 0);
+     } else if (type == 1) {
+         // Personal blue chat log entry.
+         extern void UIChatLogWindow_AddText(const char* strID,
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index fd9b83b..89b7777 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -133,6 +133,14 @@
+                 font: 700 2.6vh sans-serif; color: #e8cf96; text-shadow: 0 0 3px #000; }
+   #hud button small { display: block; font: 600 2vh sans-serif; color: #fff; }
+   #hud button.on { background: rgba(240, 200, 110, .35); }
++  /* A bottle: its picture, how many, A when it is used by itself, and a shade that runs down until the next. */
++  .bottle img { position: absolute; left: 4%; top: 2%; width: 92%; height: 84%; object-fit: contain; pointer-events: none; }
++  .bottle img:not([src]) { display: none; }
++  .bottle.none img { filter: grayscale(1) brightness(.6); }
++  .bottle i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0, 0, 0, .68); pointer-events: none; }
++  #hud .bottle small { position: absolute; right: 4%; bottom: 0; font: 700 2.3vh sans-serif; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
++  #hud .bottle em { display: none; position: absolute; left: 2%; top: 0; font: 700 1.9vh sans-serif; color: #7dff8a; text-shadow: 0 0 2px #000, 0 0 3px #000; }
++  #hud .bottle.auto em { display: block; }
+   #hudag, #hudexp { position: absolute; overflow: hidden; }
+   #hudag { left: 39.3%; top: 67.5%; width: 21.5%; height: 10.5%; background: rgba(0, 0, 0, .6); }
+   #hudag i { display: block; height: 100%; width: 0; background: url(touch/hud-ag.png) left / 16.8vh 100% no-repeat; }
+@@ -215,7 +223,34 @@
+   #pfill b, #pexp b { position: absolute; inset: 0; text-align: center; font-size: calc(12.5 * var(--u)); line-height: calc(20 * var(--u)); color: #fff; }
+   #pzen { position: absolute; left: calc(79 * var(--u)); top: calc(409 * var(--u)); display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(16 * var(--u)); color: #ffe45c; }
+   #pzen::before { content: ''; width: calc(17 * var(--u)); height: calc(17 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff2a8, #d79a1c 60%, #7a4d08); }
+-  #psort { position: absolute; right: calc(79 * var(--u)); top: calc(397 * var(--u)); min-width: calc(130 * var(--u)); }
++  #psort { position: absolute; right: calc(79 * var(--u)); top: calc(397 * var(--u)); min-width: calc(120 * var(--u)); }
++  #pbottles { position: absolute; right: calc(205 * var(--u)); top: calc(397 * var(--u)); width: calc(54 * var(--u)); padding: 0; }
++  #pbottles img { width: calc(36 * var(--u)); height: calc(36 * var(--u)); object-fit: contain; pointer-events: none; }
++  /* The places for bottles, over the bag. */
++  #ppot { display: none; position: absolute; left: calc(12 * var(--u)); right: calc(12 * var(--u)); top: calc(46 * var(--u)); bottom: calc(18 * var(--u)); flex-direction: column; gap: calc(6 * var(--u)); padding: calc(8 * var(--u));
++          pointer-events: auto; touch-action: none; background: linear-gradient(#1b1715, #0e0c0c); border: calc(1.5 * var(--u)) solid #7d6231; border-radius: calc(7 * var(--u)); }
++  body.bagpanel.potting #ppot { display: flex; }
++  #ppot .place { flex: 1; min-height: 0; display: flex; align-items: center; gap: calc(9 * var(--u)); padding: calc(6 * var(--u)); background: rgba(70, 54, 30, .28); border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); }
++  #ppot .bottle { position: relative; flex: 0 0 calc(74 * var(--u)); height: calc(84 * var(--u)); padding: 0; background: #0b0b0e; }
++  #ppot .bottle small { position: absolute; right: calc(5 * var(--u)); bottom: calc(2 * var(--u)); font: 700 calc(15 * var(--u)) sans-serif; color: #fff; }
++  #ppot .bottle em { display: none; }
++  #ppot .bottle.empty::before { content: '+'; font-size: calc(34 * var(--u)); color: #8a6c36; }
++  #ppot .about { flex: 1; min-width: 0; }
++  #ppot .about > b { display: block; height: calc(21 * var(--u)); font-size: calc(15 * var(--u)); color: #f3d892; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++  #ppot .set { display: flex; justify-content: space-between; align-items: flex-end; gap: calc(6 * var(--u)); }
++  #ppot .set > div { font-size: calc(11.5 * var(--u)); color: #c9bda2; }
++  #ppot .step { display: flex; align-items: center; margin-top: calc(3 * var(--u)); }
++  #ppot .step .pbtn { width: calc(40 * var(--u)); padding: 0; font-size: calc(22 * var(--u)); }
++  #ppot .step b { width: calc(47 * var(--u)); text-align: center; font-size: calc(15 * var(--u)); color: #fff; }
++  #ppot .autob { width: calc(82 * var(--u)); padding: 0; }
++  #ppot .place.auto .autob { background: linear-gradient(#3f8a3a, #1b4a1b); border-color: #8fd07a; color: #fff; }
++  #ppot .place:not(.auto) .low { opacity: .4; }
++  #ppot .place.plain .low, #ppot .place.plain .autob { visibility: hidden; }
++  #ppot .choose { display: none; flex: 1; gap: calc(6 * var(--u)); overflow-x: auto; touch-action: pan-x; align-items: center; }
++  #ppot .place.choosing .about { display: none; } #ppot .place.choosing .choose { display: flex; }
++  #ppot .choose .bottle { flex: 0 0 calc(62 * var(--u)); height: calc(72 * var(--u)); touch-action: pan-x; }
++  #ppot .choose p { margin: 0; color: #c9bda2; }
++  #ppot .done { align-self: flex-end; min-width: calc(130 * var(--u)); height: calc(38 * var(--u)); }
+   /* The hero's page. */
+   #phero { position: absolute; left: calc(16 * var(--u)); right: calc(16 * var(--u)); top: calc(48 * var(--u)); bottom: calc(20 * var(--u)); font-weight: 500; }
+   #pwho { line-height: 1.25; font-size: calc(13.5 * var(--u)); }
+@@ -260,6 +295,19 @@
+   #notes div { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)) calc(7 * var(--u)); font-size: calc(14 * var(--u)); line-height: 1.25; color: #e8e2d2;
+           background: rgba(12, 10, 10, .78); border-left: calc(3 * var(--u)) solid #6f8fd0; border-radius: calc(5 * var(--u)); transition: opacity .4s; animation: note .18s ease-out; }
+   #notes div.gone { opacity: 0; }
++  /* What players say: the last lines for a while, and all of it when it is pressed. */
++  #talk { display: none; position: fixed; z-index: 2; box-sizing: border-box; left: calc(8 * var(--u)); top: calc(96 * var(--u)); width: calc(330 * var(--u)); padding: calc(6 * var(--u)) calc(9 * var(--u)); -webkit-user-select: none; user-select: none;
++          font: 600 calc(14 * var(--u))/1.35 sans-serif; color: #fff; text-shadow: 0 1px 2px #000; background: rgba(12, 10, 10, .74); border: calc(1.5 * var(--u)) solid #6b5530; border-radius: calc(7 * var(--u)); }
++  body.touch.ingame.talked:not(.phonepanel):not(.panel) #talk, body.touch.ingame.reading:not(.phonepanel):not(.panel) #talk { display: block; }
++  #talk .lines { max-height: calc(78 * var(--u)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
++  #talk p { margin: 0; flex: none; overflow-wrap: anywhere; } #talk p b { margin-right: calc(5 * var(--u)); color: #f3d892; }
++  #talk .foot { display: none; }
++  body.reading #talk { z-index: 4; top: calc(54 * var(--u)); width: calc(430 * var(--u)); background: linear-gradient(rgba(24, 20, 18, .96), rgba(12, 10, 10, .97)); }
++  body.reading #talk .lines { height: calc(250 * var(--u)); max-height: none; overflow-y: auto; display: block; touch-action: pan-y; }
++  body.reading #talk .foot { display: flex; gap: calc(8 * var(--u)); margin-top: calc(7 * var(--u)); } #talk .foot .pbtn { flex: 1; }
++  /* The phone's keyboard has the lower half. */
++  body.typing.reading #talk .lines { height: calc(110 * var(--u)); } body.typing.reading #talk .foot { display: none; } body.typing.reading #talk { top: calc(64 * var(--u)); }
++  body.touch.ingame.talked #notes { top: calc(190 * var(--u)); }
+   @keyframes note { from { opacity: 0; transform: translateX(-12px); } }
+   #notes img { flex: none; width: calc(23 * var(--u)); height: calc(23 * var(--u)); }
+   #notes .exp { border-color: #9b5be0; }
+@@ -321,9 +369,9 @@
+   <div id="hudinfo"></div>
+   <div id="hudhp" class="gem"><i></i><b></b></div>
+   <div id="hudmp" class="gem"><i></i><b></b></div>
+-  <button data-key="KeyQ" style="left:37.9%">Q<small></small></button>
+-  <button data-key="KeyW" style="left:46.3%">W<small></small></button>
+-  <button data-key="KeyE" style="left:54.6%">E<small></small></button>
++  <button class="bottle" data-place="0" style="left:37.9%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
++  <button class="bottle" data-place="1" style="left:46.3%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
++  <button class="bottle" data-place="2" style="left:54.6%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
+   <div id="hudag"><i></i></div>
+   <div id="hudexp"><i></i></div>
+ </div>
+@@ -353,7 +401,9 @@
+   <div id="pbag">
+     <div id="pfill"><i></i><b></b></div>
+     <div id="pzen"></div>
++    <button id="pbottles" class="pbtn" aria-label="Bottles"><img alt="" draggable="false" src="touch/mu-bottle-3.png"></button>
+     <button id="psort" class="pbtn" data-press="7000">Sort</button>
++    <div id="ppot"></div>
+   </div>
+   <div id="phero">
+     <div id="pwho"><b></b><span></span></div>
+@@ -363,6 +413,7 @@
+   </div>
+ </div>
+ <div id="notes"></div>
++<div id="talk"><div class="lines"></div><div class="foot"><button class="pbtn go">Write</button><button class="pbtn">Close</button></div></div>
+ <div id="ptabs">
+   <button data-tab="86"><img alt="" draggable="false" src="touch/mu-inventory.png"><span>Bag</span></button>
+   <button data-tab="67"><img alt="" draggable="false" src="touch/mu-character.png"><span>Char</span></button>
+@@ -532,7 +583,15 @@ const WORDS = [
+   ["Mipmaps", "Parasta", "Обычное"],
+   ["Mipmaps + bicubic", "Augsta", "Высокое"],
+   ["Version {}", "Versija {}", "Версия {}"],
+-  ["What is new", "Kas jauns", "Что нового"]
++  ["What is new", "Kas jauns", "Что нового"],
++  ["Write", "Rakstīt", "Написать"],
++  ["Bottles", "Pudeles", "Бутылки"],
++  ["Auto", "Auto", "Авто"],
++  ["Used below", "Lieto zem", "Пить ниже"],
++  ["Time between", "Taimauts", "Пауза"],
++  ["No bottle", "Nav pudeles", "Нет бутылки"],
++  ["There are no bottles in the bag.", "Somā nav pudeļu.", "В сумке нет бутылок."],
++  ["Back to the bag", "Atpakaļ uz somu", "Назад в сумку"]
+ ];
+ let language = (/(?:^|; )mu_lang=(en|lv|ru)(?:;|$)/.exec(document.cookie) || [])[1]
+   || (/^(lv|ru)\b/i.exec(navigator.language) || [])[1] || 'en';
+@@ -1525,7 +1584,7 @@ function startTouchControls() {
+   const hpFill = document.querySelector('#hudhp i'), mpFill = document.querySelector('#hudmp i');
+   const hpText = document.querySelector('#hudhp b'), mpText = document.querySelector('#hudmp b');
+   const agFill = document.querySelector('#hudag i'), expFill = document.querySelector('#hudexp i');
+-  const info = document.getElementById('hudinfo'), counts = [...document.querySelectorAll('#hud button small')];
++  const info = document.getElementById('hudinfo');
+   const part = (now, max) => max > 0 ? Math.max(0, Math.min(1, now / max)) : 0;
+   Module.muHudChanged = (state) => {
+     hud = state;
+@@ -1541,7 +1600,6 @@ function startTouchControls() {
+     agFill.style.width = (part(state.ag, state.maxAg) * 100) + '%';
+     expFill.style.width = (state.exp * 100) + '%';
+     info.textContent = 'Nv ' + state.level + '  ·  ' + state.x + ', ' + state.y + '  ·  AG ' + state.ag;
+-    counts.forEach((label, i) => { label.textContent = state.potions[i] > 0 ? state.potions[i] : ''; });
+     drawSkills();
+   };
+ 
+@@ -1608,6 +1666,127 @@ function startTouchControls() {
+       set(row.lastElementChild, text + (row.times > 1 && kind !== 'exp' ? '  ×' + row.times : ''));
+       row.timer = setTimeout(() => { row.classList.add('gone'); setTimeout(() => row.remove(), 450); }, (kind === 'exp' ? 2000 : 3000) + text.length * 45);
+     };
++    // The chat.  0 is a whisper or a call to everybody, 3 said aloud, 4 the party, 5 the guild.
++    const talk = get('talk'), lines = talk.querySelector('.lines'), SAID = { 0: '#ffd76a', 4: '#7fd0ff', 5: '#9dff8a' };
++    let talkTimer = 0;
++    const spoken = (mode, name, text) => {
++      const p = document.createElement('p'), who = document.createElement('b');
++      who.textContent = name.trim() + ':'; p.append(who, text); p.style.color = SAID[mode] || '#fff';
++      const last = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 30;
++      lines.append(p);
++      while (lines.children.length > 100) lines.firstElementChild.remove();
++      if (last) lines.scrollTop = lines.scrollHeight;
++      document.body.classList.add('talked'); clearTimeout(talkTimer);
++      talkTimer = setTimeout(() => document.body.classList.remove('talked'), 15000);
++    };
++    Module.muRead = (open) => { document.body.classList.toggle('reading', open); lines.scrollTop = lines.scrollHeight; };
++    lines.addEventListener('click', () => { if (!document.body.classList.contains('reading')) Module.muRead(true); });
++    // In the gesture itself: only so does the browser open the keyboard.
++    talk.querySelector('.go').addEventListener('pointerup', () => Module.muWrite());
++    talk.querySelector('.foot').lastElementChild.addEventListener('click', () => Module.muRead(false));
++    // The bottles (TouchPanel.cpp, Bottles): three places, the same ones below on the screen and in the bag.
++    // type: the item, -1 what the game picks, 0 none; low: percent of life or mana; wait: seconds.
++    const places = [{ type: -1, auto: true, low: 50, wait: 3 }, { type: -1, auto: true, low: 30, wait: 3 }, { type: -1, auto: false, low: 50, wait: 3 }];
++    try {
++      const kept = JSON.parse(localStorage.getItem('mu-bottles')) || [];
++      places.forEach((place, i) => {
++        const old = kept[i] || {};
++        if (Number.isInteger(old.type)) place.type = old.type;
++        if (typeof old.auto === 'boolean') place.auto = old.auto;
++        if (old.low >= 10 && old.low <= 90) place.low = old.low;
++        if (old.wait >= 1 && old.wait <= 60) place.wait = old.wait;
++      });
++    } catch (_) {}
++    const asked = [0, 0, 0], inBag = [], filled = places.map(() => ({ type: -1, kind: -1, count: 0 }));
++    Module.muBottle = (i, what) => {
++      const place = places[i];
++      if (what === 0) return place.type;
++      if (what === 1) return place.auto ? place.low : 0;
++      if (what === 2) return place.wait;
++      const when = asked[i]; asked[i] = 0;
++      return Date.now() - when < 1000 ? 1 : 0;
++    };
++    const make = (tag, name, ...inside) => { const e = document.createElement(tag); e.className = name; e.append(...inside); return e; };
++    const bottle = (name) => { const b = make('button', name); b.innerHTML = '<img alt="" draggable="false"><i></i><small></small><em>A</em>'; return b; };
++    const fill = (b, kind, count) => {
++      const img = b.querySelector('img'), src = kind >= 0 ? 'touch/mu-bottle-' + kind + '.png' : '';
++      if (src) { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
++      set(b.querySelector('small'), kind >= 0 ? String(count) : '');
++      b.classList.toggle('none', kind >= 0 && !count); b.classList.toggle('empty', kind < 0);
++    };
++    const below = [...document.querySelectorAll('#hud .bottle')];
++    below.forEach((b, i) => hold(b, () => { asked[i] = Date.now(); }, () => {}));
++    const LOW = [10, 20, 30, 40, 50, 60, 70, 80, 90], WAIT = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 60];
++    const keep = () => { try { localStorage.setItem('mu-bottles', JSON.stringify(places)); } catch (_) {} showPlaces(); };
++    const stepper = (place, what, all) => {
++      const value = document.createElement('b'), box = make('span', 'step');
++      const move = (sign, text) => { const b = make('button', 'pbtn', text); onTap(b, () => {
++        const at = all.findIndex((v) => v >= place[what]) + sign;
++        place[what] = all[Math.max(0, Math.min(all.length - 1, at))]; keep();
++      }); return b; };
++      box.append(move(-1, '−'), value, move(1, '+')); box.value = value;
++      return box;
++    };
++    const rows = places.map((place, i) => {
++      const picture = bottle('pbtn bottle'), name = document.createElement('b'), autob = make('button', 'pbtn autob', word('Auto'));
++      const low = stepper(place, 'low', LOW), wait = stepper(place, 'wait', WAIT), choose = make('div', 'choose');
++      const set1 = make('div', 'set', autob, make('div', 'low', word('Used below'), low), make('div', '', word('Time between'), wait));
++      const row = make('div', 'place', picture, make('div', 'about', name, set1), choose);
++      onTap(picture, () => { const open = row.classList.contains('choosing'); rows.forEach((r) => r.row.classList.remove('choosing')); row.classList.toggle('choosing', !open); showPlaces(); });
++      onTap(autob, () => { place.auto = !place.auto; keep(); });
++      get('ppot').append(row);
++      return { row, picture, name, low: low.value, wait: wait.value, choose, listed: '' };
++    });
++    const closeBottles = () => { document.body.classList.remove('potting'); rows.forEach((r) => r.row.classList.remove('choosing')); };
++    const done = make('button', 'pbtn done', word('Back to the bag'));
++    get('ppot').append(done); onTap(done, closeBottles);
++    onTap(get('pbottles'), () => { press(9000); document.body.classList.add('potting'); showPlaces(); });
++    const showPlaces = () => places.forEach((place, i) => {
++      const { type, kind, count } = filled[i], r = rows[i], heals = kind < 0 || kind <= 6;
++      fill(below[i], kind, count); fill(r.picture, kind, count);
++      below[i].classList.toggle('auto', place.auto && kind >= 0 && heals);
++      if (!document.body.classList.contains('potting')) return;
++      r.row.classList.toggle('auto', place.auto); r.row.classList.toggle('plain', !heals);
++      const held = inBag.find((b) => b.type === type);
++      if (held) place.name = held.name;
++      set(r.name, kind < 0 ? word('No bottle') : (held && held.name) || place.name || '');
++      set(r.low, place.low + ' %'); set(r.wait, place.wait + ' s');
++      if (!r.row.classList.contains('choosing')) { r.listed = ''; return; }
++      const key = JSON.stringify(inBag);
++      if (r.listed === key) return;
++      r.listed = key; r.choose.textContent = '';
++      const take = (what, count, name) => {
++        const b = bottle('pbtn bottle'); fill(b, what < 0 ? -1 : inBag.find((x) => x.type === what).kind, count);
++        if (what < 0) b.append('✕');
++        b.classList.remove('empty');
++        // It may be dragged to the side, so only a tap counts.
++        b.addEventListener('click', () => {
++          // One kind is in one place.
++          places.forEach((p, k) => { if (k !== i && filled[k].type === what && what >= 0) p.type = 0; });
++          place.type = what < 0 ? 0 : what; place.name = name; r.row.classList.remove('choosing'); keep();
++        });
++        r.choose.append(b);
++      };
++      for (const b of inBag) take(b.type, b.count, b.name);
++      if (!inBag.length) { const p = document.createElement('p'); p.textContent = word('There are no bottles in the bag.'); r.choose.append(p); }
++      else take(-1, 0, '');
++    });
++    let bottleText = '';
++    Module.muBottleList = (text) => {
++      if (text === bottleText) return;
++      bottleText = text; inBag.length = 0;
++      let i = 0;
++      for (const line of text.split('\n')) {
++        const part = line.split('\t');
++        if (part[0] === 'B') inBag.push({ type: Number(part[1]), kind: Number(part[2]), count: Number(part[3]), name: part[4] });
++        if (part[0] === 'S') filled[i++] = { type: Number(part[1]), kind: Number(part[2]), count: Number(part[3]) };
++      }
++      showPlaces();
++    };
++    Module.muBottleUsed = (i) => {
++      for (const b of [below[i], rows[i].picture])
++        b.querySelector('i').animate([{ height: '100%' }, { height: '0' }], { duration: places[i].wait * 1000 });
++    };
+     let last = '', lastCard = '', pickNext = false;
+     Module.muPanel = (text) => {
+       const exp = hud.exp || 0;
+@@ -1623,6 +1802,7 @@ function startTouchControls() {
+           case 'P': points = Number(part[1]); break;
+           case 'I': case 'L': case 'W': item.push(part); break;
+           case 'N': note(part[2], part[3]); break;
++          case 'T': spoken(part[2], part[3], part[4]); break;
+           case 'C': hero.push({ y: Number(part[1]), x: Number(part[2]), text: part[3].trim() }); break;
+         }
+       }
+@@ -1631,8 +1811,9 @@ function startTouchControls() {
+       on('sidepanel', side); on('modal', kind && modal); on('points', points > 0); on('bagfull', full); on('pcard', item.length);
+       set(get('bagbtn').querySelector('b'), full ? word('FULL') : used + '/64');
+       get('bagbtn').style.setProperty('--part', (used / 0.64) + '%');
+-      if (!kind) { lastCard = ''; if (pickNext) { pickNext = false; document.body.classList.add('picking'); } return; }
++      if (!kind) { closeBottles(); lastCard = ''; if (pickNext) { pickNext = false; document.body.classList.add('picking'); } return; }
+       document.body.classList.remove('picking');
++      if (kind !== 'bag') closeBottles();
+       const here = kind === 'bag' ? '86' : kind === 'hero' ? '67' : '';
+       for (const b of document.querySelectorAll('#ptabs button')) { b.classList.toggle('here', b.dataset.tab === here); b.classList.toggle('keep', b.dataset.tab === here); b.classList.toggle('on', b.dataset.tab === here); }
+       set(get('ptitle'), word(kind === 'bag' ? 'Bag' : 'Character'));
+@@ -1740,7 +1921,9 @@ function startTouchControls() {
+     // A message was sent: the game closed its line, so the keyboard goes as well.
+     if (chatOpened) { chatOpened = false; closeKeyboard(); }
+   };
++  Module.muWrite = () => { if (!document.body.classList.contains('typing')) openKeyboard(); };
+   document.getElementById('keyboard').addEventListener('pointerup', () => {
++    Module.muRead(!document.body.classList.contains('typing'));
+     if (document.body.classList.contains('typing')) closeKeyboard(); else openKeyboard();
+   });
+   // Los botones de la barra no sacan el foco (el teclado sigue abierto).
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index ed7c65a..41bac83 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -431,7 +431,7 @@ void Render_GameFrame(void)
+     // The widget object is constructed in WinMain via ChatListBox_Construct;
+     // see UI/ChatListBox.cpp for the per-slot port.  Without this dispatch
+     // the chat history scroll UI never paints.
+-    if (DAT_055c9ff0) {
++    if (DAT_055c9ff0 && !gWindow.IsTouchHud()) {   // on a phone the page has it (TouchPanel::Chat)
+         DWORD* obj = (DWORD*)DAT_055c9ff0;
+         void** vt  = ChatWidget_GetVTable(obj);
+         if (vt) {
+diff --git a/client/src/ui/Chat_Log.cpp b/client/src/ui/Chat_Log.cpp
+index 82cf23c..7292d6e 100644
+--- a/client/src/ui/Chat_Log.cpp
++++ b/client/src/ui/Chat_Log.cpp
+@@ -60,6 +60,8 @@ void __cdecl UIChatLogWindow_AddText(const char* label, const char* msg, int mod
+     if (!strcmp(label, "") || !strcmp(label, "ERROR"))
+         if (TouchPanel::Note(msg, mode)) return;
+ 
++    if (TouchPanel::Chat(label, msg, mode)) return;
++
+     // ── 2. Reset the periodic scroll timer ────────────────────────────────────
+     DAT_00559ce4 = 0x96;   // Sound_Countdown2 will next fire 150 frames from now
+ 
+diff --git a/client/src/ui/TouchPanel.cpp b/client/src/ui/TouchPanel.cpp
+index 7d49a50..4929498 100644
+--- a/client/src/ui/TouchPanel.cpp
++++ b/client/src/ui/TouchPanel.cpp
+@@ -8,6 +8,7 @@
+ #include "platform/ITimer.h"
+ #include "game/item/RightClickMove.h"
+ #include "assets/data/ContentCatalog.h"
++#include "game/core/HeroVitals.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include <string>
+@@ -19,6 +20,12 @@ EM_JS(int, mu_page_panel, (const char* text), {
+     const list = Module.muPanelPressed;
+     return list && list.length ? list.shift() : 0;
+ });
++// The three places for bottles (shell.html).  lines: what is in the bag and in them, see Bottles.
++EM_JS(void, mu_page_bottles, (const char* lines), { if (Module.muBottleList) Module.muBottleList(UTF8ToString(lines)); });
++// what: 0 the item, -1 what the game picks; 1 from how many percent down it is used by itself, 0 never;
++// 2 the seconds between two; 3 whether its button was pressed.
++EM_JS(int, mu_page_bottle, (int place, int what), { return Module.muBottle ? Module.muBottle(place, what) | 0 : what ? 0 : -1; });
++EM_JS(void, mu_page_bottle_used, (int place), { if (Module.muBottleUsed) Module.muBottleUsed(place); });
+ #endif
+ 
+ extern "C" BYTE ShopItems[];
+@@ -331,9 +338,14 @@ void Tick() {
+ // The messages of the game go to the page, which shows each with a picture of
+ // what it is about; what players say stays in the chat.
+ void NoteAs(const char* kind) { s_noteKind = kind; }
++// Where what the game says is shown: 0 as in the game itself, the events in the middle and the rest above
++// on the left; 1 only the events so, the rest with pictures on the left; 2 all on the left.
++constexpr int NotesAt = 0;
++bool Event(const char* text) { return NotesAt == 2 && Note(text, 1); }
+ bool Note(const char* text, int mode) {
+     const char* kind = s_noteKind;
+     s_noteKind = nullptr;
++    if (NotesAt == 0) return false;
+     if (!text || !*text || (mode != 1 && mode != 2) || SceneFlag != 5 || !gWindow.IsTouchHud()) return false;
+     if (!strcmp(text, GlobalText[375]) || !strcmp(text, GlobalText[495])) kind = "bag";
+     else if (!kind) kind = mode == 2 ? "warn" : "info";
+@@ -343,6 +355,96 @@ bool Note(const char* text, int mode) {
+     s_notes += head; Clean(s_notes, text); s_notes += '\n';
+     return true;
+ }
++// The bottles: three places that the player fills from the bag.  Each has its
++// own time between two, and is used by itself when life or mana falls so low.
++static void Bottles() {
++#ifdef __EMSCRIPTEN__
++    constexpr int Places = 3, Most = 14, FirstKind = 448;
++    static DWORD s_ready[Places] = {}, s_nextAny = 0;
++    if (SceneFlag != 5 || !Hero || !CharacterMachine) return;
++    const auto bag = [](int cell) { return reinterpret_cast<const ITEM*>(OffsetInventoryItems + cell * sizeof(ITEM)); };
++    // 0..3 life, 4..6 mana, 8 antidote, 9 ale; -1 is no bottle.
++    const auto kindOf = [](int type) {
++        const int kind = type < 0 ? -1 : ItemBehaviorType(type) - FirstKind;
++        return (kind >= 0 && kind <= 6) || kind == 8 || kind == 9 ? kind : -1;
++    };
++    int types[Most], counts[Most], cells[Most], found = 0;
++    for (int cell = 0; cell < 64; ++cell) {
++        const ITEM* item = bag(cell);
++        if (kindOf(item->Type) < 0) continue;
++        int n = 0;
++        while (n < found && types[n] != item->Type) ++n;
++        if (n == Most) continue;
++        if (n == found) { types[n] = item->Type; counts[n] = 0; cells[n] = cell; ++found; }
++        const int count = item->Durability > 0 ? item->Durability : 1;
++        counts[n] += count;
++        // The smallest heap first, so that it makes room.
++        if (count < (bag(cells[n])->Durability > 0 ? bag(cells[n])->Durability : 1)) cells[n] = cell;
++    }
++    // The strongest of its kind, for a place that the player left to the game.
++    const auto best = [&](int from, int to) {
++        int at = -1;
++        for (int n = 0; n < found; ++n)
++            if (kindOf(types[n]) >= from && kindOf(types[n]) <= to && (at < 0 || kindOf(types[n]) > kindOf(types[at]))) at = n;
++        return at;
++    };
++    std::string text; char line[160];
++    for (int n = 0; n < found; ++n) {
++        char name[100] = {};
++        Item_FormatName(bag(cells[n]), name);
++        snprintf(line, sizeof(line), "B\t%d\t%d\t%d\t", types[n], kindOf(types[n]), counts[n]);
++        text += line; Clean(text, name); text += '\n';
++    }
++    int at[Places];
++    for (int i = 0; i < Places; ++i) {
++        const int type = mu_page_bottle(i, 0);
++        at[i] = -1;
++        if (type == -1) at[i] = i == 0 ? best(0, 3) : i == 1 ? best(4, 6) : best(8, 9);
++        else for (int n = 0; n < found; ++n) if (types[n] == type) at[i] = n;
++        const int shown = at[i] >= 0 ? types[at[i]] : type;
++        snprintf(line, sizeof(line), "S\t%d\t%d\t%d\n", shown, kindOf(shown), at[i] >= 0 ? counts[at[i]] : 0);
++        text += line;
++    }
++    mu_page_bottles(text.c_str());
++
++    const DWORD now = Platform::GetTimer().Ticks();
++    const long long life = gHeroVitals.GetCurrent(VITAL_LIFE), mana = gHeroVitals.GetCurrent(VITAL_MANA);
++    const long long mostLife = gHeroVitals.GetMax(VITAL_LIFE), mostMana = gHeroVitals.GetMax(VITAL_MANA);
++    const bool can = life > 0 && AsCharacter(Hero)->Dead == 0 && LoadingWorld <= 30 && (int)EnableUse <= 0 && !WarehouseOpened && !TradeOpened &&
++                     !ChaosMixOpened && !EventWindowOpened && (int)pPickedItemKey <= 0 && EquipmentItem == 0;
++    int use = -1, lowest = 0;
++    bool asked = false;
++    for (int i = 0; i < Places; ++i) {
++        const bool pressed = mu_page_bottle(i, 3) != 0;
++        if (at[i] < 0 || !can || (int)(s_ready[i] - now) > 0) continue;
++        if (pressed) { use = i; asked = true; continue; }
++        const int kind = kindOf(types[at[i]]), part = mu_page_bottle(i, 1);
++        if (asked || part <= 0 || kind > 6 || (int)(s_nextAny - now) > 0) continue;
++        if (kind <= 3 ? life * 100 >= mostLife * part : mana * 100 >= mostMana * part) continue;
++        // Of two that both may be used now, the one that is kept for when it is worst.
++        if (use < 0 || part < lowest) { use = i; lowest = part; }
++    }
++    if (use < 0) return;
++    EnableUse = 10;
++    const BYTE pkt[5] = { 0xC1, 5, 0x26, (BYTE)(cells[at[use]] + SlotCount), 0 };
++    gNetwork.Send(pkt, 5);
++    PlayBuffer(kindOf(types[at[use]]) == 0 ? 33 : 32, 0, 0);
++    const int wait = mu_page_bottle(use, 2);
++    s_ready[use] = now + (DWORD)(wait < 1 ? 1 : wait) * 1000;
++    s_nextAny = now + 500;   // until the server has said how much it helped
++    mu_page_bottle_used(use);
++#endif
++}
++
++// What players say is in a window of the page.
++bool Chat(const char* name, const char* text, int mode) {
++    if (!name || !*name || !text || !*text || !strcmp(name, "ERROR") || SceneFlag != 5 || !gWindow.IsTouchHud()) return false;
++    if (s_notes.size() > 8000) return true;
++    char head[40];
++    snprintf(head, sizeof(head), "T\t%d\t%d\t", ++s_noteCount, mode);
++    s_notes += head; Clean(s_notes, name); s_notes += '\t'; Clean(s_notes, text); s_notes += '\n';
++    return true;
++}
+ void NoRoom() { s_fullUntil = Platform::GetTimer().Ticks() + 15000; }
+ 
+ void Push() {
+@@ -375,6 +477,7 @@ void Push() {
+         text += s_notes;
+     }
+     s_notes.clear();
++    Bottles();
+     const int pressed = mu_page_panel(text.c_str());
+     if (pressed) s_command = pressed;
+ #endif
+diff --git a/client/src/ui/TouchPanel.h b/client/src/ui/TouchPanel.h
+index 2021756..a9e0a85 100644
+--- a/client/src/ui/TouchPanel.h
++++ b/client/src/ui/TouchPanel.h
+@@ -48,6 +48,8 @@ void Card(const ITEM* item, int count);
+ void CardWorn(int count);
+ 
+ bool Note(const char* text, int mode); // a message of the game; true if the page shows it
++bool Event(const char* text);   // a notice to everybody
++bool Chat(const char* name, const char* text, int mode);   // false: the game shows it
+ void NoteAs(const char* kind);  // what the next message is about: exp, item, zen, map
+ void NoRoom();                  // something was left on the ground
+ int  TakeKey();                 // the key of the panel to open (HUD_HotkeyTick)

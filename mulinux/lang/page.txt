@@ -104,3 +104,11 @@ Mipmaps|Parasta|Обычное
 Mipmaps + bicubic|Augsta|Высокое
 Version {}|Versija {}|Версия {}
 What is new|Kas jauns|Что нового
+Bottles|Pudeles|Бутылки
+Auto|Auto|Авто
+Used below|Lieto zem|Пить ниже
+Time between|Taimauts|Пауза
+No bottle|Nav pudeles|Нет бутылки
+There are no bottles in the bag.|Somā nav pudeļu.|В сумке нет бутылок.
+Back to the bag|Atpakaļ uz somu|Назад в сумку
+Write|Rakstīt|Написать
