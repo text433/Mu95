@@ -14,6 +14,9 @@ GIVERS = {
     DEVIAS: ('02-Devias', (208, 40), 2, 9, 9, (0, 13), ('Captain Edric', 'Kapteinis Edriks', 'Капитан Эдрик')),
 }
 
+# Others with a name of ours, each with its last thing the names (christmas.py puts them in the world).
+OTHERS = {226: (('Santa Claus', 'Ziemassvētku vecītis', 'Дед Мороз'),)}
+
 # quest number, giver, level from, (item, its level), how many, monster class, chance of 10000, points,
 # title, name of the item, what the captain says, where the monster is
 QUESTS = [

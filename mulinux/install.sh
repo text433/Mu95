@@ -10,6 +10,9 @@
 #   bash install.sh dragons on
 #                            add a trader with new dragon sets ("off", as it is from the start,
 #                            takes him away: the game's own items only)
+#   bash install.sh christmas off
+#                            end the Christmas event of Lorencia: Santa Claus, the gnome hats of the
+#                            monsters, the lights ("on", as it is from the start, brings it back)
 #   bash install.sh backup   copy the accounts, characters and server data now (a copy is also
 #                            made every day and before every update, in ~/mulinux-test/backups)
 #   bash install.sh restore [file]
@@ -208,6 +211,42 @@ dragons() {
   server_ready
 }
 
+# The Christmas event: christmas on|off. Works like dragons() above; the files
+# as they were are kept in christmas-before.tar.
+christmas() {
+  local work="$DIR/build/christmas-data" data=/opt/mu/Data changed file
+  local files=(Item/Item.txt Items/14-potions.toml Monster/Monster.txt Custom/Encoder/CustomMonster.txt
+    Maps/00-Lorencia/Spawns.toml ChaosMix/Npcs.toml ChaosMix/Recipes.toml)
+  local drops=Maps/00-Lorencia/Drops.toml had=
+  rm -rf "$work"; mkdir -p "$work" || return 1
+  if compose exec -T mu-server test -f "$data/$drops"; then had=1; files+=("$drops"); fi
+  compose exec -T mu-server tar -c -C $data "${files[@]}" > "$work.tar" && tar -x -C "$work" -f "$work.tar" || return 1
+  python3 "$DIR/build/christmas.py" "$work" "$1" > "$work.changed" || return 1
+  [ -s "$work.changed" ] || return 0
+  [ -f "$DIR/christmas-before.tar" ] || cp "$work.tar" "$DIR/christmas-before.tar" || return 1
+  changed=()
+  for file in "${files[@]}"; do [ ! -f "$work/$file" ] || changed+=("$file"); done
+  if [ -z "$had" ] && [ -f "$work/$drops" ]; then changed+=("$drops"); fi
+  if [ ! -f "$work/$drops" ]; then compose exec -T mu-server rm -f "$data/$drops" || return 1; fi
+  if ! tar -c --owner=0 --group=0 -C "$work" "${changed[@]}" | compose exec -T mu-server tar -x -C $data \
+    || ! compose exec -T mu-server mu-data validate $data > "$work.log" 2>&1; then
+    [ -n "$had" ] || compose exec -T mu-server rm -f "$data/$drops"
+    compose exec -T mu-server tar -x -C $data < "$work.tar"
+    grep -vE '^ *(OK|mapa) ' "$work.log" 2>/dev/null | tail -5 >&2
+    return 1
+  fi
+  players_out
+  compose restart mu-server >/dev/null 2>&1; compose start mu-web >/dev/null 2>&1
+  server_ready
+}
+# The setting is "off" or the year the event was turned on. The page knows it too: with
+# a new year there, winter in Lorencia comes on by itself once, and goes with the event.
+season() {
+  local year=$1
+  [ "$year" != off ] || year=0
+  sed -i -E "s#(<script id=\"?christmas\"? type=\"?application/json\"?>)[0-9]*<#\1$year<#" "$DIR/web-client/main.html"
+}
+
 # Latvian and Russian texts of the server, and the quests with their two captains.
 # Works like dragons() above; the files as they were are kept in languages-before.tar.
 languages() {
@@ -236,7 +275,7 @@ docker compose version >/dev/null 2>&1 || die "The docker compose plugin is miss
 
 case "${1:-install}" in
   install) ;;
-  url|stop|remove|address|dragons|backup|restore) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
+  url|stop|remove|address|dragons|christmas|backup|restore) [ -f "$DIR/docker-compose.yml" ] || die "Nothing is installed in $DIR" ;;&
   url) show_url; exit ;;
   address) set_address "${2:-}" "${3:-}"; exit ;;
   dragons)
@@ -246,6 +285,16 @@ case "${1:-install}" in
       sed -i '/^DRAGONS=/d' "$DIR/.env"; echo "DRAGONS=$2" >> "$DIR/.env"
       echo "The dragon trader is $2."
     else die "The dragon trader was not changed"; fi
+    exit ;;
+  christmas)
+    case "${2:-}" in on) year=$(setting CHRISTMAS); case $year in ''|off) year=$(date +%Y) ;; esac ;;
+      off) year=off ;; *) die "Say: install.sh christmas on, or: install.sh christmas off" ;; esac
+    [ -f "$DIR/build/christmas.py" ] || die "Update first: run the newest install.sh"
+    if christmas "$2"; then
+      sed -i '/^CHRISTMAS=/d' "$DIR/.env"; echo "CHRISTMAS=$year" >> "$DIR/.env"
+      season "$year"
+      echo "The Christmas event is $2."
+    else die "The Christmas event was not changed"; fi
     exit ;;
   backup) name=$(backup) || die "The copy was not made"; echo "$name"; exit ;;
   restore)
@@ -257,9 +306,9 @@ case "${1:-install}" in
   remove) compose down -v; rm -rf "$DIR/web-client" "$DIR/site" "$DIR/build" "$DIR/source" "$DIR/.env" "$DIR/docker-compose.yml" \
             "$DIR/docker-compose.address.yml" "$DIR/Caddyfile" \
             "$DIR/docker-compose.port.yml" "$DIR/Caddyfile.port" "$DIR/caddy" \
-            "$DIR/dragons-before.tar" "$DIR/languages-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
+            "$DIR/dragons-before.tar" "$DIR/languages-before.tar" "$DIR/christmas-before.tar" "$DIR/backup.sh" "$DIR/.env.old"
           echo "Removed. The copies of the accounts stay in $DIR/backups."; exit ;;
-  *) die "Unknown command: $1 (install, url, address, dragons, backup, restore, stop, remove)" ;;
+  *) die "Unknown command: $1 (install, url, address, dragons, christmas, backup, restore, stop, remove)" ;;
 esac
 
 for tool in git curl tar python3 openssl; do command -v "$tool" >/dev/null || die "Missing tool: $tool"; done
@@ -325,5 +374,13 @@ compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root MuOnli
 dragons=$(setting DRAGONS)
 if ! dragons "${dragons:-off}"; then echo "The dragon trader was not changed; the game works all the same." >&2
 elif [ "$dragons" = on ]; then echo "The dragon trader is on."; fi
+year=$(setting CHRISTMAS)
+[ -n "$year" ] || { year=$(date +%Y); echo "CHRISTMAS=$year" >> "$DIR/.env"; }
+if [ "$year" = off ]; then event=off; else event=on; fi
+if ! christmas $event; then echo "The Christmas event was not changed; the game works all the same." >&2
+else
+  season "$year"
+  [ "$event" = off ] || echo "The Christmas event is on. To end it: bash $DIR/install.sh christmas off"
+fi
 languages || echo "The quests and the Latvian and Russian texts of the server were not added; the game works all the same." >&2
 show_url

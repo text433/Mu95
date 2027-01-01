@@ -215,7 +215,7 @@ def server(data):
         # The client has its own; here there were a few names in Spanish and Portuguese.
         for file in ('Client', 'GlobalText', 'Item', 'Monster', 'Skill', 'Tooltip'):
             path = os.path.join(data, 'Text', name, file + '.txt')
-            names = ['%d\t"%s"' % (number, giver[-1][lang]) for number, giver in GIVERS.items()] if file == 'Monster' else []
+            names = ['%d\t"%s"' % (number, giver[-1][lang]) for number, giver in [*GIVERS.items(), *OTHERS.items()]] if file == 'Monster' else []
             save(path, '\n'.join(['//Not here for %s: the English name, or the text the client has.' % ('Latvian', 'Russian')[lang - 1], *names, 'end', '']))
 
 
