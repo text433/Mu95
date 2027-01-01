@@ -1,0 +1,69 @@
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index f49aad6..1a64cfd 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -61,10 +61,10 @@
+ 
+   /* Controles táctiles (celular y tablet): una capa sobre el canvas que pasa
+      los toques al juego como mouse, y botones para las teclas. */
+-  #touch, #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
++  #touch, #joy, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
+   body.touch:not(.menu) #touch { display: block; position: fixed; inset: 0; z-index: 1; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+-  #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
++  #joy, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+   /* Con un panel del juego abierto (inventario, personaje, mapas) el anillo
+      no se muestra: los paneles van de ese lado. */
+@@ -94,12 +94,6 @@
+   #lootlist button.talk small { font-size: 2.5vh; font-weight: 400; color: #fff; }
+   #lootlist button.talk::after { content: ''; flex: 0 0 8.6vh; width: 8.6vh; height: 8.6vh; margin-left: 1.4vh; background: url(touch/mu-chat.png) center / contain no-repeat; }
+   #lootlist button.pressed { filter: brightness(1.6); }
+-  /* Items del piso, debajo del joystick: levanta todo lo que hay cerca.
+-     La imagen es la mano del botón de comprar de la tienda (Interface/Buy_01). */
+-  body.touch.ingame:not(.menu) #loot { display: block; left: 17vh; bottom: 0; width: 8vh; height: 8vh; padding: 0;
+-          font-size: 0; border: 0; background: url(touch/loot.png) center / 100% 100% no-repeat; opacity: .85; }
+-  #loot.on { filter: brightness(1.7); opacity: 1; }
+-  #loot:active { filter: brightness(1.4); }
+   #joy i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; margin: -19% 0 0 -19%;
+            background: url(touch/joy-knob.png) center / contain no-repeat; pointer-events: none; }
+   /* Anillo: el centro lanza el skill elegido; alrededor, cinco skills a
+@@ -365,7 +359,6 @@
+ </defs></svg>
+ <div id="touch"></div>
+ <div id="joy"><i></i></div>
+-<button id="loot" title="Levantar el item más cercano; sostener: nombres de los items"></button>
+ <div id="lootlist"></div>
+ <div id="ring">
+   <button id="cast" style="left:56%;top:56%" title="Lanzar el skill elegido al monstruo más cercano"></button>
+@@ -1370,7 +1363,7 @@ function startTouchControls() {
+   layer.addEventListener('touchcancel', release, { passive: false });
+ 
+   // Botones: el apretón no saca el foco (si no, se cierra el teclado del chat).
+-  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #loot, #skillpick, #social, #bagbtn, #herobtn, #ptabs button, .pbtn';
++  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #skillpick, #social, #bagbtn, #herobtn, #ptabs button, .pbtn';
+   for (const element of document.querySelectorAll(controls))
+     element.addEventListener('pointerdown', (e) => e.preventDefault());
+   // Sostener: `down` al apoyar el dedo, `up` al levantarlo (o si se va del botón).
+@@ -1392,8 +1385,6 @@ function startTouchControls() {
+     const code = button.dataset.key;
+     hold(button, () => keyEvent('keydown', code), () => keyEvent('keyup', code));
+   }
+-  // Things on the ground: this button takes all that lies around (Space).
+-  document.getElementById('loot').addEventListener('pointerdown', () => tapKey('Space'));
+   // The list (WebPage.cpp, PushLoot): a line is taken when it is pressed, and
+   // everything when it is held.
+   {
+diff --git a/client/src/ui/HealthBar.cpp b/client/src/ui/HealthBar.cpp
+index 6de606d..035afc1 100644
+--- a/client/src/ui/HealthBar.cpp
++++ b/client/src/ui/HealthBar.cpp
+@@ -162,6 +162,8 @@ void DrawNames()
+         Camera_ProjectWorldToScreen(position, &x, &y);
+         y -= LineHeight / 2;
+         if (y < 0 || y > 470 || x < gWindow.PanelOrigin(Ui::WindowLeft) || x > gWindow.PanelOrigin(Ui::WindowRight)) continue;
++        // Below is the bar of the hero.
++        if (y > 388 && x > 205 && x < 435) continue;
+         // The line of the one that is hit has its own place at the top.
+         if (y < HealthBarLayout::TargetY + HealthBarLayout::TargetHeight + 2 && (int)SelectedCharacter != -1 &&
+             x > HealthBarLayout::TargetX - 40 && x < HealthBarLayout::TargetX + HealthBarLayout::TargetWidth + 40) continue;
