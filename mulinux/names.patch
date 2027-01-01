@@ -39,44 +39,104 @@ index 7da5e64..d6cd543 100644
  }
  
 diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
-index 0be28b4..e8c0b2f 100644
+index 0be28b4..f49aad6 100644
 --- a/client/src/platform/Web/shell.html
 +++ b/client/src/platform/Web/shell.html
-@@ -148,6 +148,7 @@
-   #hudag i { display: block; height: 100%; width: 0; background: url(touch/hud-ag.png) left / 16.8vh 100% no-repeat; }
-   #hudexp { left: 35.9%; top: 83.9%; width: 28.2%; height: 8.9%; }
-   #hudexp i { display: block; height: 100%; width: 0; background: linear-gradient(#f4dc7c, #b8862c); }
-+  #hudexpt { position: absolute; left: 20%; right: 20%; top: 80.5%; text-align: center; white-space: nowrap; font: 700 2.1vh/2.4vh sans-serif; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
+@@ -120,7 +120,9 @@
+      tres ítems rápidos.  Reemplaza a la barra del juego, que acá no se dibuja. */
+   body.touch.ingame:not(.menu) #hud { display: block; left: 50%; bottom: 0; height: 15vh; width: 78.87vh;
+                                transform: translateX(-50%); pointer-events: none;
+-                               background: url(touch/hud-main.png) center / 100% 100% no-repeat; }
++                               background: url(touch/hud-left.png) left / 35.7143% 100% no-repeat,
++                                           url(touch/hud-right.png) right / 35.7143% 100% no-repeat,
++                                           url(touch/hud-center.png) center bottom / 29% 86% no-repeat; }
+   body.touch.chatting #hud { opacity: .25; }
+   /* Mirrored sockets on the 1456 x 277 dragon plate. Only the coloured layer is clipped. */
+   #hud .gem { position: absolute; top: 11.1913%; width: 12.294%; height: 61.0108%; }
+@@ -130,24 +132,31 @@
+                 font: 700 2.5vh sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+   #hudhp { left: 23.35165%; --crystal: url(touch/hud-hp.png); }
+   #hudmp { right: 23.35165%; --crystal: url(touch/hud-mp.png); }
+-  #hud button { position: absolute; top: 19.4%; width: 7.4%; height: 43.5%; padding: 0; border: 0;
+-                background: transparent; pointer-events: auto; touch-action: none;
+-                font: 700 2.6vh sans-serif; color: #e8cf96; text-shadow: 0 0 3px #000; }
+-  #hud button small { display: block; font: 600 2vh sans-serif; color: #fff; }
+-  #hud button.on { background: rgba(240, 200, 110, .35); }
++  #hud button.bottle { position: absolute; top: 13.7%; width: 8.92%; height: auto; aspect-ratio: 1;
++    padding: 0; border: 0; pointer-events: auto; touch-action: none; color: white; box-sizing: border-box;
++    background: url(touch/hud-slot.png) center / 100% 100% no-repeat; }
++  #hud button.bottle::after { content: attr(data-letter); position: absolute; left: 7%; top: 3%; color: #d3bd8f;
++    font: 700 1.65vh sans-serif; text-shadow: 0 1px 2px black; pointer-events: none; }
++  #hud button.bottle:active, #hud button.bottle.on { filter: brightness(1.45); }
+   /* A bottle: its picture, how many, A when it is used by itself, and a shade that runs down until the next. */
+   .bottle img { position: absolute; left: 4%; top: 2%; width: 92%; height: 84%; object-fit: contain; pointer-events: none; }
+   .bottle img:not([src]) { display: none; }
+   .bottle.none img { filter: grayscale(1) brightness(.6); }
+   .bottle i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0, 0, 0, .68); pointer-events: none; }
+   #hud .bottle small { position: absolute; right: 4%; bottom: 0; font: 700 2.3vh sans-serif; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
+-  #hud .bottle em { display: none; position: absolute; left: 2%; top: 0; font: 700 1.9vh sans-serif; color: #7dff8a; text-shadow: 0 0 2px #000, 0 0 3px #000; }
++  #hud .bottle em { display: none; position: absolute; right: 4%; top: 0; font: 700 1.9vh sans-serif; color: #7dff8a; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+   #hud .bottle.auto em { display: block; }
+   #hudag, #hudexp { position: absolute; overflow: hidden; }
+-  #hudag { left: 39.3%; top: 67.5%; width: 21.5%; height: 10.5%; background: rgba(0, 0, 0, .6); }
+-  #hudag i { display: block; height: 100%; width: 0; background: url(touch/hud-ag.png) left / 16.8vh 100% no-repeat; }
+-  #hudexp { left: 35.9%; top: 83.9%; width: 28.2%; height: 8.9%; }
+-  #hudexp i { display: block; height: 100%; width: 0; background: linear-gradient(#f4dc7c, #b8862c); }
++  #hudag { left: 36.15%; top: 64.5%; width: 27.7%; height: 7.3%; background: #1d1421; }
++  #hudag i { display: block; height: 100%; width: 0; background: url(touch/hud-ag.png) left / 21.85vh 100% no-repeat; }
++  #hudexp { left: 33.85%; top: 78.2%; width: 44%; height: 18.55%; background: url(touch/hud-exp-track.png) center / 100% 100%; }
++  #hudexp .track { position: absolute; inset: 9% 0.8%; }
++  #hudexp i { display: block; height: 100%; width: 0; background: url(touch/hud-exp-fill.png) left / 100% 100%; }
++  #hudexp .track::after { content: ''; position: absolute; inset: 0; background: url(touch/hud-exp-ticks.png) center / 100% 100%; }
++  #hudexpt, #hudlevel { position: absolute; top: 78.2%; height: 18.55%; display: grid; place-items: center;
++    white-space: nowrap; font: 700 1.95vh/1 sans-serif; color: #fff3d4; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
++  #hudexpt { left: 33.85%; width: 44%; }
++  #hudlevel { left: 20%; width: 13.85%; }
    #hudinfo { position: absolute; left: 0; right: 0; top: -2.8vh; text-align: center;
               font: 600 2.2vh sans-serif; color: #e8d8a8; text-shadow: 0 0 3px #000, 0 0 3px #000; }
    /* Paneles y menú, arriba a la derecha. */
-@@ -376,6 +377,7 @@
-   <button class="bottle" data-place="2" style="left:54.6%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
+@@ -371,11 +380,13 @@
+   <div id="hudinfo"></div>
+   <div id="hudhp" class="gem"><i></i><b></b></div>
+   <div id="hudmp" class="gem"><i></i><b></b></div>
+-  <button class="bottle" data-place="0" style="left:37.9%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
+-  <button class="bottle" data-place="1" style="left:46.3%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
+-  <button class="bottle" data-place="2" style="left:54.6%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
++  <button class="bottle" data-place="0" data-letter="Q" style="left:36.15%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
++  <button class="bottle" data-place="1" data-letter="W" style="left:45.54%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
++  <button class="bottle" data-place="2" data-letter="E" style="left:54.93%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
    <div id="hudag"><i></i></div>
-   <div id="hudexp"><i></i></div>
+-  <div id="hudexp"><i></i></div>
++  <div id="hudlevel"></div>
++  <div id="hudexp"><span class="track"><i></i></span></div>
 +  <div id="hudexpt"></div>
  </div>
  <div id="tbar">
    <button class="game" data-icon="Inventory" data-key="KeyV" title="Inventario">Bolso</button>
-@@ -1586,7 +1588,7 @@ function startTouchControls() {
+@@ -1586,7 +1597,7 @@ function startTouchControls() {
    const hpFill = document.querySelector('#hudhp i'), mpFill = document.querySelector('#hudmp i');
    const hpText = document.querySelector('#hudhp b'), mpText = document.querySelector('#hudmp b');
    const agFill = document.querySelector('#hudag i'), expFill = document.querySelector('#hudexp i');
 -  const info = document.getElementById('hudinfo');
-+  const info = document.getElementById('hudinfo'), expText = document.getElementById('hudexpt');
++  const levelText = document.getElementById('hudlevel'), info = document.getElementById('hudinfo'), expText = document.getElementById('hudexpt');
    const part = (now, max) => max > 0 ? Math.max(0, Math.min(1, now / max)) : 0;
    Module.muHudChanged = (state) => {
      hud = state;
-@@ -1601,7 +1603,11 @@ function startTouchControls() {
+@@ -1600,8 +1611,15 @@ function startTouchControls() {
+     mpFill.style.clipPath = 'inset(' + ((1 - part(state.mp, state.maxMp)) * 100) + '% 0 0 0)';
      hpText.textContent = state.hp; mpText.textContent = state.mp;
      agFill.style.width = (part(state.ag, state.maxAg) * 100) + '%';
-     expFill.style.width = (state.exp * 100) + '%';
+-    expFill.style.width = (state.exp * 100) + '%';
 -    info.textContent = 'Nv ' + state.level + '  ·  ' + state.x + ', ' + state.y + '  ·  AG ' + state.ag;
++    const xp = part(state.exp, 1) * 100;
++    expFill.style.width = xp + '%';
 +    // What there is of what this level takes: the game only has the sums since the first level and the part that is done.
 +    const spaced = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 +    const left = Math.max(0, state.expNext - state.expNow), takes = state.exp < 1 ? Math.round(left / (1 - state.exp)) : 0;
-+    expText.textContent = takes > 0 ? spaced(takes - left) + ' / ' + spaced(takes) : '';
-+    info.textContent = 'Nv ' + state.level + '  (' + (state.exp * 100).toFixed(1) + ' %)  ·  ' + state.x + ', ' + state.y + '  ·  AG ' + state.ag;
++    levelText.textContent = 'Nv ' + state.level;
++    expText.textContent = 'EXP ' + Number(xp.toFixed(1)) + '%';
++    const details = takes > 0 ? '  ·  ' + spaced(takes - left) + ' / ' + spaced(takes) : '';
++    info.textContent = state.x + ', ' + state.y + '  ·  AG ' + state.ag + details;
      drawSkills();
    };
  
