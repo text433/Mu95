@@ -1,0 +1,165 @@
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 7da5e64..d6cd543 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -83,14 +83,14 @@ EM_JS(int, mu_page_fullscreen, (), { return document.fullscreenElement ? 1 : 0;
+ // lee de Module.muHud y se entera por muHudChanged.
+ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double mp, double maxMp,
+                           double ag, double maxAg, int level, double exp, int x, int y, int current,
+-                          const unsigned char* skills, const char* name, int q, int w, int e, int panel), {
++                          const unsigned char* skills, const char* name, int q, int w, int e, int panel, double expNow, double expNext), {
+     const hud = Module.muHud || (Module.muHud = {});
+     hud.inGame = !!inGame; hud.chat = !!chat;
+     hud.hp = hp; hud.maxHp = maxHp; hud.mp = mp; hud.maxMp = maxMp; hud.ag = ag; hud.maxAg = maxAg;
+     hud.level = level; hud.exp = exp; hud.x = x; hud.y = y; hud.current = current;
+     hud.skills = skills ? Array.from(HEAPU8.subarray(skills, skills + 20)) : [];
+     hud.name = name ? UTF8ToString(name) : "";
+-    hud.potions = [q, w, e]; hud.panel = !!panel;
++    hud.expNow = expNow; hud.expNext = expNext; hud.potions = [q, w, e]; hud.panel = !!panel;
+     if (Module.muHudChanged) Module.muHudChanged(hud);
+ });
+ // What lies on the ground near the hero: a line "item<tab>colour<tab>name" for
+@@ -197,7 +197,7 @@ void PushHud() {
+     const bool inGame = SceneFlag == 5 && Hero && attribute;
+     // Fuera del juego sólo se avisa si está el cuadro de usuario y contraseña
+     // (en el campo "chat"): la página ofrece ahí la cuenta guardada.
+-    if (!inGame) { mu_page_hud(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, 0, 0, 0, 0); return; }
++    if (!inGame) { mu_page_hud(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, 0, 0, 0, 0, 0, 0); return; }
+     const CHARACTER* hero = AsCharacter(Hero);
+     // Misma cuenta que la barra de RenderExperience: lo ganado dentro del nivel.
+     const int level = *(const unsigned short*)(attribute + 0xE);
+@@ -212,7 +212,8 @@ void PushHud() {
+                 attribute + 87, name, sub_482E40(0), sub_482E40(1), sub_482E40(2),
+                 // Un panel abierto (inventario, personaje, mapas...) ocupa el
+                 // lugar del anillo: la página lo esconde.
+-                (GetScreenWidth() != gWindow.PanelOrigin(Ui::WindowRight) || gMoveList.IsOpen()) ? 1 : 0);
++                (GetScreenWidth() != gWindow.PanelOrigin(Ui::WindowRight) || gMoveList.IsOpen()) ? 1 : 0,
++                (double)*(const unsigned*)(attribute + 16), (double)*(const unsigned*)(attribute + 52));
+ }
+ }
+ 
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 0be28b4..e8c0b2f 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -148,6 +148,7 @@
+   #hudag i { display: block; height: 100%; width: 0; background: url(touch/hud-ag.png) left / 16.8vh 100% no-repeat; }
+   #hudexp { left: 35.9%; top: 83.9%; width: 28.2%; height: 8.9%; }
+   #hudexp i { display: block; height: 100%; width: 0; background: linear-gradient(#f4dc7c, #b8862c); }
++  #hudexpt { position: absolute; left: 20%; right: 20%; top: 80.5%; text-align: center; white-space: nowrap; font: 700 2.1vh/2.4vh sans-serif; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
+   #hudinfo { position: absolute; left: 0; right: 0; top: -2.8vh; text-align: center;
+              font: 600 2.2vh sans-serif; color: #e8d8a8; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+   /* Paneles y menú, arriba a la derecha. */
+@@ -376,6 +377,7 @@
+   <button class="bottle" data-place="2" style="left:54.6%"><img alt="" draggable="false"><i></i><small></small><em>A</em></button>
+   <div id="hudag"><i></i></div>
+   <div id="hudexp"><i></i></div>
++  <div id="hudexpt"></div>
+ </div>
+ <div id="tbar">
+   <button class="game" data-icon="Inventory" data-key="KeyV" title="Inventario">Bolso</button>
+@@ -1586,7 +1588,7 @@ function startTouchControls() {
+   const hpFill = document.querySelector('#hudhp i'), mpFill = document.querySelector('#hudmp i');
+   const hpText = document.querySelector('#hudhp b'), mpText = document.querySelector('#hudmp b');
+   const agFill = document.querySelector('#hudag i'), expFill = document.querySelector('#hudexp i');
+-  const info = document.getElementById('hudinfo');
++  const info = document.getElementById('hudinfo'), expText = document.getElementById('hudexpt');
+   const part = (now, max) => max > 0 ? Math.max(0, Math.min(1, now / max)) : 0;
+   Module.muHudChanged = (state) => {
+     hud = state;
+@@ -1601,7 +1603,11 @@ function startTouchControls() {
+     hpText.textContent = state.hp; mpText.textContent = state.mp;
+     agFill.style.width = (part(state.ag, state.maxAg) * 100) + '%';
+     expFill.style.width = (state.exp * 100) + '%';
+-    info.textContent = 'Nv ' + state.level + '  ·  ' + state.x + ', ' + state.y + '  ·  AG ' + state.ag;
++    // What there is of what this level takes: the game only has the sums since the first level and the part that is done.
++    const spaced = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
++    const left = Math.max(0, state.expNext - state.expNow), takes = state.exp < 1 ? Math.round(left / (1 - state.exp)) : 0;
++    expText.textContent = takes > 0 ? spaced(takes - left) + ' / ' + spaced(takes) : '';
++    info.textContent = 'Nv ' + state.level + '  (' + (state.exp * 100).toFixed(1) + ' %)  ·  ' + state.x + ', ' + state.y + '  ·  AG ' + state.ag;
+     drawSkills();
+   };
+ 
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index 87c2a9a..3b786f0 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -701,7 +701,8 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+         char* ent = base + npc * CHARACTER_STRIDE;
+         if (ent[0] != 0) {
+             const char* name = EntityName::Get(ent);
+-            if (name[0]) CreateChat((char*)name, (char*)"", AsCharacter(ent), 0, -1);
++            // On a phone it is there all the time (HealthBar.cpp, DrawNames).
++            if (name[0] && !gWindow.IsTouchHud()) CreateChat((char*)name, (char*)"", AsCharacter(ent), 0, -1);
+         }
+     } else if (chr == -1) {
+         if (hovered != -1) drawHoveredItem();          // IDA LABEL_37
+diff --git a/client/src/ui/HealthBar.cpp b/client/src/ui/HealthBar.cpp
+index d4350be..6de606d 100644
+--- a/client/src/ui/HealthBar.cpp
++++ b/client/src/ui/HealthBar.cpp
+@@ -4,6 +4,7 @@
+ #include "ui/HealthBar.h"
+ #include "app/config/UserSettings.h"
+ #include "game/entity/EntityView.h"
++#include "app/core/Window.h"
+ 
+ extern "C" SIZE* __cdecl RenderCenteredText(int x, int y, const char* text);
+ 
+@@ -137,13 +138,55 @@ void DrawLabel(const BYTE* entity, BYTE percent, int center, int y, DWORD backgr
+     GL_ResetState();
+ }
+ 
++// On a phone nothing is pointed at, so who it is stands above each of them: NPCs
++// in gold, monsters in white and the one that is hit in red.
++void DrawNames()
++{
++    constexpr BYTE NpcKind = 4;
++    constexpr int LineHeight = 12;
++    const BYTE* base = (const BYTE*)(uintptr_t)CharactersClient;
++    const DWORD savedBack = m_dwBackColor, savedText = m_dwTextColor;
++    HGDIOBJ oldFont = gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
++    EnableAlphaTest(true);
++    Gfx::Color4f(1, 1, 1, 1);
++    for (int i = 0; i < EntityView::Capacity; ++i) {
++        const BYTE* entity = base + i * EntityView::Stride;
++        const EntityView view(entity);
++        if (!view.IsActive() || (view.Kind() != EntityView::MonsterKind && view.Kind() != NpcKind) ||
++            view.MonsterIndex() == EntityView::SoccerBall || AsCharacter(entity)->Dead || !AsObject(entity)->Visible) continue;
++        const char* name = view.Name();
++        if (!name || !name[0]) continue;
++        // People are often taller than their box says: a helmet, a weapon on the back.
++        float position[3] = { view.X(), view.Y(), view.Z() + view.Height() + HealthBarLayout::WorldOffset + (view.Kind() == NpcKind ? 45.0f : 0.0f) };
++        int x, y;
++        Camera_ProjectWorldToScreen(position, &x, &y);
++        y -= LineHeight / 2;
++        if (y < 0 || y > 470 || x < gWindow.PanelOrigin(Ui::WindowLeft) || x > gWindow.PanelOrigin(Ui::WindowRight)) continue;
++        // The line of the one that is hit has its own place at the top.
++        if (y < HealthBarLayout::TargetY + HealthBarLayout::TargetHeight + 2 && (int)SelectedCharacter != -1 &&
++            x > HealthBarLayout::TargetX - 40 && x < HealthBarLayout::TargetX + HealthBarLayout::TargetWidth + 40) continue;
++        // A shadow in place of a box behind it: so all the names are one drawing for the graphics chip.
++        m_dwBackColor = 0;
++        m_dwTextColor = 0xFF000000u;
++        RenderCenteredText(x + 1, y + 1, name);
++        m_dwTextColor = view.Kind() == NpcKind ? 0xFF6ED2FFu : i == (int)SelectedCharacter ? 0xFF5A78FFu : 0xFFF0F0F0u;   // ABGR
++        RenderCenteredText(x, y, name);
++    }
++    m_dwBackColor = savedBack;
++    m_dwTextColor = savedText;
++    gFont.SelectFont(gFont.GetTextDC(), oldFont);
++    GL_ResetState();
++}
++
+ } // namespace
+ 
+ // DESVIACION DLL HealthBar.cpp: HealthBarType=3, como Encoder/MainInfo.ini.
+ // IDA: Render_GameFrame (0x004BBFB0), después de RenderPartyHP (0x004BCA20).
+ void CHealthBar::DrawViewport() const
+ {
+-    if (SceneFlag != 5 || gUserSettings.GetDeleteHealthBar() || !CharactersClient) return;
++    if (SceneFlag != 5 || !CharactersClient) return;
++    if (gWindow.IsTouchHud()) { DrawNames(); return; }
++    if (gUserSettings.GetDeleteHealthBar()) return;
+     const BYTE* base = (const BYTE*)(uintptr_t)CharactersClient;
+     for (int i = 0; i < EntityView::Capacity; ++i) {
+         const BYTE* entity = base + i * EntityView::Stride;
