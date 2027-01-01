@@ -9,7 +9,7 @@ cp -r "$here/docker-compose.yml" "$here/backup.sh" "$here/docker-compose."{addre
 python3 "$here/lang.py" web "$tmp/site"; rm -rf "$tmp/lang/__pycache__"
 python3 "$here/lang.py" release "${tag##*-}" "$tmp/web/main.html" "$tmp/site/home.ejs"
 cp -r "$ui" "$tmp/ui"
-cp "$here"/icons/*.png "$tmp/ui/touch/"
+cp "$here"/icons/*.png "$here"/skills/*.png "$tmp/ui/touch/"
 sed -e "s/@RELEASE@/$tag/" -e "s/@COMMIT@/$commit/" "$here/install.sh" > "$tmp/install.sh"
 cp "$tmp/install.sh" "$out/install.sh"
 tar -czf "$out/mulinux-web.tar.gz" -C "$tmp" .
