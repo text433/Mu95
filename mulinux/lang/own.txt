@@ -77,3 +77,15 @@ Welcome to MuLinux!|Laipni lūdzam spēlē!|Добро пожаловать!
 Enjoy your stay!|Lai veicas spēlē!|Удачной игры!
 Version %d|Versija %d|Версия %d
 MU Online 0.97k for phones and computers|MU Online 0.97k telefonam un datoram|MU Online 0.97k для телефона и компьютера
+has ended|beidzies|завершено
+starts in|sāksies pēc|начнётся через
+entrance open, left|ieeja vaļā vēl|вход открыт ещё
+is on now|notiek tagad|идёт сейчас
+Golden|Zelta iebrukums|Золотое вторжение
+Red Dragon|Sarkanais pūķis|Красный дракон
+Death King|Nāves karalis|Король смерти
+Devil Square|Velna laukums|Площадь Дьявола
+Blood Castle|Asins pils|Кровавый замок
+Happy Hour|Laimīgā stunda|Счастливый час
+Minotaur Exile|Minotaura labirints|Лабиринт минотавра
+Golden Archer Bingo|Zelta strēlnieka bingo|Бинго золотого лучника

@@ -1,0 +1,464 @@
+diff --git a/client/src/assets/text/ClientTextLang.h b/client/src/assets/text/ClientTextLang.h
+index 5b460ea..d83ac1d 100644
+--- a/client/src/assets/text/ClientTextLang.h
++++ b/client/src/assets/text/ClientTextLang.h
+@@ -287,4 +287,16 @@ static const OwnTextRow kOwnTextRows[] = {
+     { "Enjoy your stay!", "Lai veicas spēlē!", "Удачной игры!" },
+     { "Version %d", "Versija %d", "Версия %d" },
+     { "MU Online 0.97k for phones and computers", "MU Online 0.97k telefonam un datoram", "MU Online 0.97k для телефона и компьютера" },
++    { "has ended", "beidzies", "завершено" },
++    { "starts in", "sāksies pēc", "начнётся через" },
++    { "entrance open, left", "ieeja vaļā vēl", "вход открыт ещё" },
++    { "is on now", "notiek tagad", "идёт сейчас" },
++    { "Golden", "Zelta iebrukums", "Золотое вторжение" },
++    { "Red Dragon", "Sarkanais pūķis", "Красный дракон" },
++    { "Death King", "Nāves karalis", "Король смерти" },
++    { "Devil Square", "Velna laukums", "Площадь Дьявола" },
++    { "Blood Castle", "Asins pils", "Кровавый замок" },
++    { "Happy Hour", "Laimīgā stunda", "Счастливый час" },
++    { "Minotaur Exile", "Minotaura labirints", "Лабиринт минотавра" },
++    { "Golden Archer Bingo", "Zelta strēlnieka bingo", "Бинго золотого лучника" },
+ };
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 7bfe5ff..2ffbdde 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -14,6 +14,7 @@
+ #include "game/core/HeroVitals.h"
+ #include "game/core/MapManager.h"
+ #include "ui/MoveList.h"
++#include "ui/EventTimer.h"
+ #include "ui/PanelAnchor.h"
+ #include "globals.h"
+ #include "functions.h"
+@@ -47,15 +48,15 @@ EM_ASYNC_JS(void, mu_wait_frame, (double minMs), {
+     const wait = () => new Promise((resolve) => {
+         let frame = 0, timer = 0, done = false;
+         const id = (Module.muTickId = ((Module.muTickId || 0) + 1) | 0);
+-        const finish = () => {
++        const finish = (at) => {
+             if (done) return;
+             done = true;
+             cancelAnimationFrame(frame);
+             clearTimeout(timer);
+-            resolve();
++            resolve(typeof at === 'number' ? at : performance.now());
+         };
+         frame = requestAnimationFrame(finish);
+-        timer = setTimeout(finish, 100);
++        timer = setTimeout(finish, 100, null);
+         const worker = Module.muTickWorker;
+         if (worker) {
+             worker.onmessage = (e) => { if (e.data === id) finish(); };
+@@ -64,9 +65,13 @@ EM_ASYNC_JS(void, mu_wait_frame, (double minMs), {
+     });
+     // El próximo cuadro se agenda desde el anterior, no desde ahora: así el
+     // promedio da el límite aunque no sea divisor del refresco (60 en 144 Hz).
+-    do { await wait(); } while (minMs > 0 && !document.hidden && performance.now() < (Module.muNextFrame || 0) - 2);
+-    const now = performance.now(), next = (Module.muNextFrame || 0) + minMs;
+-    Module.muNextFrame = next < now ? now + minMs : next;
++    // Counted from the time of the refresh itself: it does not shake as the clock does when the page gets
++    // to run. A refresh that comes about when the frame is due is that frame, and the next is counted from
++    // it. Screens are not exactly 60 or 120 Hz, and without this a frame was lost every few seconds.
++    let at;
++    do { at = await wait(); } while (minMs > 0 && !document.hidden && at < (Module.muNextFrame || 0) - 4);
++    const due = Module.muNextFrame || 0, next = (Math.abs(at - due) < 4 ? at : due) + minMs;
++    Module.muNextFrame = next < at ? at + minMs : next;
+ });
+ EM_JS(int, mu_page_touch, (), {
+     return (Module.arguments || []).indexOf('--mobile') >= 0 ? 1 : 0;
+@@ -96,6 +101,7 @@ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double
+ });
+ // What lies on the ground near the hero: a line "item<tab>colour<tab>name" for
+ // each.  Returns the item whose line was pressed, or -1.
++EM_JS(void, mu_page_events, (const char* lines), { if (Module.muEvents) Module.muEvents(UTF8ToString(lines)); });
+ EM_JS(void, mu_page_buffs, (const char* lines), { if (Module.muBuffs) Module.muBuffs(UTF8ToString(lines)); });
+ EM_JS(int, mu_page_loot, (const char* lines, int chosen), {
+     if (Module.muLootList) Module.muLootList(UTF8ToString(lines), chosen);
+@@ -230,6 +236,15 @@ static void PushBuffs() {
+     strcpy(s_last, lines);
+     mu_page_buffs(lines);
+ }
++// The events: what is on and where, what is about to start, what has just ended.
++static void PushEvents() {
++    static char s_last[600];
++    char lines[sizeof(s_last)];
++    gEventTimer.Describe(lines, sizeof(lines));
++    if (strcmp(lines, s_last) == 0) return;
++    strcpy(s_last, lines);
++    mu_page_events(lines);
++}
+ static void PushLoot() {
+     int items[6], chosen = -1;
+     const int count = TouchControls_LootList(items, 6, chosen);
+@@ -349,7 +364,7 @@ void Tick() {
+     const bool touch = IsTouch();
+     if ((int)touch != s_pageTouch) { s_pageTouch = touch; mu_page_set_touch(touch ? 1 : 0); }
+     gWindow.SetTouchHud(touch);
+-    if (touch) { PushHud(); PushLoot(); PushBuffs(); TouchPanel::Push(); }
++    if (touch) { PushHud(); PushLoot(); PushBuffs(); PushEvents(); TouchPanel::Push(); }
+     // The login box is left out: the site signs the player in, and a tap on a
+     // field opens the keyboard there.
+     static bool s_fieldOpen = false;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 88cb894..48fb4cd 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -125,6 +125,18 @@
+   #buffs p { position: absolute; top: 11vh; left: 0; margin: 0; padding: 1vh 1.6vh; white-space: nowrap; color: #f0e4c4;
+     font: 2.6vh/1.35 sans-serif; background: rgba(12, 11, 14, .92); border: 1px solid rgba(190, 160, 100, .6); border-radius: 1vh; pointer-events: none; }
+   #buffs p b { display: block; color: #ffdf8c; }
++  /* The events: what is on, what is about to start, what has just ended. A tap opens the times of all. */
++  #events { display: none; }
++  body.touch.ingame:not(.menu):not(.panel) #events { display: flex; flex-direction: column; align-items: flex-end; gap: .7vh;
++    position: fixed; z-index: 1; top: 11.5vh; right: 1vh; }
++  body.touch.ingame.baropen #events { display: none; }
++  #events button { display: block; max-width: 62vh; padding: .7vh 1.4vh; border: 0; border-right: .5vh solid #ffb52e; border-radius: .8vh 0 0 .8vh;
++    text-align: right; color: #f0e4c4; font: 2.4vh/1.25 sans-serif; background: rgba(12, 11, 14, .72); touch-action: none;
++    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++  #events b { color: #ffdf8c; }
++  #events .soon { border-color: #58b4ff; }
++  #events .over { border-color: #8a8a8a; }
++  #events .over b { color: #c8c8c8; }
+   /* Barra del héroe (texturas del pack): vida, maná, AG, experiencia y los
+      tres ítems rápidos.  Reemplaza a la barra del juego, que acá no se dibuja. */
+   body.touch.ingame:not(.menu) #hud { display: block; left: 50%; bottom: 0; height: 15vh; width: 78.87vh;
+@@ -378,6 +390,7 @@
+ <div id="joy"><i></i></div>
+ <div id="lootlist"></div>
+ <div id="buffs"></div>
++<div id="events"></div>
+ <div id="ring">
+   <button id="cast" style="left:56%;top:56%" title="Lanzar el skill elegido al monstruo más cercano"></button>
+   <button data-slot="0" style="left:26.5%;top:85%"></button>
+@@ -1580,6 +1593,25 @@ function startTouchControls() {
+     };
+     Module.muBuffs = (lines) => { now = lines.split('\n').filter(Boolean).map((line) => line.split('\t')); show(); };
+   }
++  // The events (WebPage.cpp, PushEvents).
++  {
++    const box = document.getElementById('events');
++    Module.muEvents = (lines) => {
++      const rows = lines.split('\n').filter(Boolean).map((line) => line.split('\t'));
++      while (box.children.length > rows.length) box.lastChild.remove();
++      while (box.children.length < rows.length) {
++        const button = document.createElement('button');
++        button.append(document.createElement('b'), '');
++        hold(button, () => keyEvent('keydown', 'KeyH'), () => keyEvent('keyup', 'KeyH'));
++        box.append(button);
++      }
++      rows.forEach(([kind, name, text], i) => {
++        const button = box.children[i];
++        button.classList.remove('now', 'soon', 'over'); button.classList.add(kind);
++        button.firstChild.textContent = name; button.lastChild.textContent = ' ' + text;
++      });
++    };
++  }
+   const saveRing = () => storageSet('mu-ring:' + hud.name, ring.join(','));
+   const stopAssigning = () => { assigning = -1; clearTimeout(assignTimer); body.classList.remove('assigning'); };
+   const closePicker = () => { body.classList.remove('picking'); };
+diff --git a/client/src/render/DayWeather.cpp b/client/src/render/DayWeather.cpp
+index 1a2f22d..bf3e479 100644
+--- a/client/src/render/DayWeather.cpp
++++ b/client/src/render/DayWeather.cpp
+@@ -59,11 +59,11 @@ struct Sky { float sun, clouds, overcast, rain, snow, sand, mist, wind; };
+ Sky Make(Kind kind, int map) {
+     Sky s{};
+     switch (kind) {
+-    case Kind::Clear:  s = {1.00f, 0.20f, 0.00f, 0.0f, 0.0f, 0.0f, 0.00f, 0.5f}; break;
+-    case Kind::Cloudy: s = {0.60f, 0.30f, 0.55f, 0.0f, 0.0f, 0.0f, 0.00f, 1.0f}; break;
+-    case Kind::Mist:   s = {0.45f, 0.00f, 0.50f, 0.0f, 0.0f, 0.0f, 1.00f, 0.3f}; break;
+-    case Kind::Rain:   s = {0.35f, 0.12f, 0.80f, 0.6f, 0.0f, 0.0f, 0.12f, 1.1f}; break;
+-    case Kind::Storm:  s = {0.20f, 0.15f, 1.00f, 1.0f, 0.0f, 0.0f, 0.18f, 2.2f}; break;
++    case Kind::Clear:  s = {1.00f, 0.32f, 0.00f, 0.0f, 0.0f, 0.0f, 0.00f, 0.5f}; break;
++    case Kind::Cloudy: s = {0.60f, 0.38f, 0.55f, 0.0f, 0.0f, 0.0f, 0.00f, 1.0f}; break;
++    case Kind::Mist:   s = {0.45f, 0.20f, 0.50f, 0.0f, 0.0f, 0.0f, 1.00f, 0.3f}; break;
++    case Kind::Rain:   s = {0.35f, 0.24f, 0.80f, 0.6f, 0.0f, 0.0f, 0.12f, 1.1f}; break;
++    case Kind::Storm:  s = {0.20f, 0.24f, 1.00f, 1.0f, 0.0f, 0.0f, 0.18f, 2.2f}; break;
+     }
+     if (Cold(map)) { s.snow = s.rain; s.rain = 0.0f; }
+     if (map == MAP_TARKAN) { s.sand = s.rain; s.mist = s.rain * 0.8f; s.overcast *= 0.35f; s.rain = 0.0f; }
+@@ -154,6 +154,7 @@ const State& Update(int map, bool indoor) {
+     state.drift[0] = float(std::fmod(now * 46.0, 1400.0 * 256.0));
+     state.drift[1] = float(std::fmod(now * 21.0, 1400.0 * 256.0));
+     state.clouds = sky.clouds * (1.0f - state.night * 0.5f);
++    state.puffs = std::min(1.0f, sky.clouds / 0.38f);
+     const float morning = Smooth(0.13f, 0.02f, phase) + Smooth(0.95f, 1.0f, phase);
+     state.mist = std::max(sky.mist, morning * 0.45f * (1.0f - sky.sand));
+     const float low = Smooth(0.16f, 0.05f, phase) * Smooth(0.0f, 0.03f, phase) + Smooth(0.54f, 0.62f, phase) * Smooth(0.72f, 0.67f, phase);
+@@ -167,6 +168,7 @@ const State& Update(int map, bool indoor) {
+     state.snow = sky.snow * outside;
+     state.sand = sky.sand * outside;
+     state.mist *= outside;
++    state.puffs *= outside;
+     state.shafts *= outside;
+     // The ground takes half a minute to get wet and two to dry.
+     const float soaked = Smooth(0.0f, 0.5f, sky.rain);
+diff --git a/client/src/render/DayWeather.h b/client/src/render/DayWeather.h
+index 0a4cf31..b1d01bf 100644
+--- a/client/src/render/DayWeather.h
++++ b/client/src/render/DayWeather.h
+@@ -12,6 +12,7 @@ struct State {
+     float sun = 1.0f;                             // 0 hidden .. 1 clear: strength of its shadows
+     float night = 0.0f;
+     float clouds = 0.0f;                          // strength of the cloud shadows on the ground
++    float puffs = 0.0f;                           // how much of the clouds themselves is seen, 0 .. 1
+     float drift[2] = {};                          // where the wind has carried them, in map units
+     float wind[2] = {};
+     float wet = 0.0f;                             // 0 dry .. 1 puddles
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 3e19ab9..bbeda6c 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -468,7 +468,7 @@ void Lighting(const SceneLight& light) {
+ }
+ void Weather(const WeatherLook& w) {
+     if (!shadowScene) return;
+-    const float params[28] = {
++    const float params[32] = {
+         w.light[0], w.light[1], w.light[2], w.sky ? 1.0f : 0.0f,
+         w.toSun[0], w.toSun[1], w.toSun[2], w.relief,
+         w.wet, w.rain, w.flash, w.clouds,
+@@ -476,6 +476,7 @@ void Weather(const WeatherLook& w) {
+         w.focus[0], w.focus[1], w.focus[2], float(w.falling),
+         w.time, float(w.drops), w.wind[0], w.wind[1],
+         w.shafts, w.mist, w.overcast, w.corners,
++        w.puffs, 0.0f, 0.0f, 0.0f,
+     };
+     GfxDevice::Weather(params);
+ }
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 1743c70..33b5c20 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -229,6 +229,7 @@ struct WeatherLook {
+     int falling = 0;                              // 1 rain, 2 snow, 3 sand
+     int drops = 0;
+     float time = 0.0f, wind[2] = {};
++    float puffs = 0.0f;                          // the clouds themselves, above all that flies
+     float shafts = 0.0f, mist = 0.0f, overcast = 0.0f, corners = 0.0f;
+ };
+ void Weather(const WeatherLook& look);
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index 2382de5..74b340f 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -664,6 +664,7 @@ void Render_Scene3D(void)
+         look.time = effectTime;
+         std::memcpy(look.wind, weather.wind, sizeof(look.wind));
+         look.shafts = gUserSettings.GetEconomy() >= 2 ? 0.0f : weather.shafts;
++        look.puffs = gUserSettings.GetEconomy() >= 1 ? 0.0f : weather.puffs;
+         look.mist = weather.mist; look.overcast = weather.overcast;
+         look.corners = corners ? 0.75f : 0.0f;
+         Gfx::Weather(look);
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index b89dc8e..7710cae 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -91,9 +91,9 @@ fn cloudNoise(p: vec2f) -> f32 {
+ }
+ fn cloudLight(world: vec3f) -> f32 {
+     if (shadow.skyLight.w < 0.5 || shadow.weather.w <= 0.0) { return 1.0; }
+-    let p = (world.xy - shadow.toSun.xy / shadow.toSun.z * world.z + shadow.clouds.xy) / 1400.0;
++    let p = (world.xy - shadow.toSun.xy / shadow.toSun.z * world.z + shadow.clouds.xy) / 700.0;
+     let n = cloudNoise(p) * 0.7 + cloudNoise(p * 2.3 + 7.7) * 0.3;
+-    return 1.0 - shadow.weather.w * smoothstep(0.42, 0.66, n);
++    return 1.0 - shadow.weather.w * smoothstep(0.44, 0.60, n);
+ }
+ // Posición en el mundo: la cámara de la escena deshace la vista del dibujo.
+ fn worldOf(position: vec4f) -> vec3f {
+@@ -796,7 +796,7 @@ struct State {
+         // Gfx::Weather, see the shader.
+         float viewProj[16], focus[4], fall[4], light[4], air[4], clouds[4], lens[4];
+         bool Weather() const { return fall[1] > 0.0f || Air() || air[3] > 0.0f; }
+-        bool Air() const { return air[0] > 0.0f || light[3] > 0.0f; }
++        bool Air() const { return air[0] > 0.0f || light[3] > 0.0f || clouds[2] > 0.0f; }
+     } atmosphere{};
+     float postFx[12]{};      // efectos de cámara del próximo PostProcess
+     int atmosphereViewport[4]{};
+@@ -2157,6 +2157,23 @@ fn distanceAt(p: vec2i) -> f32 {
+     }
+     return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
+ }
++// The clouds themselves, those whose shadows go over the ground (cloudLight): a thin layer that the
++// sight goes through on its way down. The dragons of the invasions fly 300 above the hero, this is
++// well above them, so it passes over them. Faint, and the hero and what is next to them stay clear.
++fn puffs(world: vec3f) -> f32 {
++    let height = a.focus.z + 590.0;
++    let above = a.camera.z - height;
++    if (a.clouds.z <= 0.0 || above <= 0.0 || world.z >= height) { return 0.0; }
++    let p = mix(a.camera.xyz, world, above / (a.camera.z - world.z));
++    let g = p.xy - a.sun.xy / max(a.sun.z, 0.2) * p.z + a.clouds.xy;
++    let clear = smoothstep(180.0, 750.0, length(world.xy - a.focus.xy));
++    if (clear <= 0.0) { return 0.0; }
++    let big = smoothstep(0.38, 0.62, noise2(g / 700.0) * 0.7 + noise2(g / 304.35 + 7.7) * 0.3);
++    if (big <= 0.0) { return 0.0; }
++    let small = noise2(g / 150.0) * 0.55 + noise2(g / 62.0 + 3.1) * 0.3 + noise2(g / 27.0 + 8.3) * 0.15;
++    return a.clouds.z * big * smoothstep(0.38, 0.80, small) * clear * 0.42 *
++        smoothstep(0.0, 120.0, above) * smoothstep(0.0, 60.0, height - world.z);
++}
+ // Mist that lies low and drifts, and the rays of the low sun through it.
+ @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
+     let world = worldAt(position, textureLoad(depth, vec2i(position.xy), 0));
+@@ -2183,7 +2200,9 @@ fn distanceAt(p: vec2i) -> f32 {
+     }
+     let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
+     let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
+-    return vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
++    let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
++    let cloud = puffs(world);
++    return vec4f(a.light.rgb * mix(vec3f(0.94, 0.95, 0.97), vec3f(0.52, 0.58, 0.72), a.air.z) * cloud, cloud) + air * (1.0 - cloud);
+ }
+ // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
+ // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
+@@ -3864,7 +3883,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     g.shadowCasting = true;
+     g.atmosphere.params[0] = 0.0f;
+     g.atmosphere.sky0[3] = 0.0f;
+-    g.atmosphere.fall[1] = 0.0f; g.atmosphere.air[0] = 0.0f; g.atmosphere.air[3] = 0.0f; g.atmosphere.light[3] = 0.0f;
++    g.atmosphere.fall[1] = 0.0f; g.atmosphere.air[0] = 0.0f; g.atmosphere.air[3] = 0.0f; g.atmosphere.light[3] = 0.0f; g.atmosphere.clouds[2] = 0.0f;
+     g.shadow.skyLight[3] = 0.0f;
+     // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
+     g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
+@@ -3996,7 +4015,8 @@ void Weather(const float* params) {
+     g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
+     g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
+     std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
+-    std::memcpy(g.atmosphere.clouds, params + 12, 4 * sizeof(float));
++    std::memcpy(g.atmosphere.clouds, params + 12, 2 * sizeof(float));
++    g.atmosphere.clouds[2] = params[28];
+ }
+ void Sky(const float* params) {
+     if (!g.ready || !g.shadowScene) return;
+diff --git a/client/src/ui/EventTimer.cpp b/client/src/ui/EventTimer.cpp
+index b88ef85..0c6eee9 100644
+--- a/client/src/ui/EventTimer.cpp
++++ b/client/src/ui/EventTimer.cpp
+@@ -107,6 +107,19 @@ bool CEventTimer::Receive(const BYTE* packet, int size)
+         TextEngine::NormalizeTextFileInPlace(name, sizeof(name));
+         changed = strcmp(m_Events[i].name, name) != 0;
+     }
++    // An event that was on and is not any more has ended.
++    for (int i = 0; i < count; ++i) {
++        Proto::PMSG_EVENT_TIME row;
++        memcpy(&row, packet + header + i * stride, sizeof(row));
++        TextEngine::NormalizeTextFileInPlace(row.name, sizeof(row.name));
++        for (int n = 0; n < m_Count; ++n) {
++            if (m_Events[n].status != Start || row.status == Start || strcmp(m_Events[n].name, row.name) != 0) continue;
++            Ended& ended = m_Ended[m_EndedNext++ % 4];
++            memcpy(ended.name, row.name, sizeof(ended.name));
++            ended.at = Platform::GetTimer().Ticks() | 1;
++            break;
++        }
++    }
+     if (count) memcpy(m_Events, packet + header, count * stride);
+     for (int i = 0; i < count; ++i)
+         TextEngine::NormalizeTextFileInPlace(m_Events[i].name, sizeof(m_Events[i].name));
+@@ -178,7 +191,8 @@ void CEventTimer::RenderInvasionTooltip(const Proto::PMSG_EVENT_TIME& event, int
+     int widest = 0;
+     SIZE size = {};
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-    gFont.MeasureText(gFont.GetTextDC(), event.name, Platform::TextLength(event.name), &size);
++    const char* const title = OwnText(event.name);
++    gFont.MeasureText(gFont.GetTextDC(), title, Platform::TextLength(title), &size);
+     widest = size.cx;
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+     for (int i = 0; i < count; ++i) {
+@@ -203,7 +217,7 @@ void CEventTimer::RenderInvasionTooltip(const Proto::PMSG_EVENT_TIME& event, int
+     m_dwBackColor = 0;
+     m_dwTextColor = 0xFFFF9664u;   // el azul de "En curso"
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-    RenderText(x, y + 3, const_cast<char*>(event.name), PhysicalWidth(width), 1, nullptr);
++    RenderText(x, y + 3, const_cast<char*>(title), PhysicalWidth(width), 1, nullptr);
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+     for (int i = 0; i < count; ++i) {
+         m_dwTextColor = empty[i] ? 0xFF3C3CFFu : 0xFFE6E6E6u;   // rojo si no queda ninguno
+@@ -211,8 +225,56 @@ void CEventTimer::RenderInvasionTooltip(const Proto::PMSG_EVENT_TIME& event, int
+     }
+ }
+ 
++void CEventTimer::Describe(char* out, size_t capacity) const
++{
++    constexpr int Most = 3;
++    constexpr DWORD Soon = 300, OverFor = 30000;   // seconds before, ms after
++    size_t used = 0;
++    int lines = 0;
++    out[0] = '\0';
++    const auto line = [&](const char* kind, const char* name, const char* text) {
++        if (lines >= Most || used + 150 > capacity) return;
++        used += snprintf(out + used, capacity - used, "%s\t%.50s\t%.90s\n", kind, OwnText(name), text);
++        ++lines;
++    };
++    const DWORD now = Platform::GetTimer().Ticks();
++    for (const Ended& ended : m_Ended)
++        if (ended.at && now - ended.at < OverFor) line("over", ended.name, OwnText("has ended"));
++    for (int i = 0; i < m_Count; ++i) {
++        const Proto::PMSG_EVENT_TIME& event = m_Events[i];
++        if (event.status != Stand) continue;
++        const DWORD left = RemainingSeconds(event);
++        if (left == 0 || left > Soon) continue;
++        // These two let the players in until they start.
++        const bool gate = !strcmp(event.name, "Devil Square") || !strcmp(event.name, "Blood Castle");
++        char text[90];
++        snprintf(text, sizeof(text), "%s %lu:%02lu", OwnText(gate ? "entrance open, left" : "starts in"),
++                 (unsigned long)(left / 60), (unsigned long)(left % 60));
++        line("soon", event.name, text);
++    }
++    for (int i = 0; i < m_Count; ++i) {
++        const Proto::PMSG_EVENT_TIME& event = m_Events[i];
++        if (event.status != Start) continue;
++        // An invasion: the maps where some of it is still alive.
++        char text[90] = {};
++        int at = 0, maps = 0;
++        for (int n = 0; n < m_InvasionCount; ++n) {
++            if (strcmp(m_Invasions[n].name, event.name) != 0) continue;
++            for (int m = 0; m < m_Invasions[n].maps; ++m) {
++                if (!m_Invasions[n].map[m].alive) continue;
++                if (++maps > 3) continue;
++                const char* map = GetMapName(m_Invasions[n].map[m].map);
++                at += snprintf(text + at, sizeof(text) - at, "%s%.20s", at ? ", " : "", map ? map : "?");
++            }
++        }
++        if (maps > 3) snprintf(text + at, sizeof(text) - at, " +%d", maps - 3);
++        line("now", event.name, text[0] ? text : OwnText("is on now"));
++    }
++}
++
+ void CEventTimer::Clear()
+ {
++    memset(m_Ended, 0, sizeof(m_Ended));
+     m_Count = 0;
+     m_InvasionCount = 0;
+     m_Open = false;
+@@ -330,7 +392,7 @@ void CEventTimer::DrawRow(const Proto::PMSG_EVENT_TIME& event, int y) const
+     m_dwBackColor = 0;
+     m_dwTextColor = TimeColor(event, RemainingSeconds(event));
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-    RenderText(x, y + Layout::NameY, const_cast<char*>(event.name),
++    RenderText(x, y + Layout::NameY, const_cast<char*>(OwnText(event.name)),
+                PhysicalWidth(Layout::RowWidth), 1, nullptr);
+     char time[64];
+     FormatTime(event, time, sizeof(time));
+diff --git a/client/src/ui/EventTimer.h b/client/src/ui/EventTimer.h
+index 5fb709f..f54a4be 100644
+--- a/client/src/ui/EventTimer.h
++++ b/client/src/ui/EventTimer.h
+@@ -17,6 +17,8 @@ public:
+     void UpdateMouse();
+     void RenderPanel();
+     void ScrollPages(int pages);
++    // For the line of the page: "now|soon|over<tab>name<tab>text", at most three.
++    void Describe(char* out, size_t capacity) const;
+ 
+ private:
+     int PageCount() const;
+@@ -36,6 +38,9 @@ private:
+     int m_Count = 0;
+     int m_Page = 0;
+     DWORD m_ReceivedAt = 0;
++    struct Ended { char name[32]; DWORD at; };
++    Ended m_Ended[4] = {};
++    int m_EndedNext = 0;
+     bool m_Open = false;
+     bool m_Received = false;
+ };
