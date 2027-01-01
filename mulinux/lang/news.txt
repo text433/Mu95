@@ -1,4 +1,5 @@
 # version|date|English|Latvian|Russian: what each version brought, newest first.  The version itself is the number of the build.
+70|2027-01-01|The earlier pictures of the skills are back; in 6 of them only the lines that ended at a straight edge go a little further.|Atpakaļ iepriekšējās prasmju ikonas; 6 no tām tikai mazliet pagarinātas līnijas, kas beidzās pie taisnas malas.|Вернулись прежние значки умений; у 6 из них лишь немного продлены линии, обрывавшиеся у прямого края.
 69|2027-01-01|13 pictures of skills that were cut off straight are drawn to the end and fit the circle.|13 prasmju ikonas, kas bija nogrieztas taisni, uzzīmētas līdz galam un iederas aplī.|13 значков умений, обрезанных прямо, дорисованы до конца и вписаны в круг.
 68|2027-01-01|The line under the pictures of the skills is gone.|Zem prasmju ikonām vairs nav svītras.|Под значками умений больше нет полоски.
 66|2027-01-01|The server is now updated with one short command: mu. A new round icon on the attack button.|Serveri tagad atjaunina ar vienu īsu komandu: mu. Jauna apaļa ikona uzbrukuma pogai.|Сервер теперь обновляется одной короткой командой: mu. Новый круглый значок на кнопке атаки.
