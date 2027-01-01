@@ -76,6 +76,19 @@ Light|Gaiši|Светло
 Very light|Ļoti gaiši|Очень светло
 Relief on models|Reljefs uz modeļiem|Рельеф на моделях
 Winter in Lorencia|Ziema Lorencia|Зима в Lorencia
+Sun and weather|Saule un laikapstākļi|Солнце и погода
+Changing|Mainās|Меняется
+Always sunny|Vienmēr saulains|Всегда солнечно
+Always cloudy|Vienmēr mākoņains|Всегда облачно
+Always misty|Vienmēr migla|Всегда туман
+Always rain|Vienmēr lietus|Всегда дождь
+Always a storm|Vienmēr negaiss|Всегда гроза
+Time of day|Diennakts laiks|Время суток
+Morning|Rīts|Утро
+Day|Diena|День
+Evening|Vakars|Вечер
+Night|Nakts|Ночь
+Soft shadows in corners|Mīkstas ēnas stūros|Мягкие тени в углах
 Texture quality|Tekstūru kvalitāte|Качество текстур
 HD textures|HD tekstūras|HD-текстуры
 Antialiasing|Malu gludināšana|Сглаживание

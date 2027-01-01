@@ -1,0 +1,1173 @@
+diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
+index 04433e6..f519e2d 100644
+--- a/client/CMakeLists.txt
++++ b/client/CMakeLists.txt
+@@ -72,6 +72,7 @@ set(MU_SOURCES
+     src/render/WorldEffects.cpp
+     src/render/WaterProfiles.cpp
+     src/render/XmasLights.cpp
++    src/render/DayWeather.cpp
+     src/render/LightingProfiles.cpp
+     src/render/MaterialVisuals.cpp
+     src/render/LooseWingVisuals.cpp
+@@ -457,6 +458,7 @@ set(MU_HEADERS
+     src/game/entity/EntityName.h
+     src/render/WorldEffects.h
+     src/render/WaterProfiles.h
++    src/render/DayWeather.h
+     src/render/LightingProfiles.h
+     src/render/MaterialVisuals.h
+     src/render/LooseWingVisuals.h
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 963b10e..43a9f0d 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -50,6 +50,12 @@ constexpr IntOption kBrightness{ "Window", "Lighter", 0, 3, 0 };
+ constexpr IntOption kModelRelief{ "Window", "ModelRelief", 0, 2, 1 };
+ // Snow in Lorencia (render/Winter.h).
+ constexpr IntOption kLorenciaWinter{ "Window", "LorenciaWinter", 0, 1, 0 };
++// Sun and weather (render/DayWeather.h): 0 off, 1 as the clock brings it, 2 clear, 3 cloudy, 4 mist, 5 rain, 6 storm.
++constexpr IntOption kWeather{ "Window", "Weather", 0, 6, 1 };
++// 0 as the clock brings it, 1 morning, 2 day, 3 evening, 4 night.
++constexpr IntOption kDaytime{ "Window", "Daytime", 0, 4, 0 };
++// Soft shadows in corners and under things.
++constexpr IntOption kCornerShadows{ "Window", "CornerShadows", 0, 1, 1 };
+ // Field of view of the fixed camera in degrees: 35 is the 0.97k game's own, 50 shows more from farther away.
+ constexpr IntOption kCameraFov{ "Window", "CameraFov", 25, 60, 35 };
+ // 0: sin límite.
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index c483938..4dbd221 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -126,6 +126,9 @@ void CUserSettings::Load(const char* iniPath)
+     m_Brightness = ReadOption(Opt::kBrightness, iniPath);
+     m_ModelRelief = ReadOption(Opt::kModelRelief, iniPath);
+     m_LorenciaWinter = ReadOption(Opt::kLorenciaWinter, iniPath) != 0;
++    m_Weather = ReadOption(Opt::kWeather, iniPath);
++    m_Daytime = ReadOption(Opt::kDaytime, iniPath);
++    m_CornerShadows = ReadOption(Opt::kCornerShadows, iniPath) != 0;
+     if (m_Resolution < -1 || m_Resolution >= MAX_USER_RESOLUTION) {
+         char line[96];
+         Platform::TextFormat(line, "Config.ini: Resolution=%d IGNORADO (fuera de 0..%d)",
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index 683b609..e209406 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -193,6 +193,9 @@ public:
+     float BrightnessAmount() const { static const float amount[4] = { 0.0f, 0.6f, 1.3f, 2.0f }; return amount[m_Brightness]; }
+     float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return m_Economy >= 5 ? 0.0f : scale[m_ModelRelief]; }
+     bool GetLorenciaWinter() const { return m_LorenciaWinter; }
++    int GetWeather() const { return m_Weather; }
++    int GetDaytime() const { return m_Daytime; }
++    bool GetCornerShadows() const { return m_CornerShadows && m_Economy < 1; }
+     float CameraFov() const { return static_cast<float>(m_CameraFov); }
+     float DrawDistanceScale() const { static const float scale[4] = { 1.0f, 1.5f, 2.0f, 3.0f }; return scale[m_DrawDistance]; }
+     void SetDrawDistance(int level);
+@@ -287,6 +290,9 @@ private:
+     int m_Brightness = 0;
+     int m_ModelRelief = 1;
+     bool m_LorenciaWinter = false;
++    int m_Weather = 1;
++    int m_Daytime = 0;
++    bool m_CornerShadows = true;
+     int  m_EnableSound = -1;
+     int  m_EnableMusic = -1;
+     int  m_SoundLevel  = -1;
+diff --git a/client/src/game/core/Game_MainLoop.cpp b/client/src/game/core/Game_MainLoop.cpp
+index 37c5629..eb25216 100644
+--- a/client/src/game/core/Game_MainLoop.cpp
++++ b/client/src/game/core/Game_MainLoop.cpp
+@@ -34,6 +34,7 @@
+ //   WaterTextureNumber  — frame index mod 32
+ 
+ #include "stdafx.h"
++#include "render/DayWeather.h"
+ #include "game/item/ItemServerInfo.h"
+ #include <algorithm>
+ #include "platform/UserPath.h"
+@@ -485,6 +486,7 @@ static void Game_TickAmbientAudio()
+ 
+     if (SceneFlag != 5) return;
+ 
++    DayWeather::TickSound();
+     // ── Sonidos ambientales por mapa ───────────────────────────────────────
+     switch (gMapManager.GetCurrentMap()) {
+     case MAP_LORENCIA:  // Lorencia
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index a26173a..7454ab7 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -773,6 +773,11 @@ const OPTIONS = [
+   { label: 'Relief on models', section: 'Window', key: 'ModelRelief', def: 1, touchLow: 0, choices: [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
+   { label: 'Winter in Lorencia', section: 'Window', key: 'LorenciaWinter', def: 0, christmas: 1, check: true },
++  { label: 'Sun and weather', section: 'Window', key: 'Weather', def: 1, choices: [
++    [0, 'Off'], [1, 'Changing'], [2, 'Always sunny'], [3, 'Always cloudy'], [4, 'Always misty'], [5, 'Always rain'], [6, 'Always a storm']] },
++  { label: 'Time of day', section: 'Window', key: 'Daytime', def: 0, choices: [
++    [0, 'Changing'], [1, 'Morning'], [2, 'Day'], [3, 'Evening'], [4, 'Night']] },
++  { label: 'Soft shadows in corners', section: 'Window', key: 'CornerShadows', def: 1, touchLow: 0, check: true },
+   { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 2, min: 1, touchLow: 1, look: true, choices: [
+     [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+diff --git a/client/src/render/DayWeather.cpp b/client/src/render/DayWeather.cpp
+new file mode 100644
+index 0000000..1a2f22d
+--- /dev/null
++++ b/client/src/render/DayWeather.cpp
+@@ -0,0 +1,209 @@
++#include "stdafx.h"
++#include "render/DayWeather.h"
++#include "render/RenderBackend.h"
++#include "render/Winter.h"
++#include "app/config/UserSettings.h"
++#include "game/core/MapNumber.h"
++#include "functions.h"
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++
++namespace DayWeather {
++namespace {
++
++enum class Kind { Clear, Cloudy, Mist, Rain, Storm };
++
++// Seconds.
++constexpr double DayLength = 48.0 * 60.0, Spell = 6.0 * 60.0, Change = 40.0;
++
++State state;
++int thunderPending = -1;     // which thunder follows the lightning
++double thunderAt = 0.0;
++
++double Clock() {
++    using namespace std::chrono;
++    return duration<double>(system_clock::now().time_since_epoch()).count();
++}
++uint32_t Hash(uint32_t x) {
++    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
++    return x;
++}
++float Mix(float a, float b, float k) { return a + (b - a) * k; }
++float Smooth(float a, float b, float x) {
++    const float k = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
++    return k * k * (3.0f - 2.0f * k);
++}
++
++bool Cold(int map) { return Winter::Snowfall(map); }
++bool Open(int map) {
++    return map == MAP_LORENCIA || map == MAP_DEVIAS || map == MAP_NORIA || map == MAP_TARKAN ||
++           map == MAP_EXILE || map == MAP_ARENA;
++}
++
++Kind KindOf(int64_t spell, int map) {
++    switch (gUserSettings.GetWeather()) {
++    case 2: return Kind::Clear;
++    case 3: return Kind::Cloudy;
++    case 4: return Kind::Mist;
++    case 5: return Kind::Rain;
++    case 6: return Kind::Storm;
++    }
++    const uint32_t r = Hash(uint32_t(spell) * 31u + uint32_t(map) * 7919u) % 100u;
++    return r < 46 ? Kind::Clear : r < 64 ? Kind::Cloudy : r < 74 ? Kind::Mist : r < 91 ? Kind::Rain : Kind::Storm;
++}
++
++// What a kind of weather brings to a map.
++struct Sky { float sun, clouds, overcast, rain, snow, sand, mist, wind; };
++Sky Make(Kind kind, int map) {
++    Sky s{};
++    switch (kind) {
++    case Kind::Clear:  s = {1.00f, 0.20f, 0.00f, 0.0f, 0.0f, 0.0f, 0.00f, 0.5f}; break;
++    case Kind::Cloudy: s = {0.60f, 0.30f, 0.55f, 0.0f, 0.0f, 0.0f, 0.00f, 1.0f}; break;
++    case Kind::Mist:   s = {0.45f, 0.00f, 0.50f, 0.0f, 0.0f, 0.0f, 1.00f, 0.3f}; break;
++    case Kind::Rain:   s = {0.35f, 0.12f, 0.80f, 0.6f, 0.0f, 0.0f, 0.12f, 1.1f}; break;
++    case Kind::Storm:  s = {0.20f, 0.15f, 1.00f, 1.0f, 0.0f, 0.0f, 0.18f, 2.2f}; break;
++    }
++    if (Cold(map)) { s.snow = s.rain; s.rain = 0.0f; }
++    if (map == MAP_TARKAN) { s.sand = s.rain; s.mist = s.rain * 0.8f; s.overcast *= 0.35f; s.rain = 0.0f; }
++    return s;
++}
++void Blend(Sky& a, const Sky& b, float k) {
++    float* x = &a.sun; const float* y = &b.sun;
++    for (int i = 0; i < int(sizeof(Sky) / sizeof(float)); ++i) x[i] = Mix(x[i], y[i], k);
++}
++
++// The light over a day; 0 = sunrise. The night stays light enough to play in.
++struct Hour { float at, light[3], night; };
++constexpr Hour Hours[] = {
++    {0.00f, {1.00f, 0.88f, 0.84f}, 0.0f},
++    {0.07f, {1.07f, 0.97f, 0.86f}, 0.0f},
++    {0.18f, {1.03f, 1.01f, 0.96f}, 0.0f},
++    {0.50f, {1.03f, 1.01f, 0.96f}, 0.0f},
++    {0.62f, {1.12f, 0.96f, 0.76f}, 0.0f},
++    {0.70f, {1.06f, 0.82f, 0.74f}, 0.1f},
++    {0.75f, {0.74f, 0.80f, 1.02f}, 1.0f},
++    {0.94f, {0.74f, 0.80f, 1.02f}, 1.0f},
++    {1.00f, {1.00f, 0.88f, 0.84f}, 0.0f},
++};
++constexpr float Sunset = 0.72f;
++
++float Phase(double now) {
++    switch (gUserSettings.GetDaytime()) {
++    case 1: return 0.06f;
++    case 2: return 0.32f;
++    case 3: return 0.64f;
++    case 4: return 0.85f;
++    }
++    return float(std::fmod(now, DayLength) / DayLength);
++}
++
++}
++
++const State& Now() { return state; }
++
++const State& Update(int map, bool indoor) {
++    static int lastMap = -1;
++    static double last = 0.0;
++    const double now = Clock();
++    const float dt = float(std::clamp(now - last, 0.0, 1.0));
++    last = now;
++    state.active = RenderBackend::IsWebGPU() && gUserSettings.GetWeather() > 0 && Open(map);
++    if (!state.active) { state = State{}; lastMap = -1; thunderPending = -1; return state; }
++    bool entered = map != lastMap;
++    lastMap = map;
++
++    const double spells = now / Spell;
++    const int64_t spell = int64_t(std::floor(spells));
++    const float into = float((spells - double(spell)) * Spell);
++    Sky sky = Make(KindOf(spell - 1, map), map);
++    Blend(sky, Make(KindOf(spell, map), map), Smooth(0.0f, float(Change), into));
++    const bool storm = KindOf(spell, map) == Kind::Storm && into > 20.0f && !Cold(map) && map != MAP_TARKAN;
++
++    // ── The sun ──
++    const float phase = Phase(now);
++    int i = 0;
++    while (phase >= Hours[i + 1].at) ++i;
++    const float k = (phase - Hours[i].at) / (Hours[i + 1].at - Hours[i].at);
++    for (int c = 0; c < 3; ++c) state.light[c] = Mix(Hours[i].light[c], Hours[i + 1].light[c], k);
++    state.night = Mix(Hours[i].night, Hours[i + 1].night, k);
++    const bool moon = phase > Sunset;
++    const float course = moon ? (phase - Sunset) / (1.0f - Sunset) : phase / Sunset;
++    // Never so low that the shadows leave the picture. It goes over the map from x to -x,
++    // through where the shadows of 0.97k put it.
++    const float height = Mix(0.62f, 2.52f, course);
++    const float dir[3] = {std::cos(height) * 1.0f, -0.28f, std::sin(height)};
++    const float length = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
++    for (int c = 0; c < 3; ++c) state.toSun[c] = dir[c] / length;
++    // The shadows fade out while the sun and the moon change places.
++    const float rising = Smooth(0.0f, 0.05f, course) * Smooth(1.0f, 0.95f, course);
++    state.sun = sky.sun * rising * (moon ? 0.55f : 1.0f);
++    state.overcast = sky.overcast;
++
++    // Grey weather takes the color of the sun away, but not its light: the map stays as light as it was.
++    const float grey[3] = {0.98f, 1.02f, 1.08f};
++    const float level = state.light[0] * 0.3f + state.light[1] * 0.59f + state.light[2] * 0.11f;
++    for (int c = 0; c < 3; ++c) state.light[c] = Mix(state.light[c], level * grey[c], sky.overcast * 0.75f);
++
++    // ── Wind, clouds, mist ──
++    const float gust = 0.8f + 0.2f * float(std::sin(now * 0.7) * std::sin(now * 0.31));
++    state.wind[0] = -60.0f * sky.wind * gust;
++    state.wind[1] = 34.0f * sky.wind * gust;
++    // At a steady pace: with the gusts the clouds would jump to and fro.
++    state.drift[0] = float(std::fmod(now * 46.0, 1400.0 * 256.0));
++    state.drift[1] = float(std::fmod(now * 21.0, 1400.0 * 256.0));
++    state.clouds = sky.clouds * (1.0f - state.night * 0.5f);
++    const float morning = Smooth(0.13f, 0.02f, phase) + Smooth(0.95f, 1.0f, phase);
++    state.mist = std::max(sky.mist, morning * 0.45f * (1.0f - sky.sand));
++    const float low = Smooth(0.16f, 0.05f, phase) * Smooth(0.0f, 0.03f, phase) + Smooth(0.54f, 0.62f, phase) * Smooth(0.72f, 0.67f, phase);
++    state.shafts = low * sky.sun;
++
++    // ── What falls. Under a roof none of it is seen. ──
++    static float shelter = 0.0f;
++    shelter = entered ? (indoor ? 1.0f : 0.0f) : std::clamp(shelter + (indoor ? dt : -dt) * 2.0f, 0.0f, 1.0f);
++    const float outside = 1.0f - shelter;
++    state.rain = sky.rain * outside;
++    state.snow = sky.snow * outside;
++    state.sand = sky.sand * outside;
++    state.mist *= outside;
++    state.shafts *= outside;
++    // The ground takes half a minute to get wet and two to dry.
++    const float soaked = Smooth(0.0f, 0.5f, sky.rain);
++    if (entered) state.wet = soaked;
++    else state.wet = soaked > state.wet ? std::min(soaked, state.wet + dt / 30.0f) : std::max(soaked, state.wet - dt / 120.0f);
++
++    // ── Lightning: in about half of the slots of 9 seconds ──
++    state.flash = 0.0f;
++    if (storm) {
++        static int64_t struck = -1;
++        const int64_t slot = int64_t(std::floor(now / 9.0));
++        const uint32_t r = Hash(uint32_t(slot) ^ 0x5bd1e995u);
++        const double at = double(slot) * 9.0 + 1.0 + double(r >> 8 & 255u) / 255.0 * 6.0;
++        const float t = float(now - at);
++        if ((r & 1u) && t >= 0.0f && t < 0.7f) {
++            // One flash and a weaker second one: a soft fall, no fast flicker.
++            state.flash = (std::exp(-t * 9.0f) + (t > 0.22f ? 0.55f * std::exp(-(t - 0.22f) * 8.0f) : 0.0f)) * outside;
++            if (struck != slot) {
++                struck = slot;
++                thunderPending = int(r >> 4 & 3u) % 3;
++                thunderAt = now + 0.5 + double(r >> 16 & 255u) / 255.0 * 1.8;
++            }
++        }
++    }
++    return state;
++}
++
++void TickSound() {
++    static bool raining = false;
++    const bool rain = state.active && state.rain > 0.15f;
++    if (rain) PlayBuffer(1, nullptr, TRUE);
++    else if (raining) Sound_StopBuffer(1);
++    raining = rain;
++    if (thunderPending >= 0 && Clock() >= thunderAt) {
++        PlayBuffer(21 + thunderPending, nullptr, FALSE);
++        thunderPending = -1;
++    }
++}
++
++}
+diff --git a/client/src/render/DayWeather.h b/client/src/render/DayWeather.h
+new file mode 100644
+index 0000000..0a4cf31
+--- /dev/null
++++ b/client/src/render/DayWeather.h
+@@ -0,0 +1,31 @@
++#pragma once
++
++// Sun, time of day and weather (option Weather, WebGPU only). Everything comes from the
++// clock of the real world, so all the players of a server see the same sky without the
++// server saying anything: a day lasts 48 minutes, the weather may change every 6.
++namespace DayWeather {
++
++struct State {
++    bool active = false;                          // the map has a sky and the option is on
++    float toSun[3] = {0.447f, 0.0f, 0.894f};      // towards the sun, at night the moon
++    float light[3] = {1.0f, 1.0f, 1.0f};          // what the light of the map is multiplied by
++    float sun = 1.0f;                             // 0 hidden .. 1 clear: strength of its shadows
++    float night = 0.0f;
++    float clouds = 0.0f;                          // strength of the cloud shadows on the ground
++    float drift[2] = {};                          // where the wind has carried them, in map units
++    float wind[2] = {};
++    float wet = 0.0f;                             // 0 dry .. 1 puddles
++    float rain = 0.0f, snow = 0.0f, sand = 0.0f;  // how much falls or blows, 0 .. 1
++    float mist = 0.0f;
++    float shafts = 0.0f;                          // rays of the low sun
++    float flash = 0.0f;                           // lightning
++    float overcast = 0.0f;                        // how grey the sky is
++};
++
++// Once per drawn frame.
++const State& Update(int map, bool indoor);
++const State& Now();
++// Rain and thunder, with the other sounds of the map.
++void TickSound();
++
++}
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 6065d80..3e19ab9 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -466,6 +466,19 @@ void Lighting(const SceneLight& light) {
+     params[0] = (float)count;
+     GfxDevice::Lighting(params);
+ }
++void Weather(const WeatherLook& w) {
++    if (!shadowScene) return;
++    const float params[28] = {
++        w.light[0], w.light[1], w.light[2], w.sky ? 1.0f : 0.0f,
++        w.toSun[0], w.toSun[1], w.toSun[2], w.relief,
++        w.wet, w.rain, w.flash, w.clouds,
++        w.drift[0], w.drift[1], w.sun, w.night,
++        w.focus[0], w.focus[1], w.focus[2], float(w.falling),
++        w.time, float(w.drops), w.wind[0], w.wind[1],
++        w.shafts, w.mist, w.overcast, w.corners,
++    };
++    GfxDevice::Weather(params);
++}
+ void Sky(const SkyLook& sky) {
+     if (!shadowScene) return;
+     const float params[16] = {
+@@ -497,6 +510,12 @@ void SetSnowCover(int percent) {
+     BufferedDraw::Flush();
+     GfxDevice::SnowCover(current = percent);
+ }
++void SetSheltered(bool roof) {
++    static bool current = false;
++    if (roof == current) return;
++    BufferedDraw::Flush();
++    GfxDevice::Sheltered(current = roof);
++}
+ void SetMapObjects(bool active) {
+     BufferedDraw::Flush();
+     GfxDevice::MapObjects(active);
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 550a8c0..1743c70 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -124,6 +124,8 @@ void EndShadowScene();
+ void SetShadowCasting(bool enabled);
+ // Snow on what is drawn from here on (render/Winter.h): 0 none, 100 where it faces up, 200 all over.
+ void SetSnowCover(int percent);
++// What is drawn from here on lies under a roof: no rain wets it.
++void SetSheltered(bool roof);
+ // Marca los objetos del mapa: donde el agua se redibuja (Noria, Devias) los
+ // aditivos, que no escriben profundidad, se dibujan encima de ella.
+ void SetMapObjects(bool active);
+@@ -216,6 +218,20 @@ struct SceneLight {
+     float focus[3] = {};         // las luces más cercanas a esto, si son muchas
+ };
+ void Lighting(const SceneLight& light);
++// Sun and weather over the light of the map (render/DayWeather.h), inside the scene. Also carries the
++// corner shadows, which need no weather.
++struct WeatherLook {
++    bool sky = false;
++    float light[3] = {1.0f, 1.0f, 1.0f}, toSun[3] = {0.447f, 0.0f, 0.894f};
++    float relief = 0.0f;                          // of the ground, towards the sun
++    float wet = 0.0f, rain = 0.0f, flash = 0.0f, clouds = 0.0f, drift[2] = {}, sun = 1.0f, night = 0.0f;
++    float focus[3] = {};
++    int falling = 0;                              // 1 rain, 2 snow, 3 sand
++    int drops = 0;
++    float time = 0.0f, wind[2] = {};
++    float shafts = 0.0f, mist = 0.0f, overcast = 0.0f, corners = 0.0f;
++};
++void Weather(const WeatherLook& look);
+ // Cielo detrás de la escena (donde no se dibujó nada), dentro de la escena.
+ struct SkyLook {
+     float horizon[3], zenith[3], sunColor[3], sunDirection[3];
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index 7d6d290..2382de5 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -208,6 +208,8 @@
+ #include "stdafx.h"
+ #include "render/Winter.h"
+ #include "render/XmasLights.h"
++#include "render/DayWeather.h"
++#include "render/ShadowLight.h"
+ #include "ui/ChatListBox.h"
+ #include "render/Gfx.h"
+ #include "render/WaterProfiles.h"
+@@ -626,7 +628,10 @@ void Render_Scene3D(void)
+     const int lightMode = dynamicLights == 2 ? 1 : 0;
+     const bool underwater = gUserSettings.GetUnderwater() > 0 && lightLook.underwater > 0.5f;
+     const bool sky = gUserSettings.GetSky() && gCamera3D.IsEnabled() && lightLook.sky > 0.5f;
+-    Gfx::SetSceneEffects(dynamicLights > 0 || underwater || sky || Winter::Active(worldId));
++    const DayWeather::State& weather = DayWeather::Update(worldId, gMapManager.Info(worldId).IsIndoor(HeroTile));
++    const bool corners = gUserSettings.GetCornerShadows();
++    Gfx::SetSceneEffects(dynamicLights > 0 || underwater || sky || Winter::Active(worldId) || weather.active || corners);
++    ShadowLight::SetDirection(weather.toSun);
+     // DESVIACION: sombras proyectadas (opción). Lo que se dibuja hasta
+     // EndShadowScene proyecta y recibe sombra; centradas en el héroe.
+     Gfx::BeginShadowScene(camPos);
+@@ -637,11 +642,31 @@ void Render_Scene3D(void)
+         light.base = dynamicLights > 0 ? lightLook.base[lightMode] : 1.0f;
+         light.radius = lightLook.radius[lightMode];
+         light.caustics = underwater ? lightLook.caustics : 0.0f;
+-        light.sunShadow = lightLook.sunShadow;
+-        light.shadowSoftness = lightLook.shadowSoftness;
++        light.sunShadow = lightLook.sunShadow * weather.sun;
++        light.shadowSoftness = lightLook.shadowSoftness * (1.0f + weather.overcast);
++        // Lamps and fires show more at night.
++        light.gain *= 1.0f + 0.35f * weather.night;
+         light.time = effectTime;
+         light.focus[0] = heroX; light.focus[1] = heroY;
+         Gfx::Lighting(light);
++        Gfx::WeatherLook look;
++        look.sky = weather.active;
++        std::memcpy(look.light, weather.light, sizeof(look.light));
++        std::memcpy(look.toSun, weather.toSun, sizeof(look.toSun));
++        look.relief = weather.active ? gUserSettings.ModelReliefScale() * (0.35f + 0.45f * weather.sun) : 0.0f;
++        look.wet = weather.wet; look.rain = weather.rain; look.flash = weather.flash; look.clouds = weather.clouds;
++        std::memcpy(look.drift, weather.drift, sizeof(look.drift));
++        look.sun = weather.sun; look.night = weather.night;
++        std::memcpy(look.focus, camPos, sizeof(look.focus));
++        const float amount = weather.sand > 0.0f ? weather.sand : weather.snow > 0.0f ? weather.snow : weather.rain;
++        look.falling = weather.sand > 0.0f ? 3 : weather.snow > 0.0f ? 2 : 1;
++        look.drops = (int)(amount * (gUserSettings.GetEconomy() >= 2 ? 500.0f : 1100.0f));
++        look.time = effectTime;
++        std::memcpy(look.wind, weather.wind, sizeof(look.wind));
++        look.shafts = gUserSettings.GetEconomy() >= 2 ? 0.0f : weather.shafts;
++        look.mist = weather.mist; look.overcast = weather.overcast;
++        look.corners = corners ? 0.75f : 0.0f;
++        Gfx::Weather(look);
+     }
+ 
+     // ── 6. 3D render passes ──────────────────────────────────────────────────
+@@ -666,6 +691,10 @@ void Render_Scene3D(void)
+         Gfx::WaterLook look;
+         if (WaterProfiles::Current(worldId, waterMask, look))
+         {
++            if (weather.active) {
++                for (int c = 0; c < 3; ++c) { look.tint[c] *= weather.light[c]; look.sky[c] *= weather.light[c] * (1.0f - 0.35f * weather.night); }
++                std::memcpy(look.sun, weather.toSun, sizeof(look.sun));
++            }
+             const float focus[2] = {Hero ? AsObject(Hero)->Position[0] : 0.0f, Hero ? AsObject(Hero)->Position[1] : 0.0f};
+             Gfx::WorldWater(WaterInSight(waterMask, look) ? waterMask : nullptr, (float)(std::fmod((double)WorldTime, 3600000.0) / 1000.0), look, focus);
+         }
+@@ -729,9 +758,14 @@ void Render_Scene3D(void)
+         std::memcpy(skyLook.zenith, lightLook.zenith, sizeof(skyLook.zenith));
+         std::memcpy(skyLook.sunColor, lightLook.sunColor, sizeof(skyLook.sunColor));
+         // La dirección de la sombra (ShadowLight): la luz viaja hacia (-0.5, 0, -1).
+-        skyLook.sunDirection[0] = 0.447f; skyLook.sunDirection[1] = 0.0f; skyLook.sunDirection[2] = 0.894f;
+-        skyLook.clouds = lightLook.clouds;
+-        skyLook.rain = lightLook.rain;
++        std::memcpy(skyLook.sunDirection, weather.toSun, sizeof(skyLook.sunDirection));
++        for (int c = 0; c < 3; ++c) {
++            skyLook.horizon[c] *= weather.light[c] * (1.0f - 0.45f * weather.night);
++            skyLook.zenith[c] *= weather.light[c] * (1.0f - 0.55f * weather.night);
++            skyLook.sunColor[c] *= weather.light[c] * (1.0f - 0.5f * weather.night);
++        }
++        skyLook.clouds = std::max(lightLook.clouds, weather.overcast);
++        skyLook.rain = std::max(lightLook.rain, weather.overcast * 0.8f);
+         skyLook.time = effectTime;
+         Gfx::Sky(skyLook);
+     }
+diff --git a/client/src/render/ShadowLight.cpp b/client/src/render/ShadowLight.cpp
+index 15ed8ef..4b95f1c 100644
+--- a/client/src/render/ShadowLight.cpp
++++ b/client/src/render/ShadowLight.cpp
+@@ -37,8 +37,10 @@ bool Invert(const float m[16], float out[16]) {
+ // La dirección es la de la sombra plana del original (BMD__RenderBodyShadow):
+ // X se corre medio por unidad de altura, o sea la luz viaja hacia (-0.5, 0, -1).
+ // Alineada a texels: al moverse, la sombra no titila.
++namespace { float direction[3] = {-0.5f, 0.0f, -1.0f}; }
++void SetDirection(const float toSun[3]) { for (int i = 0; i < 3; ++i) direction[i] = -toSun[i]; }
+ void ViewProj(const float focus[3], float out[16]) {
+-    float d[3] = {-0.5f, 0.0f, -1.0f};
++    float d[3] = {direction[0], direction[1], direction[2]};
+     const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+     for (float& v : d) v /= len;
+     // Base de la luz: forward = d, right = d x (0,1,0), up = right x d.
+diff --git a/client/src/render/ShadowLight.h b/client/src/render/ShadowLight.h
+index 991af57..128f650 100644
+--- a/client/src/render/ShadowLight.h
++++ b/client/src/render/ShadowLight.h
+@@ -9,6 +9,8 @@ constexpr float Bias = 0.0015f;          // sesgo de la comparación (en profund
+ // Vista + proyección ortográfica de la luz centrada en focus, alineada a
+ // texels. x e y salen de -1 a 1 y z de 0 a 1 (convención de WebGPU).
+ void ViewProj(const float focus[3], float out[16]);
++// Where the light comes from; to begin with as in 0.97k.
++void SetDirection(const float toSun[3]);
+ bool Invert(const float m[16], float out[16]);
+ void Multiply(const float a[16], const float b[16], float out[16]);   // out = a * b
+ }
+diff --git a/client/src/render/Terrain_RenderFace.cpp b/client/src/render/Terrain_RenderFace.cpp
+index 3efbf75..5aca557 100644
+--- a/client/src/render/Terrain_RenderFace.cpp
++++ b/client/src/render/Terrain_RenderFace.cpp
+@@ -30,6 +30,7 @@
+ #include "render/Materials.h"
+ #include "render/DrawDistance.h"
+ #include "render/Winter.h"
++#include "render/DayWeather.h"
+ #include <map>
+ #include <optional>
+ #include <vector>
+@@ -95,15 +96,19 @@ void Terrain_EndBatch() {
+     if(!batch.active)return;
+     batch.active=false;
+     const bool winter=Winter::Active(gMapManager.GetCurrentMap());
++    const bool weather=DayWeather::Now().active;
++    const auto& map=gMapManager.Current();
+     for(auto& [key,quads]:batch.buckets) {
+         if(quads.empty())continue;
+         const int mode=key.first,slot=key.second;
+         if(winter)Gfx::SetSnowCover(mode==2?0:Winter::GroundCover(slot));
++        Gfx::SetSheltered(weather&&slot>=35&&map.IsIndoor(slot-35));
+         if(mode==3)GL_BindTextureSlot(slot);
+         else SelectTerrainMaterial(mode==0?Materials::Preset::Opaque:mode==1?Materials::Preset::Alpha:Materials::Preset::Add,slot);
+         for(std::size_t i=0;i+3<quads.size();i+=4)BufferedDraw::Quad(&quads[i],mode!=3);
+     }
+     Gfx::SetSnowCover(0);
++    Gfx::SetSheltered(false);
+ }
+ static void ReplayTerrain(const TerrainDraw::Tile& tile,const TerrainDraw::FrameData& f,bool draw) {
+     const auto pass=[&](int mode) {
+diff --git a/client/src/render/Winter.h b/client/src/render/Winter.h
+index 0319d33..d2af061 100644
+--- a/client/src/render/Winter.h
++++ b/client/src/render/Winter.h
+@@ -18,6 +18,7 @@ inline int GroundCover(int slot) {
+ // How much a thing on the map takes.
+ inline int ObjectCover(int type, int tile) {
+     if (type >= 115 && type <= 126) return 100;     // houses, tents
++    if (type == 105) return 0;                      // the fountain: its water shines on what is below
+     if (type == 147) return 45;                     // the Christmas tree (render/XmasLights.h)
+     if (type >= 130 || type == 95 || tile == 4) return 0;       // lights, furniture, curtains, things inside
+     if (type == 52 || type == 56 || type == 57) return 0;       // the bonfire and the pack animals
+diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
+index 3f84bb7..98d9e81 100644
+--- a/client/src/rhi/GL/ShadowMap.cpp
++++ b/client/src/rhi/GL/ShadowMap.cpp
+@@ -410,6 +410,8 @@ void ShadowScene(bool begin, const float* focus, float shadowStrength) {
+ }
+ void ShadowCasting(bool enabled) { ShadowMapGL::casting = enabled; }
+ void SnowCover(int) {}
++void Sheltered(bool) {}
++void Weather(const float*) {}
+ void Atmosphere(int mode, const float* color, float density, float start) {
+     using namespace ShadowMapGL;
+     if (!scene) return;
+diff --git a/client/src/rhi/GfxDevice.h b/client/src/rhi/GfxDevice.h
+index fd8cfae..f991357 100644
+--- a/client/src/rhi/GfxDevice.h
++++ b/client/src/rhi/GfxDevice.h
+@@ -19,6 +19,8 @@
+     X(void, PostProcess, (bool antialias, float sharpen, float brightness), (antialias, sharpen, brightness))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
+     X(void, ShadowCasting, (bool enabled), (enabled)) \
+     X(void, SnowCover, (int percent), (percent)) \
++    X(void, Sheltered, (bool roof), (roof)) \
++    X(void, Weather, (const float* params), (params)) \
+     X(void, MapObjects, (bool active), (active)) \
+     X(void, Atmosphere, (int mode, const float* color, float density, float start), (mode, color, density, start)) \
+     X(void, Water, (const float* params), (params))     X(void, WaterMask, (const unsigned char* mask), (mask))     X(void, Lighting, (const float* params), (params))     X(void, Sky, (const float* params), (params))     X(void, PostEffects, (const float* params), (params)) \
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index 5c6964f..b89dc8e 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -43,7 +43,7 @@ struct Uniforms {
+     flags: vec4i,     // textured, texEnv, alphaFunction, fog
+     params: vec4f,    // alphaReference, fogStart, fogEnd, fogDensity
+     fogColor: vec4f,
+-    extra: vec4i,     // [3] = snow in percent
++    extra: vec4i,     // [2] = under a roof, [3] = snow in percent
+ };
+ // Datos por dibujo en tablas: cada dibujo lleva su índice en instance_index
+ // (firstInstance) a drawTable, que da su fila de uniforms y de skin. El grupo 0
+@@ -60,7 +60,11 @@ struct Shadow { lightViewProj: mat4x4f, inverseView: mat4x4f, params: vec4f,
+                 lighting: vec4f, fx: vec4f, lights: array<vec4f, 128>,
+                 // Which lights reach each cell of a 16x16 grid over the ground, a bit per light:
+                 // x, y of its corner and cells per unit; two cells to a vector.
+-                lightGrid: vec4f, lightCells: array<vec4u, 128> };
++                lightGrid: vec4f, lightCells: array<vec4u, 128>,
++                // Sun and weather (Gfx::Weather): light of the sky, w = on; towards the sun, w = relief of
++                // the ground; wetness, rain, lightning, strength of the cloud shadows; where the clouds are,
++                // w = night.
++                skyLight: vec4f, toSun: vec4f, weather: vec4f, clouds: vec4f };
+ @group(2) @binding(0) var<uniform> shadow: Shadow;
+ @group(2) @binding(1) var shadowMap: texture_depth_2d;
+ @group(2) @binding(2) var shadowSampler: sampler_comparison;
+@@ -76,7 +80,21 @@ struct VertexOut {
+     @location(6) viewPosition: vec4f,            // w = shine: metal > 0, jewel < 0, none 0
+     @location(7) viewNormal: vec3f,
+     @location(8) @interpolate(flat) viewLight: vec4f,   // w = strength of the relief
++    @location(9) cloud: f32,                     // light left by the clouds that pass over this place
+ };
++// The shadows of clouds are far larger than any triangle of the ground, so a value per corner is enough.
++fn cloudHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
++fn cloudNoise(p: vec2f) -> f32 {
++    let i = floor(p); let f = fract(p);
++    let w = f * f * (3.0 - 2.0 * f);
++    return mix(mix(cloudHash(i), cloudHash(i + vec2f(1.0, 0.0)), w.x), mix(cloudHash(i + vec2f(0.0, 1.0)), cloudHash(i + vec2f(1.0, 1.0)), w.x), w.y);
++}
++fn cloudLight(world: vec3f) -> f32 {
++    if (shadow.skyLight.w < 0.5 || shadow.weather.w <= 0.0) { return 1.0; }
++    let p = (world.xy - shadow.toSun.xy / shadow.toSun.z * world.z + shadow.clouds.xy) / 1400.0;
++    let n = cloudNoise(p) * 0.7 + cloudNoise(p * 2.3 + 7.7) * 0.3;
++    return 1.0 - shadow.weather.w * smoothstep(0.42, 0.66, n);
++}
+ // Posición en el mundo: la cámara de la escena deshace la vista del dibujo.
+ fn worldOf(position: vec4f) -> vec3f {
+     return (shadow.inverseView * (uniformTable[row].modelView * position)).xyz;
+@@ -94,6 +112,7 @@ fn worldOf(position: vec4f) -> vec3f {
+     out.fogDistance = abs((uniformTable[row].modelView * position).z);
+     out.world = worldOf(position);
+     out.normal = vec3f(0.0);
++    out.cloud = cloudLight(out.world);
+     out.viewPosition = vec4f(0.0); out.viewNormal = vec3f(0.0); out.viewLight = vec4f(0.0);
+     return out;
+ }
+@@ -153,6 +172,7 @@ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
+     out.world = worldOf(position);
+     let viewNormal = uniformTable[row].modelView * vec4f(rotateBone(normal.xyz, i32(normal.w)), 0.0);
+     out.normal = (shadow.inverseView * viewNormal).xyz;
++    out.cloud = cloudLight(out.world);
+     let glow = max(skinTable[skinRow].bodyLight.x, max(skinTable[skinRow].bodyLight.y, skinTable[skinRow].bodyLight.z));
+     out.viewPosition = vec4f((uniformTable[row].modelView * position).xyz, skinTable[skinRow].shine * clamp(glow, 0.0, 1.0));
+     out.viewNormal = viewNormal.xyz;
+@@ -255,11 +275,14 @@ fn caustic(uv: vec2f, time: f32) -> f32 {
+ }
+ // Luces puntuales del mundo y cáusticas sobre lo que recibe luz. albedo es el
+ // color de la textura; normal, la de la malla o la de la superficie.
+-fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
++// wet: how much the surface mirrors the lights.
++fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f, wet: f32) -> vec3f {
+     let camera = shadow.inverseView[3].xyz;
+     var n = normal;
+     if (dot(n, camera - world) < 0.0) { n = -n; }
+     var add = vec3f(0.0);
++    var mirrored = vec3f(0.0);
++    let toCamera = normalize(camera - world);
+     let at = (world.xy - shadow.lightGrid.xy) * shadow.lightGrid.zw;
+     var near = vec2u(0u);
+     if (shadow.lighting.x > 0.5 && all(at >= vec2f(0.0)) && all(at < vec2f(16.0))) {
+@@ -281,11 +304,16 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+         // Luz envolvente: los lados que no miran a la luz no quedan negros.
+         let facing = dot(n, d * inverseSqrt(max(dist2, 1.0))) * 0.6 + 0.4;
+         add += shadow.lights[i * 2u + 1u].rgb * falloff * max(facing, 0.0);
++        if (wet > 0.0) {
++            let h = normalize(d * inverseSqrt(max(dist2, 1.0)) + toCamera);
++            mirrored += shadow.lights[i * 2u + 1u].rgb * falloff * pow(max(dot(n, h), 0.0), 48.0);
++        }
+     }
+     // Tope suave: muchas luces juntas (una lluvia de flechas, un skill) no
+     // queman la imagen a blanco.
+     let boost = add * shadow.lighting.y;
+     var result = c * shadow.lighting.z + albedo * boost / (vec3f(1.0) + boost * 0.7);
++    result += mirrored / (vec3f(1.0) + mirrored) * wet * 0.8;
+     if (shadow.fx.x > 0.0) {
+         // Más fuerte en lo que mira para arriba; dos escalas que se mueven distinto.
+         let up = clamp(n.z, 0.0, 1.0);
+@@ -311,6 +339,66 @@ fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover
+     let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2);
+     return mix(c, snow, lies * faces * 0.94);
+ }
++// Rings of the raindrops: in every cell one drop after the other, each at a place of its own.
++fn dropRings(p: vec2f, time: f32) -> vec2f {
++    let cell = floor(p);
++    let seed = cloudHash(cell);
++    let t = time * 1.3 + seed * 7.0;
++    let at = vec2f(cloudHash(cell + floor(t) * 1.7), cloudHash(cell + floor(t) * 2.9 + 5.0)) * 0.5 + 0.25;
++    let d = fract(p) - at;
++    let r = length(d);
++    let age = fract(t);
++    let ring = (r - age * 0.45) * 26.0;
++    return d / max(r, 0.01) * sin(ring) * exp(-ring * ring * 0.18) * (1.0 - age) * smoothstep(0.5, 0.35, r);
++}
++struct Sunlit { c: vec3f, n: vec3f, wet: f32 };
++// Light of the sky over the light of the map: color of the hour, clouds, lightning, and the
++// wetness of what faces up. ground = the surface of the map, which also gets its relief and puddles.
++fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, ground: bool, sheltered: bool) -> Sunlit {
++    let toCamera = normalize(shadow.inverseView[3].xyz - in.world);
++    var n = normal;
++    if (dot(n, toCamera) < 0.0) { n = -n; }
++    var c = c0;
++    var bent = n;
++    if (ground && shadow.toSun.w > 0.0) {
++        // The stones and the grass of the picture stand out towards the sun, wherever it is now.
++        bent = carvedNormal(n, 1.5, s.worldDx, s.worldDy, s.uvDx, s.uvDy, pictureSlope(s.uv, s.step, s.lod));
++        let k = 1.0 + shadow.toSun.w * (dot(bent, shadow.toSun.xyz) - dot(n, shadow.toSun.xyz));
++        c *= clamp(k, 0.65, 1.4);
++    }
++    c *= shadow.skyLight.rgb * in.cloud;
++    var out = Sunlit(c, n, 0.0);
++    if (sheltered) { return out; }
++    let wet = shadow.weather.x;
++    if (wet > 0.0) {
++        let up = smoothstep(0.55, 0.95, n.z);
++        c *= 1.0 - 0.13 * wet * up;
++        if (ground) {
++            // Puddles lie where the ground is flat, first in the dark hollows of the picture.
++            let level = dot(albedo, vec3f(0.299, 0.587, 0.114));
++            let lie = cloudNoise(in.world.xy / 210.0) * 0.65 + cloudNoise(in.world.xy / 61.0) * 0.35 - level * 0.25;
++            let puddle = smoothstep(0.50, 0.60, lie + (wet - 1.0) * 0.5) * smoothstep(0.96, 0.995, n.z);
++            var flat = normalize(mix(bent, n, 0.35 + 0.65 * puddle));
++            if (shadow.weather.y > 0.02 && puddle > 0.01) {
++                let rings = dropRings(in.world.xy / 34.0, shadow.fx.y) + dropRings(in.world.xy / 23.0 + 3.3, shadow.fx.y);
++                flat = normalize(flat + vec3f(rings, 0.0) * 0.28 * shadow.weather.y * puddle);
++            }
++            let r = reflect(-toCamera, flat);
++            let fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(flat, toCamera), 0.0, 1.0), 5.0);
++            // What lies in the puddle: a grey sky, lighter towards the horizon.
++            let sky = shadow.skyLight.rgb * mix(vec3f(0.86, 0.91, 0.98), vec3f(0.46, 0.54, 0.66), clamp(r.z, 0.0, 1.0)) * (1.0 - 0.45 * shadow.clouds.w) *
++                (0.7 + 0.6 * cloudNoise(r.xy * 5.0 + in.world.xy / 260.0));
++            c = mix(c, c * 0.55 + sky * (0.30 + fresnel), puddle * 0.9);
++            let glint = pow(max(dot(r, shadow.toSun.xyz), 0.0), mix(24.0, 180.0, puddle));
++            c += shadow.skyLight.rgb * glint * wet * mix(0.10, 0.75, puddle) * shadow.clouds.z;
++            out.n = flat;
++            out.wet = wet * mix(0.25, 1.0, puddle);
++        }
++    }
++    c += albedo * vec3f(0.62, 0.68, 0.85) * shadow.weather.z * (0.35 + 0.65 * clamp(n.z, 0.0, 1.0));
++    out.c = c;
++    return out;
++}
+ // Shine of metal and jewels, added over the original colors.
+ fn textureLevel(uv: vec2f, lod: f32) -> f32 {
+     return dot(textureSampleLevel(tex, smp, uv, lod).rgb, vec3f(0.299, 0.587, 0.114));
+@@ -373,10 +461,12 @@ override LIT = true;
+ override SNOW = true;
+ override SURFACE = true;   // relief or shine
+ override FOG = true;
+-struct Texel { t: vec4f, c: vec4f, faceNormal: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, viewDx: vec3f, viewDy: vec3f, step: vec2f, lod: f32 };
++struct Texel { t: vec4f, c: vec4f, faceNormal: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, viewDx: vec3f, viewDy: vec3f, step: vec2f, lod: f32, worldDx: vec3f, worldDy: vec3f };
+ fn texel(in: VertexOut) -> Texel {
+     // Normal de la superficie desde las derivadas (control uniforme: va antes de todo).
+-    let faceNormal = cross(dpdx(in.world), dpdy(in.world));
++    let worldDx = dpdx(in.world);
++    let worldDy = dpdy(in.world);
++    let faceNormal = cross(worldDx, worldDy);
+     // textureProj: divide por q. Se muestrea siempre (control uniforme).
+     let uv = in.uv.xy / in.uv.w;
+     var t = textureSample(tex, smp, uv);
+@@ -398,7 +488,7 @@ fn texel(in: VertexOut) -> Texel {
+         else if (env == 4) { c = vec4f(in.color.rgb + t.rgb, in.color.a * t.a); }
+         else { c = t * in.color; }
+     }
+-    return Texel(t, c, faceNormal, uv, uvDx, uvDy, viewDx, viewDy, max(footprint, 1.0) / size, log2(max(footprint, 1.0)));
++    return Texel(t, c, faceNormal, uv, uvDx, uvDy, viewDx, viewDy, max(footprint, 1.0) / size, log2(max(footprint, 1.0)), worldDx, worldDy);
+ }
+ fn shade(in: VertexOut, s: Texel) -> vec4f {
+     let t = s.t;
+@@ -422,12 +512,18 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
+         c = vec4f(c.rgb * shadowFactor(in.world), c.a);
+     }
+     // DESVIACION: iluminación mejorada (luces por píxel, cáusticas).
+-    if (LIT && (shadow.lighting.x > 0.5 || shadow.fx.x > 0.0 || shadow.lighting.z != 1.0)) {
++    if (LIT && (shadow.lighting.x > 0.5 || shadow.fx.x > 0.0 || shadow.lighting.z != 1.0 || shadow.skyLight.w > 0.5)) {
+         var n = in.normal;
+-        if (dot(n, n) < 1e-6) { n = s.faceNormal; }
++        let ground = dot(n, n) < 1e-6;
++        if (ground) { n = s.faceNormal; }
+         n = n * inverseSqrt(max(dot(n, n), 1e-12));
+         let albedo = select(c.rgb, t.rgb, uniformTable[row].flags.x != 0);
+-        c = vec4f(sceneLight(c.rgb, albedo, in.world, n), c.a);
++        var wet = 0.0;
++        if (shadow.skyLight.w > 0.5) {
++            let lit = skyLight(c.rgb, albedo, in, s, n, ground, uniformTable[row].extra.z != 0);
++            c = vec4f(lit.c, c.a); n = lit.n; wet = lit.wet;
++        }
++        c = vec4f(sceneLight(c.rgb, albedo, in.world, n, wet), c.a);
+     }
+     if (FOG) {
+         let fog = uniformTable[row].flags.w;
+@@ -490,6 +586,7 @@ struct ShadowUniform {
+     float lights[128][4];   // por luz: posición + alcance, color
+     float lightGrid[4];
+     uint32_t lightCells[256][2];
++    float skyLight[4], toSun[4], weather[4], clouds[4];   // Gfx::Weather
+ };
+ constexpr uint32_t ShadowSize = ShadowLight::Size;
+ constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
+@@ -675,6 +772,7 @@ struct State {
+     bool shadowScene = false, shadowFrame = false, shadowCasting = true;
+     bool mapObjects = false;   // ver Gfx::SetMapObjects
+     int snowCover = 0;         // see Gfx::SetSnowCover
++    bool sheltered = false;    // see Gfx::SetSheltered
+     float shadowStrength = 0.5f;
+     ShadowUniform shadow{};
+     WGPUTexture shadowMap = nullptr;
+@@ -695,6 +793,10 @@ struct State {
+         // Cielo (Gfx::Sky): horizonte + activo, cénit + nubes, dirección del
+         // sol + lluvia, color del sol + tiempo.
+         float sky0[4], sky1[4], sun[4], sunColor[4];
++        // Gfx::Weather, see the shader.
++        float viewProj[16], focus[4], fall[4], light[4], air[4], clouds[4], lens[4];
++        bool Weather() const { return fall[1] > 0.0f || Air() || air[3] > 0.0f; }
++        bool Air() const { return air[0] > 0.0f || light[3] > 0.0f; }
+     } atmosphere{};
+     float postFx[12]{};      // efectos de cámara del próximo PostProcess
+     int atmosphereViewport[4]{};
+@@ -702,6 +804,7 @@ struct State {
+     WGPUBindGroupLayout atmosphereLayout = nullptr;
+     WGPUPipelineLayout atmospherePipelineLayout = nullptr;
+     WGPURenderPipeline atmosphereMultiply = nullptr, atmosphereAdd = nullptr, atmosphereSky = nullptr;
++    WGPURenderPipeline atmosphereCorners = nullptr, atmosphereAir = nullptr, atmosphereFall = nullptr;
+     WGPUBuffer atmosphereBuffer = nullptr;
+     WGPUTextureFormat atmosphereFormat = WGPUTextureFormat_Undefined;
+     uint32_t atmosphereSamples = 0;
+@@ -1084,7 +1187,9 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+     return pipeline;
+ }
+ 
+-// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent.
++// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, and a roof above.
++constexpr int SheltersBit = 1 << 16;
++int SnowIn(int receives) { return (receives & (SheltersBit - 1)) >> 2; }
+ int Receives() {
+     const auto& state = RenderState::Get();
+     const bool additive = state.caps[RenderState::CapIndex(Cap::Blend)] && state.blendDestination == Gfx::Factor::One;
+@@ -1093,7 +1198,7 @@ int Receives() {
+     // aditivo). Los efectos semitransparentes no: son quads que ya brillan
+     // solos, y con luz encima se les ve el borde del quad.
+     const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
+-    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2;
++    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2 | (g.sheltered ? SheltersBit : 0);
+ }
+ // Bicúbico sólo en lo 3D (depth test).
+ bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
+@@ -1115,7 +1220,8 @@ uint32_t UniformOffset() {
+     u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
+     u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
+     std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
+-    u.extra[3] = receives >> 2;
++    u.extra[2] = receives & SheltersBit ? 1 : 0;
++    u.extra[3] = SnowIn(receives);
+     // Set anew, but to the same: the draw can go on in the one before.
+     if (!g.uniforms.empty() && !std::memcmp(&g.uniforms[g.lastUniform], &u, sizeof(u))) {
+         g.matrixRevision = matrices; g.materialRevision = material; g.lastReceiver = receives;
+@@ -1141,7 +1247,7 @@ PipelineKey StateKey(uint8_t topology) {
+     const int receives = Receives();
+     key.features = uint8_t((s.caps[RenderState::CapIndex(Cap::AlphaTest)] && AlphaCode(s.alphaFunction) ? AlphaTest : 0) |
+                            (BicubicState() ? Bicubic : 0) | (receives & 1 ? Shadows : 0) | (receives & 2 ? Lit : 0) |
+-                           (receives >> 2 ? Snow : 0) | (s.caps[RenderState::CapIndex(Cap::Fog)] ? Fog : 0));
++                           (SnowIn(receives) ? Snow : 0) | (s.caps[RenderState::CapIndex(Cap::Fog)] ? Fog : 0));
+     return key;
+ }
+ // Proyecta sombra: dentro de la escena, opaco o con alpha test (escribe
+@@ -1942,7 +2048,11 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+ // sin copiar la imagen.
+ const char* const AtmosphereShader = R"WGSL(
+ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, params: vec4f, viewport: vec4f,
+-                    sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f };
++                    sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f,
++                    // Weather (Gfx::Weather): what falls around focus (w = 1 rain, 2 snow, 3 sand) and how
++                    // much of it, wind; color of the light + strength of the rays; mist, overcast, night,
++                    // corner shadows; clouds; the projection that turns depth into distance.
++                    viewProj: mat4x4f, focus: vec4f, fall: vec4f, light: vec4f, air: vec4f, clouds: vec4f, lens: vec4f };
+ @group(0) @binding(0) var depth: DEPTH_TYPE;
+ @group(0) @binding(1) var<uniform> a: Atmosphere;
+ @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+@@ -2019,6 +2129,110 @@ fn fbm(p0: vec2f) -> f32 {
+     sky += a.sunColor.rgb * (pow(s, 600.0) * 2.0 + pow(s, 24.0) * 0.35 + pow(s, 4.0) * 0.12) * (1.0 - rain * 0.8);
+     return vec4f(clamp(sky, vec3f(0.0), vec3f(1.0)), 1.0);
+ }
++fn worldAt(position: vec4f, d: f32) -> vec3f {
++    let ndc = vec2f((position.x - a.viewport.x) / a.viewport.z * 2.0 - 1.0,
++                    1.0 - (position.y - a.viewport.y) / a.viewport.w * 2.0);
++    let w = a.inverseViewProj * vec4f(ndc, d * 2.0 - 1.0, 1.0);
++    return w.xyz / w.w;
++}
++fn distanceAt(p: vec2i) -> f32 {
++    let size = vec2i(textureDimensions(depth));
++    let d = textureLoad(depth, clamp(p, vec2i(0), size - 1), 0);
++    return a.lens.y / (d * 2.0 - 1.0 + a.lens.x);
++}
++// Corner shadows: how much of the neighborhood stands a little nearer than this place. Every pair
++// of opposite points is taken together, so a slope, where one is nearer and one farther, stays light.
++@fragment fn fs_corners(@builtin(position) position: vec4f) -> @location(0) vec4f {
++    let p = vec2i(position.xy);
++    let here = distanceAt(p);
++    let reach = clamp(a.lens.z / here, 2.0, 60.0);     // pixels of 26 units at this distance
++    var dark = 0.0;
++    for (var i = 0; i < 6; i++) {
++        let angle = f32(i) * 0.5236 + 0.2;
++        let o = vec2i(round(vec2f(cos(angle), sin(angle)) * reach * select(1.0, 0.5, (i & 1) == 1)));
++        let nearer = vec2f(here - distanceAt(p + o), here - distanceAt(p - o));
++        // Beyond some 60 units it is another thing in front, not a corner.
++        let counts = smoothstep(vec2f(70.0), vec2f(25.0), abs(nearer));
++        dark += clamp((nearer.x * counts.x + nearer.y * counts.y - 2.5) / 22.0, 0.0, 1.0);
++    }
++    return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
++}
++// Mist that lies low and drifts, and the rays of the low sun through it.
++@fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
++    let world = worldAt(position, textureLoad(depth, vec2i(position.xy), 0));
++    let time = a.fall.x;
++    var mist = 0.0;
++    if (a.air.x > 0.0) {
++        let drift = vec2f(time * 13.0, time * -7.0);
++        let n = noise2((world.xy + drift) / 420.0) * 0.6 + noise2((world.xy - drift * 1.7) / 170.0) * 0.4;
++        let low = exp(-max(world.z - a.focus.z, 0.0) / 170.0);
++        // The hero and what is next to them stay clear.
++        let far = smoothstep(120.0, 900.0, length(world.xy - a.focus.xy));
++        mist = a.air.x * low * (0.30 + 0.70 * far) * smoothstep(0.15, 0.85, n) * 0.62;
++    }
++    var rays = 0.0;
++    if (a.light.w > 0.0) {
++        // A few steps back along the sight: where each is lit through the gaps of the leaves and clouds above.
++        let back = normalize(a.camera.xyz - world);
++        for (var i = 0; i < 5; i++) {
++            let q = world + back * (f32(i) + 0.5) * 85.0;
++            let g = q.xy - a.sun.xy / max(a.sun.z, 0.2) * q.z;
++            rays += smoothstep(0.56, 0.78, noise2(g / 130.0 + vec2f(time * 0.02, 0.0)));
++        }
++        rays = rays / 5.0 * a.light.w;
++    }
++    let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
++    let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
++    return vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
++}
++// Rain, snow and sand: every instance is one drop, whose place follows from its number, the
++// time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
++struct Falling { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) alpha: f32 };
++fn random3(i: f32) -> vec3f { return fract(sin(vec3f(i * 12.9898 + 4.1, i * 78.233 + 1.7, i * 39.425 + 8.3)) * vec3f(43758.5453, 24634.6345, 56445.2345)); }
++@vertex fn vs_fall(@builtin(vertex_index) v: u32, @builtin(instance_index) id: u32) -> Falling {
++    let r = random3(f32(id) * 0.731 + 1.0);
++    let time = a.fall.x;
++    let kind = a.focus.w;
++    let box = vec3f(1900.0, 1900.0, 760.0);
++    var speed = vec3f(a.fall.zw * 1.6, -980.0 - 260.0 * r.x);
++    var size = vec2f(1.2, 34.0);
++    var alpha = 0.42;
++    if (kind > 2.5) { speed = vec3f(a.fall.zw * 7.0 * (0.7 + 0.6 * r.y), -14.0); size = vec2f(1.0, 24.0 + 30.0 * r.x); alpha = 0.34; }
++    else if (kind > 1.5) { speed = vec3f(a.fall.zw * (0.8 + 0.5 * r.y), -70.0 - 55.0 * r.x); size = vec2f(2.0 + 2.4 * r.y); alpha = 0.9; }
++    // Each falls through the box for its own time; wrapping the speed keeps the numbers small.
++    var p = fract(r.yzx + speed * time / box - a.focus.xyz / box) * box - box * 0.5 + a.focus.xyz;
++    if (kind > 1.5 && kind < 2.5) { p += vec3f(sin(time * 1.1 + r.x * 40.0), cos(time * 0.9 + r.y * 40.0), 0.0) * 16.0; }
++    let toCamera = a.camera.xyz - p;
++    let away = length(toCamera);
++    var along = normalize(speed);
++    var side = normalize(cross(along, toCamera));
++    if (kind > 1.5 && kind < 2.5) { side = normalize(cross(vec3f(0.0, 0.0, 1.0), toCamera)); along = normalize(cross(toCamera, side)); }
++    // At least about a pixel wide, thinner ones paler instead.
++    let pixel = away / a.lens.w;
++    let width = max(size.x, pixel * 0.7);
++    alpha *= size.x / width;
++    let corner = vec2f(select(-1.0, 1.0, v == 1u || v == 2u || v == 4u), select(-1.0, 1.0, v == 2u || v == 4u || v == 5u));
++    let world = p + side * corner.x * width + along * corner.y * size.y;
++    var out: Falling;
++    var clip = a.viewProj * vec4f(world, 1.0);
++    clip.z = (clip.z + clip.w) * 0.5;
++    out.position = clip;
++    out.at = corner;
++    // Softly in and out at the ends of the box, and nothing right before the camera.
++    let edge = (p - a.focus.xyz) / (box * 0.5);
++    out.alpha = alpha * smoothstep(1.0, 0.8, max(abs(edge.x), max(abs(edge.y), abs(edge.z)))) * smoothstep(120.0, 380.0, away);
++    return out;
++}
++@fragment fn fs_fall(in: Falling) -> @location(0) vec4f {
++    if (textureLoad(depth, vec2i(in.position.xy), 0) < in.position.z) { discard; }
++    let kind = a.focus.w;
++    var shape = (1.0 - abs(in.at.x)) * (1.0 - in.at.y * in.at.y);
++    if (kind > 1.5 && kind < 2.5) { shape = smoothstep(1.0, 0.25, length(in.at)); }
++    var color = vec3f(0.74, 0.82, 0.94);
++    if (kind > 2.5) { color = vec3f(0.93, 0.78, 0.55); }
++    else if (kind > 1.5) { color = vec3f(0.95, 0.97, 1.0); }
++    return vec4f(color * mix(vec3f(1.0), a.light.rgb, 0.6), shape * in.alpha);
++}
+ )WGSL";
+ bool EnsureAtmosphere() {
+     const WGPUTextureFormat format = SurfaceFormat();
+@@ -2030,6 +2244,10 @@ bool EnsureAtmosphere() {
+     if (g.atmospherePipelineLayout) wgpuPipelineLayoutRelease(g.atmospherePipelineLayout);
+     if (g.atmosphereLayout) wgpuBindGroupLayoutRelease(g.atmosphereLayout);
+     if (g.atmosphereModule) wgpuShaderModuleRelease(g.atmosphereModule);
++    for (WGPURenderPipeline* p : {&g.atmosphereCorners, &g.atmosphereAir, &g.atmosphereFall}) {
++        if (*p) wgpuRenderPipelineRelease(*p);
++        *p = nullptr;
++    }
+     g.atmosphereMultiply = g.atmosphereAdd = g.atmosphereSky = nullptr;
+     std::string code = AtmosphereShader;
+     const char* type = samples > 1 ? "texture_depth_multisampled_2d" : "texture_depth_2d";
+@@ -2046,7 +2264,7 @@ bool EnsureAtmosphere() {
+     entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+     entries[0].texture.multisampled = samples > 1;
+     entries[1].binding = 1;
+-    entries[1].visibility = WGPUShaderStage_Fragment;
++    entries[1].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+     entries[1].buffer.type = WGPUBufferBindingType_Uniform;
+     entries[1].buffer.minBindingSize = sizeof(State::Atmosphere);
+     WGPUBindGroupLayoutDescriptor ld = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+@@ -2056,7 +2274,7 @@ bool EnsureAtmosphere() {
+     pd.bindGroupLayoutCount = 1; pd.bindGroupLayouts = &g.atmosphereLayout;
+     g.atmospherePipelineLayout = wgpuDeviceCreatePipelineLayout(GetDevice(), &pd);
+     if (!g.atmosphereBuffer) g.atmosphereBuffer = CreateBuffer(sizeof(State::Atmosphere), WGPUBufferUsage_Uniform);
+-    auto pipeline = [&](const char* entry, WGPUBlendFactor src, WGPUBlendFactor dst) {
++    auto pipeline = [&](const char* entry, WGPUBlendFactor src, WGPUBlendFactor dst, const char* vertex = "vs") {
+         WGPUBlendState blend{};
+         blend.color = {WGPUBlendOperation_Add, src, dst};
+         blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_Zero, WGPUBlendFactor_One};
+@@ -2073,7 +2291,7 @@ bool EnsureAtmosphere() {
+         d.layout = g.atmospherePipelineLayout;
+         d.multisample.count = samples;
+         d.vertex.module = g.atmosphereModule;
+-        d.vertex.entryPoint = View("vs");
++        d.vertex.entryPoint = View(vertex);
+         d.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+         d.fragment = &fragment;
+         return wgpuDeviceCreateRenderPipeline(GetDevice(), &d);
+@@ -2082,7 +2300,10 @@ bool EnsureAtmosphere() {
+     g.atmosphereAdd = pipeline("fs_add", WGPUBlendFactor_One, WGPUBlendFactor_One);
+     g.atmosphereSky = pipeline("fs_sky", WGPUBlendFactor_One, WGPUBlendFactor_Zero);
+     g.atmosphereFormat = format; g.atmosphereSamples = samples;
+-    return g.atmosphereMultiply && g.atmosphereAdd && g.atmosphereSky && g.atmosphereBuffer;
++    g.atmosphereCorners = pipeline("fs_corners", WGPUBlendFactor_Zero, WGPUBlendFactor_Src);
++    g.atmosphereAir = pipeline("fs_air", WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha);
++    g.atmosphereFall = pipeline("fs_fall", WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha, "vs_fall");
++    return g.atmosphereMultiply && g.atmosphereAdd && g.atmosphereSky && g.atmosphereCorners && g.atmosphereAir && g.atmosphereFall && g.atmosphereBuffer;
+ }
+ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
+     if (!g.depthView || !EnsureAtmosphere()) return;
+@@ -2096,6 +2317,8 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+     if (w <= 0 || h <= 0) return;
+     g.atmosphere.viewport[0] = float(v[0]); g.atmosphere.viewport[1] = top;
+     g.atmosphere.viewport[2] = float(v[2]); g.atmosphere.viewport[3] = float(v[3]);
++    g.atmosphere.lens[2] = 26.0f * g.atmosphere.lens[3] * float(v[3]) * 0.5f;   // pixels of 26 units at distance 1
++    g.atmosphere.lens[3] *= float(v[3]) * 0.5f;
+     wgpuQueueWriteBuffer(GetQueue(), g.atmosphereBuffer, 0, &g.atmosphere, sizeof(g.atmosphere));
+     WGPUBindGroupEntry entries[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+     entries[0].binding = 0; entries[0].textureView = g.depthView;
+@@ -2117,12 +2340,24 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+         wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereSky);
+         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+     }
++    if (g.atmosphere.air[3] > 0.0f) {
++        wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereCorners);
++        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
++    }
+     if (g.atmosphere.params[0] > 0.5f) {
+         wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereMultiply);
+         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+         wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereAdd);
+         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+     }
++    if (g.atmosphere.Air()) {
++        wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereAir);
++        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
++    }
++    if (g.atmosphere.fall[1] >= 1.0f) {
++        wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereFall);
++        wgpuRenderPassEncoderDraw(pass, 6, uint32_t(g.atmosphere.fall[1]), 0, 0);
++    }
+     wgpuRenderPassEncoderEnd(pass);
+     wgpuRenderPassEncoderRelease(pass);
+     g.retiredGroups.push_back(group);
+@@ -3618,7 +3853,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     g.matrixRevision = ~0ull;   // los uniforms siguientes cambian el flag de receptor
+     if (!begin) {
+         // Niebla y cielo: una pasada nueva que se aplica antes de lo que siga.
+-        if (g.shadowScene && (g.atmosphere.params[0] > 0.5f || g.atmosphere.sky0[3] > 0.5f)) {
++        if (g.shadowScene && (g.atmosphere.params[0] > 0.5f || g.atmosphere.sky0[3] > 0.5f || g.atmosphere.Weather())) {
+             g.passes.emplace_back();
+             g.passes.back().atmosphere = true;
+         }
+@@ -3629,6 +3864,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     g.shadowCasting = true;
+     g.atmosphere.params[0] = 0.0f;
+     g.atmosphere.sky0[3] = 0.0f;
++    g.atmosphere.fall[1] = 0.0f; g.atmosphere.air[0] = 0.0f; g.atmosphere.air[3] = 0.0f; g.atmosphere.light[3] = 0.0f;
++    g.shadow.skyLight[3] = 0.0f;
+     // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
+     g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
+     g.shadow.fx[0] = 0.0f;
+@@ -3638,6 +3875,12 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     float viewProj[16];
+     ShadowLight::Multiply(RenderState::Top(Gfx::Matrix::Projection), RenderState::Top(Gfx::Matrix::ModelView), viewProj);
+     if (!ShadowLight::Invert(viewProj, g.atmosphere.inverseViewProj)) { g.shadowScene = false; return; }
++    std::memcpy(g.atmosphere.viewProj, viewProj, sizeof(viewProj));
++    {
++        const float* projection = RenderState::Top(Gfx::Matrix::Projection);
++        g.atmosphere.lens[0] = projection[10]; g.atmosphere.lens[1] = -projection[14];
++        g.atmosphere.lens[3] = projection[5];
++    }
+     std::memcpy(g.atmosphere.camera, &g.shadow.inverseView[12], 3 * sizeof(float));
+     std::memcpy(g.atmosphereViewport, RenderState::Get().viewport, sizeof(g.atmosphereViewport));
+     if (strength <= 0.0f) return;   // escena sólo para la niebla
+@@ -3741,6 +3984,20 @@ void Lighting(const float* params) {
+         g.shadow.params[2] *= params[9];
+     }
+ }
++// See Gfx::Weather: light + on, towards the sun + relief, wetness, rain, lightning, clouds; their
++// place, sun, night; focus + what falls, time, how many, wind; rays, mist, overcast, corners.
++void Weather(const float* params) {
++    if (!g.ready || !g.shadowScene) return;
++    std::memcpy(g.shadow.skyLight, params, 16 * sizeof(float));
++    g.shadow.fx[1] = params[20];
++    std::memcpy(g.atmosphere.focus, params + 16, 8 * sizeof(float));
++    std::memcpy(g.atmosphere.light, params, 3 * sizeof(float));
++    g.atmosphere.light[3] = params[24];
++    g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
++    g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
++    std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
++    std::memcpy(g.atmosphere.clouds, params + 12, 4 * sizeof(float));
++}
+ void Sky(const float* params) {
+     if (!g.ready || !g.shadowScene) return;
+     std::memcpy(g.atmosphere.sky0, params, 4 * sizeof(float));
+@@ -3755,6 +4012,7 @@ void PostEffects(const float* params) {
+ void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
+ void MapObjects(bool active) { g.mapObjects = active; }
+ void SnowCover(int percent) { g.snowCover = percent; }
++void Sheltered(bool roof) { g.sheltered = roof; }
+ // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
+ void PostProcess(bool antialias, float sharpen, float brightness) {
+     if (!g.ready) return;
