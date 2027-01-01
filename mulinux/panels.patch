@@ -431,11 +431,12 @@ diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.
 index 3ef8f85..d1648dc 100644
 --- a/client/src/platform/Web/shell.html
 +++ b/client/src/platform/Web/shell.html
-@@ -127,9 +127,9 @@
+@@ -127,9 +127,10 @@
    /* Dentro del juego la barra está plegada: la abre el botón de los tres puntos. */
    body.touch.ingame:not(.baropen) #tbar { display: none; }
    /* Íconos del pack (Resources.xaml, Icon.*): trazos de 32x32 en dorado. */
 -  [data-icon] svg { height: 78%; aspect-ratio: 1; vertical-align: middle; pointer-events: none; }
++  #basic > img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
 +  [data-icon] img { height: 78%; aspect-ratio: 1; vertical-align: middle; pointer-events: none; }
    #tbar button[data-icon], #padtoggle[data-icon] { min-width: 9.5vh; padding: 0; font-size: 0; }
 -  #social button svg { height: 60%; margin-right: 1.2vh; }
@@ -443,7 +444,7 @@ index 3ef8f85..d1648dc 100644
    /* Acciones sobre otro jugador (en esta versión son comandos de chat). */
    body.touch.ingame.socializing #social { display: flex; z-index: 3; flex-direction: column; gap: 1.2vh; right: 12vh; top: 11vh;
                 padding: 1.5vh; background: rgba(8, 10, 16, .92); border: .3vh solid rgba(190, 160, 100, .7); border-radius: 1.5vh; }
-@@ -167,6 +167,92 @@
+@@ -167,6 +168,92 @@
    #textbar button { min-width: 44px; height: 36px; font: 600 13px sans-serif; color: #f0d890;
                      background: rgba(40, 28, 10, .9); border: 1px solid rgba(200, 160, 80, .7); border-radius: 3px; }
    #textbar button.on { background: rgba(180, 120, 30, .8); color: #fff; }
@@ -536,7 +537,7 @@ index 3ef8f85..d1648dc 100644
    #lost { display: none; position: fixed; inset: 0; z-index: 6; align-items: center; justify-content: center;
            background: rgba(0, 0, 0, .75); }
    body.lost #lost { display: flex; }
-@@ -237,6 +323,32 @@
+@@ -237,6 +324,32 @@
    <button data-tap="KeyP">Ver party</button>
    <button data-tap="KeyG">Ver guild</button>
  </div>
@@ -569,7 +570,7 @@ index 3ef8f85..d1648dc 100644
  <div id="toast"></div>
  <div id="skillpick"><span id="skillhint"></span><div class="grid"></div></div>
  <div id="textbar">
-@@ -377,7 +489,23 @@ const WORDS = [
+@@ -377,7 +490,23 @@ const WORDS = [
    ["Account", "Konts", "Аккаунт"],
    ["User name", "Lietotājvārds", "Имя пользователя"],
    ["Sound", "Skaņa", "Звук"],
@@ -594,7 +595,7 @@ index 3ef8f85..d1648dc 100644
  ];
  let language = (/(?:^|; )mu_lang=(en|lv|ru)(?:;|$)/.exec(document.cookie) || [])[1]
    || (/^(lv|ru)\b/i.exec(navigator.language) || [])[1] || 'en';
-@@ -970,7 +1098,20 @@ var Module = {
+@@ -970,7 +1099,20 @@ var Module = {
  //    comparando con lo ya mandado: así funciona también con teclados que
  //    arman la palabra de a poco (Gboard).  Enter, Tab y *** (ocultar, para la
  //    contraseña) están en la barra.  Para chatear: Enter abre el renglón.
@@ -616,7 +617,7 @@ index 3ef8f85..d1648dc 100644
  let touchStarted = false;
  // Opciones > Controles (en el juego, WebPage.cpp): pasa entre la interfaz
  // táctil y la clásica sin recargar.  Apagada, el joystick y los botones dejan
-@@ -991,11 +1132,11 @@ function startTouchControls() {
+@@ -991,11 +1133,11 @@ function startTouchControls() {
    document.body.classList.add('touch');
    // Íconos: el trazo delante del texto (que queda como nombre accesible).
    for (const button of document.querySelectorAll('[data-icon]')) {
@@ -634,7 +635,7 @@ index 3ef8f85..d1648dc 100644
 +    if (!button.dataset.label) button.setAttribute('aria-label', button.title || button.textContent.trim());
    }
    const canvas = document.getElementById('canvas');
-@@ -1087,7 +1228,7 @@ function startTouchControls() {
+@@ -1087,7 +1229,7 @@ function startTouchControls() {
    layer.addEventListener('touchcancel', release, { passive: false });
  
    // Botones: el apretón no saca el foco (si no, se cierra el teclado del chat).
@@ -643,7 +644,7 @@ index 3ef8f85..d1648dc 100644
    for (const element of document.querySelectorAll(controls))
      element.addEventListener('pointerdown', (e) => e.preventDefault());
    // Sostener: `down` al apoyar el dedo, `up` al levantarlo (o si se va del botón).
-@@ -1330,6 +1471,149 @@ function startTouchControls() {
+@@ -1330,6 +1472,149 @@ function startTouchControls() {
      drawSkills();
    };
  
