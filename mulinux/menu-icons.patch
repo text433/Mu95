@@ -1,0 +1,51 @@
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 48fb4cd..a9fe80e 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -452,11 +452,11 @@
+ <div id="notes"></div>
+ <div id="talk"><div class="lines"></div><div class="foot"><button class="pbtn go">Write</button><button class="pbtn">Close</button></div></div>
+ <div id="ptabs">
+-  <button data-tab="86"><img alt="" draggable="false" src="touch/mu-inventory.png"><span>Bag</span></button>
+-  <button data-tab="67"><img alt="" draggable="false" src="touch/mu-character.png"><span>Char</span></button>
+-  <button data-tab="0"><img alt="" draggable="false" src="touch/mu-skill.png"><span>Skills</span></button>
+-  <button data-tab="80"><img alt="" draggable="false" src="touch/mu-party.png"><span>Party</span></button>
+-  <button data-tab="77"><img alt="" draggable="false" src="touch/mu-moves.png"><span>Maps</span></button>
++  <button data-tab="86"><img alt="" draggable="false" src="touch/menu-inventory.png"><span>Bag</span></button>
++  <button data-tab="67"><img alt="" draggable="false" src="touch/menu-character.png"><span>Char</span></button>
++  <button data-tab="0"><img alt="" draggable="false" src="touch/menu-skill.png"><span>Skills</span></button>
++  <button data-tab="80"><img alt="" draggable="false" src="touch/menu-party.png"><span>Party</span></button>
++  <button data-tab="77"><img alt="" draggable="false" src="touch/menu-moves.png"><span>Maps</span></button>
+ </div>
+ <div id="pcard"><button class="pbtn shut" data-press="9000" aria-label="Close">✕</button><div class="text"></div><div class="buttons"></div></div>
+ <div id="toast"></div>
+@@ -1277,18 +1277,18 @@ var Module = {
+ //    arman la palabra de a poco (Gboard).  Enter, Tab y *** (ocultar, para la
+ //    contraseña) están en la barra.  Para chatear: Enter abre el renglón.
+ const TOUCH_ICONS = {
+-  "Inventory": "touch/mu-inventory.png",
+-  "Character": "touch/mu-character.png",
+-  "Skill": "touch/mu-skill.png",
+-  "Party": "touch/mu-party.png",
+-  "Moves": "touch/mu-moves.png",
++  "Inventory": "touch/menu-inventory.png",
++  "Character": "touch/menu-character.png",
++  "Skill": "touch/menu-skill.png",
++  "Party": "touch/menu-party.png",
++  "Moves": "touch/menu-moves.png",
+   "Attack02": "touch/mu-attack.png",
+-  "Events": "touch/mu-events.png",
+-  "Chat": "touch/mu-chat.png",
+-  "Settings": "touch/mu-settings.png",
+-  "Menu": "touch/mu-menu.png",
+-  "Change": "touch/mu-trade.png",
+-  "Guild": "touch/mu-guild.png"
++  "Events": "touch/menu-events.png",
++  "Chat": "touch/menu-chat.png",
++  "Settings": "touch/menu-settings.png",
++  "Menu": "touch/menu-menu.png",
++  "Change": "touch/menu-trade.png",
++  "Guild": "touch/menu-guild.png"
+ };
+ let touchStarted = false;
+ // Opciones > Controles (en el juego, WebPage.cpp): pasa entre la interfaz
