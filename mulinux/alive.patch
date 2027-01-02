@@ -26,6 +26,21 @@ index f519e2d..18fe880 100644
      src/ui/Chat_InputTick.cpp
      src/ui/Chat_Send.cpp
      src/ui/UI_SkillHotkeys.cpp
+diff --git a/client/src/app/core/Runtime_Medium.cpp b/client/src/app/core/Runtime_Medium.cpp
+index c7c91b9..99d2573 100644
+--- a/client/src/app/core/Runtime_Medium.cpp
++++ b/client/src/app/core/Runtime_Medium.cpp
+@@ -54,7 +54,9 @@ void __cdecl RenderInformation(void) {
+     RenderErrorMessage(); // RenderErrorMessage / stats panel
+     gReconnect.Render();  // DESVIACION (DLL Reconnect.cpp, 0x00525CC1)
+     Scene_MapTick(); // Scene_MapTick
+-    UI_RenderNotices(); // RenderNotices
++    // Not over the words of a window in the middle.
++    if (ErrorMessage != MESSAGE_LOG_OUT && ErrorMessage != MESSAGE_OPTIONS && !gMoveList.IsOpen())
++        UI_RenderNotices(); // RenderNotices
+     // DESVIACION (Fase 4): la zona de avisos del sistema se dibuja siempre; en
+     // modo clásico el original la apagaba y los mostraba mezclados en el chat.
+     UI_RenderChatLogOverlay(); // SystemText / chat list
 diff --git a/client/src/app/util/Misc.cpp b/client/src/app/util/Misc.cpp
 index d06e06d..20df73e 100644
 --- a/client/src/app/util/Misc.cpp
@@ -1777,7 +1792,7 @@ index 0000000..4532e1b
 +}
 +}
 diff --git a/client/src/ui/MoveList.cpp b/client/src/ui/MoveList.cpp
-index 7db36ff..9992050 100644
+index 7db36ff..b89b843 100644
 --- a/client/src/ui/MoveList.cpp
 +++ b/client/src/ui/MoveList.cpp
 @@ -1,4 +1,5 @@
@@ -1786,21 +1801,26 @@ index 7db36ff..9992050 100644
  #include "net/NetText.h"
  #include "render/Gfx.h"
  #include "platform/Text.h"
-@@ -259,33 +260,39 @@ void CMoveList::UpdateTouch(int rows)
+@@ -259,33 +260,47 @@ void CMoveList::UpdateTouch(int rows)
  void CMoveList::RenderTouch(int rows)
  {
      const TouchGrid grid(rows);
 -    Rect(grid.x - 6, Layout::Y, grid.Width() + 12, grid.Height(), 0, 0, 0, .8f);
 -    m_dwTextColor = 0xFF00FFFF;
+-    Text(grid.x, Layout::Y + 11, gClientText.Get(ClientTextId::MoveTitle), grid.Width());
+-    m_dwTextColor = 0xFFFFFFFF;
 +    const float left = (float)gWindow.PanelOrigin(Ui::Move);
 +    PanelStyle::Window(left + grid.x - 8, (float)Layout::Y, (float)grid.Width() + 16, (float)grid.Height());
 +    m_dwTextColor = PanelStyle::Gold;
-+    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
-     Text(grid.x, Layout::Y + 11, gClientText.Get(ClientTextId::MoveTitle), grid.Width());
--    m_dwTextColor = 0xFFFFFFFF;
++    PanelStyle::Letters(true);
++    Text(grid.x, Layout::Y + 7, gClientText.Get(ClientTextId::MoveTitle), grid.Width());
 +    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
 +    m_dwTextColor = PanelStyle::Text;
      if (!m_Count) Text(grid.x, Layout::Y + TouchGrid::Top + 10, gClientText.Get(m_Received ? ClientTextId::MoveEmpty : ClientTextId::MoveWaiting), grid.Width());
++    PanelStyle::Letters(true);
++    bool big = grid.cellHeight >= 34;
++    for (int i = 0; i < rows; ++i) big = big && PanelStyle::Fits(TouchGrid::CellWidth - 14.0f, m_Maps[m_Page * RowsPerPage + i].MapName);
++    PanelStyle::Letters(false);
      for (int i = 0; i < rows; ++i) {
          const auto& map = m_Maps[m_Page * RowsPerPage + i];
          const Ui::Rect cell = grid.Cell(i);
@@ -1810,14 +1830,18 @@ index 7db36ff..9992050 100644
 +        PanelStyle::Button(left + cell.x, (float)cell.y, (float)cell.width, (float)cell.height, open ? PanelStyle::Look::Plain : PanelStyle::Look::Off);
          const int middle = cell.y + cell.height / 2;
 -        m_dwTextColor = open ? 0xFFFFFFFF : 0xFF7070C0;
+-        Text(cell.x, middle - 12, map.MapName, cell.width);
 +        m_dwTextColor = open ? PanelStyle::Gold : PanelStyle::Faint;
-         Text(cell.x, middle - 12, map.MapName, cell.width);
++        PanelStyle::Letters(big);
++        Text(cell.x, big ? middle - 17 : middle - 12, map.MapName, cell.width);
++        PanelStyle::Letters(false);
          char text[64];
          const int minLevel = MinLevelFor(map);
          Platform::TextFormatSecure(text, "%s %d  %lu%s", GlobalText[161], (std::max)(minLevel, 0), (unsigned long)map.Money, map.AccountLevel > 0 ? " *" : "");
 -        m_dwTextColor = open ? 0xFF80D0F0 : 0xFF7070C0;
+-        Text(cell.x, middle + 1, text, cell.width);
 +        m_dwTextColor = open ? PanelStyle::Soft : PanelStyle::Faint;
-         Text(cell.x, middle + 1, text, cell.width);
++        Text(cell.x, big ? middle + 4 : middle + 1, text, cell.width);
      }
 -    m_dwTextColor = 0xFFFFFFFF;
      const bool pages = m_Count > RowsPerPage;
@@ -1829,7 +1853,9 @@ index 7db36ff..9992050 100644
 +    const auto button = [&](int x, int width, const char* text, PanelStyle::Look look) {
 +        PanelStyle::Button(left + x + 2, (float)footer, (float)width - 4, (float)TouchGrid::Footer - 8, look);
 +        m_dwTextColor = PanelStyle::Gold;
-+        Text(x, footer + 11, text, width);
++        PanelStyle::Letters(true);
++        PanelStyle::Label(left + x + 2, (float)footer, (float)width - 4, (float)TouchGrid::Footer - 8, text);
++        PanelStyle::Letters(false);
 +    };
 +    button(pages ? grid.x + third : grid.x, pages ? third : grid.Width(), GlobalText[247], PanelStyle::Look::Go);
 +    if (pages && m_Page > 0) button(grid.x, third, gClientText.Get(ClientTextId::PagePrevious), PanelStyle::Look::Plain);
@@ -1838,7 +1864,7 @@ index 7db36ff..9992050 100644
  }
  
  void CMoveList::Render()
-@@ -303,10 +310,10 @@ void CMoveList::Render()
+@@ -303,10 +318,10 @@ void CMoveList::Render()
          Gfx::Color4f(1, 1, 1, 1);
          return;
      }
@@ -1852,7 +1878,7 @@ index 7db36ff..9992050 100644
      Text(Layout::MapX, Layout::HeaderY, gClientText.Get(ClientTextId::MoveMap), Layout::MapWidth);
      Text(Layout::LevelX, Layout::HeaderY, GlobalText[161], Layout::LevelWidth);
      Text(Layout::ZenX, Layout::HeaderY, GlobalText[100], Layout::ZenWidth);
-@@ -317,9 +324,9 @@ void CMoveList::Render()
+@@ -317,9 +332,9 @@ void CMoveList::Render()
          const auto& map = m_Maps[m_Page * RowsPerPage + i];
          const int y = Layout::RowsY + i * Layout::RowStep;
          if (Inside(Layout::ContentX, y, Layout::ContentWidth, Layout::RowHeight)) {
@@ -1864,7 +1890,7 @@ index 7db36ff..9992050 100644
          Text(Layout::MapX, y, map.MapName, Layout::MapWidth);
          char text[32];
          const int minLevel = MinLevelFor(map);
-@@ -334,7 +341,7 @@ void CMoveList::Render()
+@@ -334,7 +349,7 @@ void CMoveList::Render()
      const int closeWidth = m_Count > RowsPerPage ? Layout::ButtonWidth : Layout::ContentWidth;
      // Cierre rojo como en el DLL; dejar lugar a los botones si hay paginación.
      const bool closeHover = Inside(closeX, footer, closeWidth, Layout::RowStep);
@@ -1874,7 +1900,7 @@ index 7db36ff..9992050 100644
      if (m_Count > RowsPerPage) {
          if (m_Page > 0) Text(Layout::PreviousX, footer, gClientText.Get(ClientTextId::PagePrevious), Layout::ButtonWidth);
 diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
-index 4c4ce36..a9600fb 100644
+index 4c4ce36..d14a80f 100644
 --- a/client/src/ui/OptionsMenu.cpp
 +++ b/client/src/ui/OptionsMenu.cpp
 @@ -3,6 +3,8 @@
@@ -1906,7 +1932,7 @@ index 4c4ce36..a9600fb 100644
 +    static void Fit(int rows)
 +    {
 +        const bool finger = gWindow.IsTouchHud() && rows > 0;
-+        Width = finger ? 250 : 180;
++        Width = finger ? 320 : 180;
 +        X = 320 - Width / 2;
 +        Step = finger ? (std::min)((std::max)(448 / rows, 27), 46) : 29;
 +        Height = finger ? Step - 5 : 22;
@@ -1920,7 +1946,7 @@ index 4c4ce36..a9600fb 100644
  };
  using Layout = OptionsLayout;
  
-@@ -84,20 +97,16 @@ void COptionsMenu::ConsumeClick() const
+@@ -84,24 +97,21 @@ void COptionsMenu::ConsumeClick() const
      PlayBuffer(25, 0, 0);
  }
  
@@ -1928,7 +1954,7 @@ index 4c4ce36..a9600fb 100644
 -// aditiva en (0.8, 0.6, 0.4).  Los títulos usan ese color sin hover.
 +// One row in the common look of the windows; counts the rows of the page, by
 +// which the next frame places them (s_Lowest).
-+namespace { float s_Lowest = 0; }
++namespace { float s_Lowest = 0; bool s_Big = false, s_TooLong = false; }
  void COptionsMenu::RenderBox(float x, float y, float width, float height, bool title) const
  {
 -    GL_ResetState();
@@ -1949,7 +1975,12 @@ index 4c4ce36..a9600fb 100644
  }
  
  void COptionsMenu::RenderLabel(float x, float y, float width, const char* text) const
-@@ -154,13 +163,13 @@ void COptionsMenu::RenderLevelBar(float y, const char* label, bool enabled, int
+ {
++    if (s_Big && !PanelStyle::Fits(width - 6.0f, text)) s_TooLong = true;
+     EnableAlphaTest(true);
+     RenderText((int)x, CenterTextY(text, (int)y + Layout::Height / 2), const_cast<char*>(text),
+                (int)(width * gWindow.GetWidth() / 640), 1, nullptr);
+@@ -154,13 +164,13 @@ void COptionsMenu::RenderLevelBar(float y, const char* label, bool enabled, int
      const float bx = (float)Layout::BarX, by = y + Layout::BarY;
      const float segment = (float)Layout::BarWidth / Layout::Levels;
      EnableAlphaTest(true);
@@ -1966,8 +1997,13 @@ index 4c4ce36..a9600fb 100644
      }
      GL_ResetState();
      BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
-@@ -185,10 +194,19 @@ void COptionsMenu::RenderSelector(float y, const char* text, bool canLeft, bool
-     RenderLabel((float)Layout::X, y, (float)Layout::Width, text);
+@@ -182,13 +192,23 @@ int COptionsMenu::LevelBarHit(int y) const
+ void COptionsMenu::RenderSelector(float y, const char* text, bool canLeft, bool canRight) const
+ {
+     RenderBox((float)Layout::X, y, (float)Layout::Width, (float)Layout::Height);
+-    RenderLabel((float)Layout::X, y, (float)Layout::Width, text);
++    // Between the arrows, a square at each side.
++    RenderLabel((float)(Layout::X + Layout::Height), y, (float)(Layout::Width - 2 * Layout::Height), text);
      const float size = (float)Layout::Height;
      auto arrow = [&](float x, bool mirrored) {
 -        const int tex = !Inside((int)x, (int)y, Layout::Height, Layout::Height) ? 0xFE
@@ -1990,7 +2026,7 @@ index 4c4ce36..a9600fb 100644
      };
      if (canLeft) arrow((float)Layout::X, false);
      if (canRight) arrow((float)(Layout::X + Layout::Width - Layout::Height), true);
-@@ -220,10 +238,10 @@ void COptionsMenu::RenderMusicControls(float y) const
+@@ -220,10 +240,10 @@ void COptionsMenu::RenderMusicControls(float y) const
      const float ix = x + (width - icon) / 2.0f, iy = y + (Layout::Height - icon) / 2.0f;
      EnableAlphaTest(true);
      if (gSound.IsMusicStoppedByUser()) {
@@ -2003,33 +2039,38 @@ index 4c4ce36..a9600fb 100644
          GL_DrawRect(ix, iy, icon, icon);
      }
      GL_ResetState();
-@@ -249,6 +267,12 @@ void COptionsMenu::Render()
+@@ -249,6 +269,16 @@ void COptionsMenu::Render()
      const DWORD color = m_dwTextColor, back = m_dwBackColor;
      m_dwTextColor = 0xFFFFFFFFu;
      m_dwBackColor = 0;
-+    // The page as it was drawn last says how many rows it has.
-+    static int rows = 0, page = -1;
-+    if (page != (int)m_Page) { page = (int)m_Page; rows = 0; }
++    // The page as it was drawn last says how many rows it has; before that a guess.
++    static int known[16] = {}, page = -1;
++    int& rows = known[(int)m_Page & 15];
++    if (!rows) rows = m_Page == PAGE_MAIN ? 5 : 10;
++    if (page != (int)m_Page) { page = (int)m_Page; s_TooLong = false; }
 +    Layout::Fit(rows);
-+    if (rows) PanelStyle::Window((float)Layout::X - 10, (float)Layout::Y - 10, (float)Layout::Width + 20, (float)(rows * Layout::Step - (Layout::Step - Layout::Height) + 20));
++    PanelStyle::Window((float)Layout::X - 10, (float)Layout::Y - 10, (float)Layout::Width + 20, (float)(rows * Layout::Step - (Layout::Step - Layout::Height) + 20));
 +    s_Lowest = 0;
++    s_Big = gWindow.IsTouchHud() && !s_TooLong;
++    PanelStyle::Letters(s_Big);
      switch (m_Page) {
      case PAGE_GENERAL: RenderGeneral(); break;
      case PAGE_ANTILAG: RenderAntilag(); break;
-@@ -262,6 +286,7 @@ void COptionsMenu::Render()
+@@ -262,6 +292,8 @@ void COptionsMenu::Render()
      case PAGE_ANTILAG_INTERFACE: RenderAntilagGroup(); break;
      default:           RenderMain(); break;
      }
++    PanelStyle::Letters(false);
 +    rows = (int)((s_Lowest - Layout::Y) / Layout::Step + 0.5f) + 1;
      m_dwTextColor = color;
      m_dwBackColor = back;
  }
 diff --git a/client/src/ui/PanelStyle.cpp b/client/src/ui/PanelStyle.cpp
 new file mode 100644
-index 0000000..1dbb185
+index 0000000..1c86182
 --- /dev/null
 +++ b/client/src/ui/PanelStyle.cpp
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,122 @@
 +#include "ui/PanelStyle.h"
 +#include "functions.h"
 +#include "globals.h"
@@ -2099,6 +2140,18 @@ index 0000000..1dbb185
 +    End();
 +}
 +
++void Letters(bool big)
++{
++    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(big ? FONT_BIG : FONT_NORMAL));
++}
++
++bool Fits(float width, const char* text)
++{
++    SIZE size = {};
++    gFont.MeasureText(gFont.GetTextDC(), text, Platform::TextLength(text), &size);
++    return size.cx * 640.0f / gWindow.GetWidth() <= width;
++}
++
 +void Label(float x, float y, float w, float h, const char* text)
 +{
 +    SIZE size = {};
@@ -2142,10 +2195,10 @@ index 0000000..1dbb185
 +}
 diff --git a/client/src/ui/PanelStyle.h b/client/src/ui/PanelStyle.h
 new file mode 100644
-index 0000000..7544ab0
+index 0000000..5202068
 --- /dev/null
 +++ b/client/src/ui/PanelStyle.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,18 @@
 +#pragma once
 +#include "stdafx.h"
 +
@@ -2155,6 +2208,9 @@ index 0000000..7544ab0
 +enum class Look { Plain, Chosen, Go, Off, Title };
 +void Window(float x, float y, float width, float height);
 +void Button(float x, float y, float width, float height, Look look = Look::Plain);
++// On a phone the words of a window are in the big letters, if all of them fit.
++void Letters(bool big);
++bool Fits(float width, const char* text);           // with the letters chosen last
 +void Label(float x, float y, float width, float height, const char* text);    // in the middle, both ways
 +// Words that do not fit the width go on in the next line; the y below the last one comes back.
 +int Wrap(int x, int y, int width, int step, const char* text);
@@ -2201,7 +2257,7 @@ index 61488eb..f00d9a6 100644
                      MouseLButtonPush = 0;  // consume click
  
 diff --git a/client/src/ui/UI_StatsPanel.cpp b/client/src/ui/UI_StatsPanel.cpp
-index f9f6584..9d4fc22 100644
+index f9f6584..cc93fe2 100644
 --- a/client/src/ui/UI_StatsPanel.cpp
 +++ b/client/src/ui/UI_StatsPanel.cpp
 @@ -7,6 +7,8 @@
@@ -2213,7 +2269,7 @@ index f9f6584..9d4fc22 100644
  #include "ui/ChaosStation.h"
  
  /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
-@@ -50,90 +52,22 @@ int RenderErrorMessage(void)
+@@ -50,90 +52,27 @@ int RenderErrorMessage(void)
    m_dwTextColor = 0xffffffff;
    if (ErrorMessage != MESSAGE_NONE) {
      if (ErrorMessage == MESSAGE_LOG_OUT) {
@@ -2229,6 +2285,10 @@ index f9f6584..9d4fc22 100644
 +      namespace Menu = GameMenuLayout;
 +      const int left = Menu::Left(), width = Menu::Width(), height = Menu::Height();
 +      const DWORD color = m_dwTextColor;
++      bool big = Menu::Large();
++      PanelStyle::Letters(big);
++      for (int i = 0; i < count; ++i) big = big && PanelStyle::Fits((float)width - 12, (const char*)GlobalText[texts[i]]);
++      PanelStyle::Letters(big);
 +      PanelStyle::Window((float)left - 12, (float)Menu::Top() - 12, (float)width + 24, (float)((count - 1) * Menu::Step() + height + 24));
 +      for (int i = 0; i < count; ++i) {
 +        const bool over = Menu::Hit(i, (int)MouseX, (int)MouseY);
@@ -2316,6 +2376,7 @@ index f9f6584..9d4fc22 100644
 -      UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),uVar10,
 -                   (LPCSTR)GlobalText[384],(LPSIZE)0x0,'\0',0);
 +      m_dwTextColor = color;
++      PanelStyle::Letters(false);
      }
      else if (ErrorMessage == MESSAGE_OPTIONS) {
        // DESVIACION (DLL OptionsMenu, hook 0x0051B3CA): menú de opciones expandido
