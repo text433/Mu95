@@ -1,4 +1,4 @@
-"""nokaltis.py <Content> <out Content>: the dead trees of Lorencia (Tree03, Tree04, Tree05).
+"""nokaltis.py <Content> <out Content>: the dead trees of Lorencia (Tree03, Tree04, Tree05) and of Noria (Object25, Object29, Object30).
 
 The trunk and the boughs keep the line of the old model, but they are round and knotty, not five-sided,
 and every bare bough now ends in fine twigs.  Places, sizes and the game's own bark stay.
@@ -11,6 +11,7 @@ import bmd, detail
 from celms import Skin
 from ozols import MAP, find
 unit = detail.unit
+place = lambda name: os.path.join('map', '03-Noria', 'objects') if name.startswith('Object') else MAP
 
 
 def rounded(P, T, F, bark, light=None):
@@ -40,21 +41,39 @@ def rounded(P, T, F, bark, light=None):
 
 
 def make(content, name):
-    m = bmd.load(find(os.path.join(content, MAP), name + '.bmd')); return m, *wood(m.meshes[0], np.array(detail.pose(m)[0]), name)
+    m = bmd.load(find(os.path.join(content, place(name)), name + '.bmd')); return m, *wood(m.meshes[0], np.array(detail.pose(m)[0]), name)
+
+
+def pointed(P, F, short=24):
+    """Boughs that were sawn off flat run out to a point, where the twigs can start."""
+    key = {}; same = [key.setdefault(tuple(np.round(p, 1)), len(key)) for p in P]; at = {k: P[i] for i, k in enumerate(same)}; near = {k: set() for k in at}
+    for v, _ in F:
+        for a in v: near[same[a]].update(same[b] for b in v if same[b] != same[a])
+    todo, move = set(at), {}
+    while todo:
+        k = todo.pop(); ring = {k}; stack = [k]
+        while stack:
+            a = stack.pop(); new = {b for b in near[a] if b not in ring and np.linalg.norm(at[a] - at[b]) < short}; ring |= new; stack += new
+        todo -= ring; out = set().union(*(near[a] for a in ring)) - ring; c = np.mean([at[a] for a in ring], 0); r = max(np.linalg.norm(at[a] - c) for a in ring)
+        if not 3 <= len(ring) <= 9 or not out or r > short: continue
+        d = c - np.array([at[a] for a in out]); way = (d / np.linalg.norm(d, axis=1)[:, None]).mean(0)
+        if np.linalg.norm(way) > .9: move.update({a: c + unit(way) * r * 2 for a in ring})
+    return np.array([move.get(k, p) for k, p in zip(same, P)]), [(v, t) for v, t in F if len({(same[a] if same[a] not in move else tuple(move[same[a]])) for a in v}) == 3], len(set(map(tuple, move.values())))
 
 
 def wood(q, B, name, boughs=14):
     """The trunk and its boughs: one mesh on one bone."""
     rg = np.random.default_rng(sum(map(ord, name)))
     P = np.array([B[:3] @ [*v[2:5], 1] for v in q.v]); T = np.array([t[:2] for t in q.t], float); F = [(f[0][:3], f[2][:3]) for f in q.f]
+    if name.startswith('Object'): P, F, _ = pointed(P, F)
     V, N, X, faces, same, out_ = rounded(P, T, F, 1.1, [(v, B[:3, :3] @ q.n[n][2:5]) for f in q.f for v, n in zip(f[0][:3], f[1][:3])])
     near = {}
     for v, _ in F:
         for k in range(3): near.setdefault(int(same[v[k]]), set()).update(int(same[w]) for w in v)
-    place = {int(s): p for s, p in zip(same, P)}; tips = []
+    place = {int(s): p for s, p in zip(same, P)}; tips = []; low = min(p[2] for p in P); low = low if low < -100 else 0           # a tree that lies down
     for k, others in near.items():
         d = np.array([place[k] - place[o] for o in others if o != k]); l = np.linalg.norm(d, axis=1); way = (d / l[:, None]).mean(0)
-        if np.linalg.norm(way) > .93 and l.min() > 12 and place[k][2] > 40: tips.append((place[k], place[k] - d.mean(0), np.mean([np.linalg.norm(x - x @ unit(way) * unit(way)) for x in d])))
+        if np.linalg.norm(way) > .93 and l.min() > 12 and place[k][2] > low + 40: tips.append((place[k], place[k] - d.mean(0), np.mean([np.linalg.norm(x - x @ unit(way) * unit(way)) for x in d])))
     skin = Skin(q, B); k = [skin.point(p, n, t) for p, n, t in zip(V, N, X)]
     for f in faces: skin.face(*(k[i] for i in f))
     count = 0
@@ -71,7 +90,7 @@ def wood(q, B, name, boughs=14):
         for i in range(num):
             f = .22 + .66 * (i + rg.uniform(.1, .9)) / num; a = turn + i * 2.4; away = w * np.cos(a) + w2 * np.sin(a)
             twig(root + d * L * f, unit(d + away * rg.uniform(.6, 1.) + np.array([0, 0, rg.uniform(0, .35)])), away, np.clip(L * rg.uniform(.5, .8) * (1.25 - f), 14, 62 + 6 * max(thick - 4, 0)), np.clip(thick * (1 - f) * .68, .9, max(2.6, thick * .5)))       # thick ends fork, so that they are not horns
-    ends = np.array([t[0] for t in tips]); crown = [k for k in near if place[k][2] > max(p[2] for p in P) * .36 and np.linalg.norm(ends - place[k], axis=1).min() > 30]; rg.shuffle(crown); used = []
+    ends = np.array([t[0] for t in tips]).reshape(-1, 3); crown = [k for k in near if place[k][2] > low + (max(p[2] for p in P) - low) * .36 and np.linalg.norm(ends - place[k], axis=1).min(initial=99) > 30]; rg.shuffle(crown); used = []
     for k in crown:                                         # boughs that grow out of the thick limbs
         p = place[k]; n = out_[k]
         if len(used) >= boughs or n[2] < -.25 or any(np.linalg.norm(p - o) < 34 for o in used): continue
@@ -80,6 +99,7 @@ def wood(q, B, name, boughs=14):
 
 
 if __name__ == '__main__':
-    content, out = sys.argv[1:3]; folder = os.path.join(out, MAP); os.makedirs(folder, exist_ok=True)
-    for name in sys.argv[3:] or ('Tree03', 'Tree04', 'Tree05'):
+    content, out = sys.argv[1:3]
+    for name in sys.argv[3:] or ('Tree03', 'Tree04', 'Tree05', 'Object25', 'Object29', 'Object30'):
+        folder = os.path.join(out, place(name)); os.makedirs(folder, exist_ok=True)
         m, tips, twigs = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes], 'ends', tips, 'twigs', twigs)

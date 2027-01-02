@@ -76,7 +76,7 @@ def reeds(m, tone):
         ids = sorted({i for f in faces for i in f[0]}, key=lambda i: P[i][2]); foot, tip = P[ids[0]], P[ids[-1]]; d = unit(tip - foot); long = np.linalg.norm(tip - foot); side = np.array([P[i] - foot - d * ((P[i] - foot) @ d) for i in ids[1:-1]]); wide = np.linalg.norm(side, axis=1).max(); low = np.mean([(P[i] - foot) @ d for i in ids[1:5]]) / long; bone = q.v[ids[len(ids) // 2]][0]; gone += faces
         e = unit(side[0]); g = np.cross(d, e); ang = np.linspace(0, 2 * np.pi, 9); r = np.array([e * np.cos(a) + g * np.sin(a) for a in ang]); prof = ((0, .10, -1), (low * .35, .38, -.5), (low * .72, .80, -.35), (low * 1.05, 1.0, -.05), (.62, 1.05, 0), (.84, 1.0, .1), (.94, .80, .7), (.985, .42, 1.5), (1.0, .05, 3))
         heads.rings([foot + d * long * h + r * wide * w for h, w, _ in prof], [r + d * s for _, _, s in prof], [[(i / 8 * 2, 1 - .996 * h - .002) for i in range(9)] for h, _, _ in prof], [bone] * len(prof))
-    keep = {id(f) for f in gone}; q.f = [f for f in q.f if id(f) not in keep]; h = copy.copy(q); heads.into(h, 'ownnoriareed.jpg'); m.meshes.append(h); return m
+    keep = {id(f) for f in gone}; q.f = [f for f in q.f if id(f) not in keep]; h = copy.copy(q); heads.into(h, 'ownnoriareed.jpg'); h.tex = len(m.meshes); m.meshes.append(h); return m
 
 
 def reed_picture(o):
