@@ -1399,7 +1399,7 @@ index f991357..d777396 100644
      X(void, Weather, (const float* params), (params)) \
      X(void, MapObjects, (bool active), (active)) \
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 7710cae..42256a0 100644
+index 7710cae..8d5e5ae 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -43,7 +43,7 @@ struct Uniforms {
@@ -1513,7 +1513,20 @@ index 7710cae..42256a0 100644
      out.position = shadow.lightViewProj * vec4f(worldOf(vec4f(p, 1.0)), 1.0);
      out.color = clamp(skinTable[skinRow].color, vec4f(0.0), vec4f(1.0));
      var uvs = skinTable[skinRow].uv;
-@@ -366,6 +413,13 @@ fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, gr
+@@ -336,8 +383,10 @@ fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover
+     let lies = smoothstep(0.0, 0.3, min(cover, 1.0) * 1.35 - patches - level * 0.35);
+     let faces = max(smoothstep(0.3, 0.7, up + (patches - 0.5) * 0.5), clamp(cover - 1.0, 0.0, 1.0) * 0.8);
+     let shine = 0.12 + 0.92 * dot(light, vec3f(0.299, 0.587, 0.114));
+-    let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2);
+-    return mix(c, snow, lies * faces * 0.94);
++    // Trees and plants (more than 100 percent): it lies on the needles and leaves, and the dark between them stays dark.
++    let leaf = select(1.0, smoothstep(0.02, 0.21, level), cover > 1.0);
++    let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2) * (0.66 + 0.34 * leaf);
++    return mix(c, snow, lies * faces * 0.94 * (0.38 + 0.62 * leaf));
+ }
+ // Rings of the raindrops: in every cell one drop after the other, each at a place of its own.
+ fn dropRings(p: vec2f, time: f32) -> vec2f {
+@@ -366,6 +415,13 @@ fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, gr
          let k = 1.0 + shadow.toSun.w * (dot(bent, shadow.toSun.xyz) - dot(n, shadow.toSun.xyz));
          c *= clamp(k, 0.65, 1.4);
      }
@@ -1527,7 +1540,7 @@ index 7710cae..42256a0 100644
      c *= shadow.skyLight.rgb * in.cloud;
      var out = Sunlit(c, n, 0.0);
      if (sheltered) { return out; }
-@@ -571,7 +625,7 @@ struct Uniforms {
+@@ -571,7 +627,7 @@ struct Uniforms {
      int32_t flags[4];
      float params[4];
      float fogColor[4];
@@ -1536,7 +1549,7 @@ index 7710cae..42256a0 100644
  };
  struct Skin {
      int32_t paletteBase; uint32_t flags; float shine, relief;
-@@ -587,6 +641,7 @@ struct ShadowUniform {
+@@ -587,6 +643,7 @@ struct ShadowUniform {
      float lightGrid[4];
      uint32_t lightCells[256][2];
      float skyLight[4], toSun[4], weather[4], clouds[4];   // Gfx::Weather
@@ -1544,7 +1557,7 @@ index 7710cae..42256a0 100644
  };
  constexpr uint32_t ShadowSize = ShadowLight::Size;
  constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
-@@ -772,6 +827,7 @@ struct State {
+@@ -772,6 +829,7 @@ struct State {
      bool shadowScene = false, shadowFrame = false, shadowCasting = true;
      bool mapObjects = false;   // ver Gfx::SetMapObjects
      int snowCover = 0;         // see Gfx::SetSnowCover
@@ -1552,7 +1565,7 @@ index 7710cae..42256a0 100644
      bool sheltered = false;    // see Gfx::SetSheltered
      float shadowStrength = 0.5f;
      ShadowUniform shadow{};
-@@ -794,9 +850,9 @@ struct State {
+@@ -794,9 +852,9 @@ struct State {
          // sol + lluvia, color del sol + tiempo.
          float sky0[4], sky1[4], sun[4], sunColor[4];
          // Gfx::Weather, see the shader.
@@ -1564,7 +1577,7 @@ index 7710cae..42256a0 100644
      } atmosphere{};
      float postFx[12]{};      // efectos de cámara del próximo PostProcess
      int atmosphereViewport[4]{};
-@@ -1187,8 +1243,8 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+@@ -1187,8 +1245,8 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
      return pipeline;
  }
  
@@ -1575,7 +1588,7 @@ index 7710cae..42256a0 100644
  int SnowIn(int receives) { return (receives & (SheltersBit - 1)) >> 2; }
  int Receives() {
      const auto& state = RenderState::Get();
-@@ -1198,7 +1254,10 @@ int Receives() {
+@@ -1198,7 +1256,10 @@ int Receives() {
      // aditivo). Los efectos semitransparentes no: son quads que ya brillan
      // solos, y con luz encima se les ve el borde del quad.
      const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
@@ -1587,7 +1600,7 @@ index 7710cae..42256a0 100644
  }
  // Bicúbico sólo en lo 3D (depth test).
  bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
-@@ -1220,6 +1279,7 @@ uint32_t UniformOffset() {
+@@ -1220,6 +1281,7 @@ uint32_t UniformOffset() {
      u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
      u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
      std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
@@ -1595,7 +1608,7 @@ index 7710cae..42256a0 100644
      u.extra[2] = receives & SheltersBit ? 1 : 0;
      u.extra[3] = SnowIn(receives);
      // Set anew, but to the same: the draw can go on in the one before.
-@@ -2051,8 +2111,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+@@ -2051,8 +2113,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
                      sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f,
                      // Weather (Gfx::Weather): what falls around focus (w = 1 rain, 2 snow, 3 sand) and how
                      // much of it, wind; color of the light + strength of the rays; mist, overcast, night,
@@ -1606,7 +1619,7 @@ index 7710cae..42256a0 100644
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -2157,23 +2217,6 @@ fn distanceAt(p: vec2i) -> f32 {
+@@ -2157,23 +2219,6 @@ fn distanceAt(p: vec2i) -> f32 {
      }
      return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
  }
@@ -1630,7 +1643,7 @@ index 7710cae..42256a0 100644
  // Mist that lies low and drifts, and the rays of the low sun through it.
  @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
      let world = worldAt(position, textureLoad(depth, vec2i(position.xy), 0));
-@@ -2201,8 +2244,7 @@ fn puffs(world: vec3f) -> f32 {
+@@ -2201,8 +2246,7 @@ fn puffs(world: vec3f) -> f32 {
      let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
      let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
      let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
@@ -1640,7 +1653,7 @@ index 7710cae..42256a0 100644
  }
  // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
  // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
-@@ -3883,7 +3925,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3883,7 +3927,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
      g.atmosphere.sky0[3] = 0.0f;
@@ -1649,7 +1662,7 @@ index 7710cae..42256a0 100644
      g.shadow.skyLight[3] = 0.0f;
      // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
      g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
-@@ -4015,8 +4057,6 @@ void Weather(const float* params) {
+@@ -4015,8 +4059,6 @@ void Weather(const float* params) {
      g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
      g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
      std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
@@ -1658,7 +1671,7 @@ index 7710cae..42256a0 100644
  }
  void Sky(const float* params) {
      if (!g.ready || !g.shadowScene) return;
-@@ -4032,6 +4072,8 @@ void PostEffects(const float* params) {
+@@ -4032,6 +4074,8 @@ void PostEffects(const float* params) {
  void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
  void MapObjects(bool active) { g.mapObjects = active; }
  void SnowCover(int percent) { g.snowCover = percent; }
