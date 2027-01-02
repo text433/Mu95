@@ -635,7 +635,7 @@ index a9fe80e..e4f934c 100644
  
 diff --git a/client/src/render/Breeze.cpp b/client/src/render/Breeze.cpp
 new file mode 100644
-index 0000000..e7f2569
+index 0000000..232040c
 --- /dev/null
 +++ b/client/src/render/Breeze.cpp
 @@ -0,0 +1,61 @@
@@ -656,7 +656,7 @@ index 0000000..e7f2569
 +    {MAP_LORENCIA, 0, 12, Sway::Tree}, {MAP_LORENCIA, 20, 27, Sway::Bush},
 +    {MAP_LORENCIA, 72, 72, Sway::Cloth}, {MAP_LORENCIA, 74, 74, Sway::Cloth},
 +    {MAP_DEVIAS, 0, 0, Sway::Tree}, {MAP_DEVIAS, 75, 75, Sway::Tree}, {MAP_DEVIAS, 83, 85, Sway::Cloth},
-+    {MAP_NORIA, 0, 0, Sway::Bush}, {MAP_NORIA, 4, 6, Sway::Bush}, {MAP_NORIA, 26, 26, Sway::Bush},
++    {MAP_NORIA, 0, 0, Sway::Bush}, {MAP_NORIA, 4, 7, Sway::Bush}, {MAP_NORIA, 26, 26, Sway::Bush},
 +    {MAP_NORIA, 27, 27, Sway::Tree}, {MAP_NORIA, 34, 34, Sway::Bush},
 +    {MAP_ARENA, 31, 36, Sway::Bush}, {MAP_TARKAN, 15, 19, Sway::Bush},
 +};
