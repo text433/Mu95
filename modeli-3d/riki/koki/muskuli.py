@@ -22,8 +22,8 @@ def relief(im, fine, broad, gain):
     return np.tanh((wide(fine) - wide(broad)) / gain)
 
 
-def swell(q, B, H, deep, limit, times, soft=(), sharp=.35, flat=None, tile=False):
-    """Cuts the edges longer than limit (on one bone, or between the bones of `soft`) and moves the points along their normals by deep * H; flat: an edge where H is smaller stays whole; tile: the picture repeats."""
+def swell(q, B, H, deep, limit, times, soft=(), sharp=.35, flat=None, tile=False, where=None):
+    """Cuts the edges longer than limit (on one bone, or between the bones of `soft`) and moves the points along their normals by deep * H; flat: an edge where H is smaller stays whole; tile: the picture repeats; where: a share of the depth for places."""
     h, w = H.shape
     def at(t): t = t % 1 if tile else t; x, y = np.clip(t[0] * w - .5, 0, w - 1.001), np.clip(t[1] * h - .5, 0, h - 1.001); a, b = int(x), int(y); f, g = x - a, y - b; return (H[b, a] * (1 - f) + H[b, a + 1] * f) * (1 - g) + (H[b + 1, a] * (1 - f) + H[b + 1, a + 1] * f) * g
     P, bone, known, faces = [], [], {}, []
@@ -62,7 +62,9 @@ def swell(q, B, H, deep, limit, times, soft=(), sharp=.35, flat=None, tile=False
     _, N = normals(); z, k = np.zeros(len(spots)), np.zeros(len(spots))
     for v, t, _ in faces:
         for i, x in zip(v, t): z[spot[i]] += at(x); k[spot[i]] += 1
-    z /= np.maximum(k, 1); D = {}; [D.setdefault(s, []).append(deep.get(b, deep[None])) for s, b in zip(spot, bone)]; Q = Q + np.array([N[s] * min(D[s]) * z[s] for s in spot]); F, N = normals(); near = [[] for _ in spots]
+    z /= np.maximum(k, 1); D = {}
+    if where is not None: z *= where(np.array([P[spot.index(s)] for s in range(len(spots))]))
+    [D.setdefault(s, []).append(deep.get(b, deep[None])) for s, b in zip(spot, bone)]; Q = Q + np.array([N[s] * min(D[s]) * z[s] for s in spot]); F, N = normals(); near = [[] for _ in spots]
     for j, (v, *_) in enumerate(faces): [near[spot[i]].append(j) for i in v]
     q.v, q.n, q.t, q.f, seen = [], [], [], [], {}; U = [unit(f + 1e-9) for f in F]
     for j, (v, t, s) in enumerate(faces):

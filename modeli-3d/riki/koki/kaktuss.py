@@ -48,10 +48,24 @@ def spines(q, B, H, im, size, rg):
     return made
 
 
+def along(q, B, wide):
+    """The share of the depth for a place: 1 where the ribs of the picture run along the stem, 0 where they go round it, as on some arms."""
+    P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); mid, nrm, way = [], [], []
+    for f in q.f:
+        p, t = P[list(f[0][:3])], np.array([q.t[i][:2] for i in f[2][:3]]); D = np.array([t[1] - t[0], t[2] - t[0]]); n = np.cross(p[1] - p[0], p[2] - p[0])
+        if abs(np.linalg.det(D)) < 1e-9 or np.linalg.norm(n) < 1e-4: continue
+        mid.append(p.mean(0)); nrm.append(unit(n) * np.linalg.norm(n) ** .5); way.append(unit(np.linalg.solve(D, np.array([p[1] - p[0], p[2] - p[0]]))[1]))
+    mid, nrm, way = map(np.array, (mid, nrm, way)); share = []
+    for p, d in zip(mid, way): near = np.linalg.norm(mid - p, axis=1) < wide; s, V = np.linalg.svd(nrm[near], full_matrices=False)[1:]; x = abs(V[-1] @ d) if near.sum() > 4 else 0; share.append(np.clip((x - .72) / .2, 0, 1))
+    share = np.array(share)
+    def where(at): w = np.exp(-(np.linalg.norm(at[:, None] - mid[None], axis=2) / (wide * .3)) ** 2) + 1e-9; return (w * share).sum(1) / w.sum(1)
+    return where
+
+
 def make(content, name):
     m = bmd.load(find(os.path.join(content, PLACE), name + '.bmd')); detail.refine(m); B = [np.array(b) for b in detail.pose(m)]; rg = np.random.default_rng(int(name[-2:]))
     for q in m.meshes:
-        q.v, q.n, q.t, q.f = list(q.v), list(q.n), list(q.t), list(q.f); im = mufiles.read(find(os.path.join(content, PLACE), q.file.rsplit('.', 1)[0] + '.OZJ')).convert('RGB'); H = ribs(im); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); high = np.ptp(P[:, 2]); swell(q, B, H, {None: 2.6 if high > 130 else 1.9}, 8. if high > 200 else 6.5 if high > 130 else 5., 4); body = len(q.f); made = spines(q, B, H, im, 5.2 if high > 130 else 4.2, rg); weld(q); print(name, q.file, body, 'faces', made, 'bundles')
+        q.v, q.n, q.t, q.f = list(q.v), list(q.n), list(q.t), list(q.f); im = mufiles.read(find(os.path.join(content, PLACE), q.file.rsplit('.', 1)[0] + '.OZJ')).convert('RGB'); H = ribs(im); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); high = np.ptp(P[:, 2]); swell(q, B, H, {None: 2.3 if high > 130 else 1.7}, 8. if high > 200 else 6.5 if high > 130 else 5., 4, where=along(q, B, 24. if high > 130 else 17.)); body = len(q.f); made = spines(q, B, H, im, 5.2 if high > 130 else 4.2, rg); weld(q); print(name, q.file, body, 'faces', made, 'bundles')
     return m
 
 
