@@ -879,7 +879,7 @@ index cb3307e..beec433 100644
          // La base es la del registro: IDA `RenderParty` (0x4EF160 L435) usa
          // `v4 = 36 * row + Party`:
 diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
-index 74b340f..008fa09 100644
+index 74b340f..f9be5af 100644
 --- a/client/src/render/Render_Frame.cpp
 +++ b/client/src/render/Render_Frame.cpp
 @@ -207,6 +207,7 @@
@@ -896,7 +896,8 @@ index 74b340f..008fa09 100644
          look.shafts = gUserSettings.GetEconomy() >= 2 ? 0.0f : weather.shafts;
 -        look.puffs = gUserSettings.GetEconomy() >= 1 ? 0.0f : weather.puffs;
          look.mist = weather.mist; look.overcast = weather.overcast;
-         look.corners = corners ? 0.75f : 0.0f;
+-        look.corners = corners ? 0.75f : 0.0f;
++        look.corners = corners ? 0.55f : 0.0f;
          Gfx::Weather(look);
 +        Breeze::Update(worldId, effectTime);
      }
@@ -1411,7 +1412,7 @@ index f991357..d777396 100644
      X(void, Weather, (const float* params), (params)) \
      X(void, MapObjects, (bool active), (active)) \
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 7710cae..8d5e5ae 100644
+index 7710cae..834f3ff 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -43,7 +43,7 @@ struct Uniforms {
@@ -1631,10 +1632,30 @@ index 7710cae..8d5e5ae 100644
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -2157,23 +2219,6 @@ fn distanceAt(p: vec2i) -> f32 {
+@@ -2145,34 +2207,20 @@ fn distanceAt(p: vec2i) -> f32 {
+ @fragment fn fs_corners(@builtin(position) position: vec4f) -> @location(0) vec4f {
+     let p = vec2i(position.xy);
+     let here = distanceAt(p);
+-    let reach = clamp(a.lens.z / here, 2.0, 60.0);     // pixels of 26 units at this distance
++    let reach = clamp(a.lens.z / here, 2.0, 48.0);     // pixels of 26 units at this distance
+     var dark = 0.0;
+-    for (var i = 0; i < 6; i++) {
+-        let angle = f32(i) * 0.5236 + 0.2;
+-        let o = vec2i(round(vec2f(cos(angle), sin(angle)) * reach * select(1.0, 0.5, (i & 1) == 1)));
++    for (var i = 0; i < 8; i++) {
++        // Eight ways, every one of another length: a thin thing leaves no row of copies beside it.
++        let angle = f32(i) * 0.3927 + 0.2;
++        let o = vec2i(round(vec2f(cos(angle), sin(angle)) * reach * (0.25 + 0.75 * fract(f32(i) * 0.618 + 0.3))));
+         let nearer = vec2f(here - distanceAt(p + o), here - distanceAt(p - o));
+         // Beyond some 60 units it is another thing in front, not a corner.
+         let counts = smoothstep(vec2f(70.0), vec2f(25.0), abs(nearer));
+-        dark += clamp((nearer.x * counts.x + nearer.y * counts.y - 2.5) / 22.0, 0.0, 1.0);
++        // And then its opposite says nothing either: at the edge of a slope only the nearer half
++        // would be left, which drew a dark line around every blade of grass.
++        dark += clamp(((nearer.x + nearer.y) * min(counts.x, counts.y) - 2.5) / 22.0, 0.0, 1.0);
      }
-     return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
- }
+-    return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
+-}
 -// The clouds themselves, those whose shadows go over the ground (cloudLight): a thin layer that the
 -// sight goes through on its way down. The dragons of the invasions fly 300 above the hero, this is
 -// well above them, so it passes over them. Faint, and the hero and what is next to them stay clear.
@@ -1651,11 +1672,11 @@ index 7710cae..8d5e5ae 100644
 -    let small = noise2(g / 150.0) * 0.55 + noise2(g / 62.0 + 3.1) * 0.3 + noise2(g / 27.0 + 8.3) * 0.15;
 -    return a.clouds.z * big * smoothstep(0.38, 0.80, small) * clear * 0.42 *
 -        smoothstep(0.0, 120.0, above) * smoothstep(0.0, 60.0, height - world.z);
--}
++    return vec4f(vec3f(1.0 - dark / 8.0 * a.air.w), 1.0);
+ }
  // Mist that lies low and drifts, and the rays of the low sun through it.
  @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
-     let world = worldAt(position, textureLoad(depth, vec2i(position.xy), 0));
-@@ -2201,8 +2246,7 @@ fn puffs(world: vec3f) -> f32 {
+@@ -2201,8 +2249,7 @@ fn puffs(world: vec3f) -> f32 {
      let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
      let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
      let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
@@ -1665,7 +1686,7 @@ index 7710cae..8d5e5ae 100644
  }
  // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
  // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
-@@ -3883,7 +3927,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3883,7 +3930,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
      g.atmosphere.sky0[3] = 0.0f;
@@ -1674,7 +1695,16 @@ index 7710cae..8d5e5ae 100644
      g.shadow.skyLight[3] = 0.0f;
      // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
      g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
-@@ -4015,8 +4059,6 @@ void Weather(const float* params) {
+@@ -3897,7 +3944,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     std::memcpy(g.atmosphere.viewProj, viewProj, sizeof(viewProj));
+     {
+         const float* projection = RenderState::Top(Gfx::Matrix::Projection);
+-        g.atmosphere.lens[0] = projection[10]; g.atmosphere.lens[1] = -projection[14];
++        g.atmosphere.lens[0] = projection[10]; g.atmosphere.lens[1] = projection[14];   // both negative: distance = [14] / (depth + [10])
+         g.atmosphere.lens[3] = projection[5];
+     }
+     std::memcpy(g.atmosphere.camera, &g.shadow.inverseView[12], 3 * sizeof(float));
+@@ -4015,8 +4062,6 @@ void Weather(const float* params) {
      g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
      g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
      std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
@@ -1683,7 +1713,7 @@ index 7710cae..8d5e5ae 100644
  }
  void Sky(const float* params) {
      if (!g.ready || !g.shadowScene) return;
-@@ -4032,6 +4074,8 @@ void PostEffects(const float* params) {
+@@ -4032,6 +4077,8 @@ void PostEffects(const float* params) {
  void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
  void MapObjects(bool active) { g.mapObjects = active; }
  void SnowCover(int percent) { g.snowCover = percent; }
