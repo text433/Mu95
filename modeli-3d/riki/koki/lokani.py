@@ -134,12 +134,12 @@ class Skin:
         self.P, self.W = np.concatenate([P, P - N * by]), np.concatenate([self.W, self.W]); self.F, self.T, self.N = np.array(faces), np.array(t), np.array(m); self.edge = {}
         return self
 
-    def corners(self, crease):
-        """A normal for every corner; an edge sharper than `crease` degrees stays an edge."""
+    def corners(self, crease, also=()):
+        """A normal for every corner; an edge sharper than `crease` degrees stays an edge, if it is not among those that are `also` soft."""
         P, F = self.P, self.F; g = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); u = unit(g); edge = {}; self.N = np.zeros((len(F), 3, 3)); near = {}
         for j, f in enumerate(F):
             for i in range(3): edge.setdefault(tuple(sorted((f[i], f[(i + 1) % 3]))), []).append(j); near.setdefault(f[i], []).append((j, i))
-        soft = {k: len(v) == 2 and u[v[0]] @ u[v[1]] > np.cos(np.radians(crease)) for k, v in edge.items()}
+        soft = {k: len(v) == 2 and (k in also or u[v[0]] @ u[v[1]] > np.cos(np.radians(crease))) for k, v in edge.items()}
         for p, ring in near.items():
             left = dict(ring)
             while left:
@@ -156,13 +156,17 @@ class Skin:
                 for j, i in group: self.N[j, i] = unit(n)
         self.edge, self.soft = edge, soft
 
+    stiff = False                                            # True: an edge between two bones is never cut, for models that may get no new bones
+
+    def across(self, a, b): return self.stiff and self.W[a].argmax() != self.W[b].argmax()
+
     def cut(self, length, times=3, round_=1.):
         """Halves every edge longer than `length`, `times` times; the new point lies on the curve between the two normals."""
         for _ in range(times):
             P, W, F, T, N = list(self.P), list(self.W), self.F, self.T, self.N; mid, nf, nt, nn, soft = {}, [], [], [], {}
             for (a, b), js in self.edge.items():
                 d = self.P[b] - self.P[a]
-                if np.linalg.norm(d) <= length: continue
+                if np.linalg.norm(d) <= length or self.across(a, b): continue
                 p = (self.P[a] + self.P[b]) / 2
                 if self.soft[a, b] or len(js) == 2 and np.linalg.norm(d) > 0:
                     lift = []
