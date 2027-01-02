@@ -56,7 +56,7 @@ body.touch #pzen::before {
 }
 /* Keep the account lines visible above the fullscreen shortcut. */
 body.touch.ingame #fullscreen {
-  top: 12vh; left: calc(8 * var(--u)); height: 8vh;
+  top: 16.2vh; left: calc(8 * var(--u)); height: 6.6vh;
   box-sizing: border-box; padding: 0 1.6vh; font-size: clamp(11px, 2.5vh, 15px);
   color: var(--ivory); background: var(--iron); border-color: var(--rim);
 }

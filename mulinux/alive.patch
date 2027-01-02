@@ -1,0 +1,2316 @@
+diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
+index f519e2d..18fe880 100644
+--- a/client/CMakeLists.txt
++++ b/client/CMakeLists.txt
+@@ -72,6 +72,7 @@ set(MU_SOURCES
+     src/render/WorldEffects.cpp
+     src/render/WaterProfiles.cpp
+     src/render/XmasLights.cpp
++    src/render/Breeze.cpp
+     src/render/DayWeather.cpp
+     src/render/LightingProfiles.cpp
+     src/render/MaterialVisuals.cpp
+@@ -236,6 +237,7 @@ set(MU_SOURCES
+     src/ui/UI_LegacyWidgets.cpp
+     src/net/Net_LegacyRuntime.cpp
+     src/scenes/Scene_CharSelect_Nav.cpp
++    src/game/item/GroundRest.cpp
+     src/game/item/Item_LegacyHelpers.cpp
+     src/ui/UI_DialogInterface.cpp
+     src/game/item/Item_Durability.cpp
+@@ -406,6 +408,7 @@ set(MU_SOURCES
+     src/render/Camera3D.cpp
+     src/ui/OptionsMenu.cpp
+     src/ui/MoveList.cpp
++    src/ui/PanelStyle.cpp
+     src/ui/Chat_InputTick.cpp
+     src/ui/Chat_Send.cpp
+     src/ui/UI_SkillHotkeys.cpp
+diff --git a/client/src/app/util/Misc.cpp b/client/src/app/util/Misc.cpp
+index d06e06d..20df73e 100644
+--- a/client/src/app/util/Misc.cpp
++++ b/client/src/app/util/Misc.cpp
+@@ -13,6 +13,7 @@
+ #include "stdafx.h"
+ #include "render/text/TextCore.h"
+ #include "net/NetText.h"
++#include "game/item/GroundRest.h"
+ 
+ 
+ // Packet_IsValidSockType — Packet_IsValidSockType
+@@ -156,32 +157,7 @@ void MoveItems(void)
+     unsigned char *ip = (unsigned char *)Items + slotIdx * GROUND_ITEM_STRIDE;
+     if (ip[72] == 0) continue;
+ 
+-    float *pZ  = (float *)(ip + 96);
+-    float *pVz = (float *)(ip + 288);
+-
+-    *pZ  = *pVz + *pZ;
+-    *pVz = *pVz - 6.0f;
+-
+-    float10 fVar3 = (float10)RequestTerrainHeight(*(float *)(ip + 88), *(float *)(ip + 92));
+-    short  sVar1  = *(short *)(ip + 74);
+-    fVar3 = fVar3 + (float10)30.0f;
+-    if ((399 < sVar1) && (sVar1 < 0x250)) {
+-      fVar3 = fVar3 + (float10)40.0f;
+-    }
+-    if (fVar3 < (float10)*pZ) {
+-      // Todavía en el aire: gira mientras cae.
+-      if ((sVar1 < 0x250) || (0x26f < sVar1)) {
+-        *(float *)(ip + 100) = *pVz * (-10.0f);
+-      }
+-      else {
+-        *(float *)(ip + 104) = *pVz * (-10.0f);
+-      }
+-    }
+-    else {
+-      // Tocó el suelo: se apoya sobre el terreno.
+-      *pZ = (float)fVar3;
+-      ItemAngle(AsObject(ip + 72));
+-    }
++    GroundRest::Step(*AsObject(ip + 72), slotIdx);
+     Entity_UpdateSparkleEffect(AsObject(ip + 72));
+   }
+ }
+diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
+index aaf947b..d4cc611 100644
+--- a/client/src/game/entity/ObjectPose.cpp
++++ b/client/src/game/entity/ObjectPose.cpp
+@@ -9,7 +9,9 @@
+ #include "render/ResourceTables.h"
+ #include "render/RenderBackend.h"
+ #include "game/physics/ClothTypes.h"
++#include <algorithm>
+ #include <array>
++#include <cmath>
+ #include <vector>
+ #include <unordered_map>
+ 
+@@ -100,6 +102,28 @@ void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char t
+ //         Final bone matrices written to param_1 (3x4 per bone).
+ // DESVIACION: scratch explícito para calcular poses independientes en un lote.
+ // La entrada histórica de BMD conserva sus temporales y escrituras originales.
++// Between two frames a bone follows a curve through the frames before and after as well, so
++// that it does not change its speed at every frame as on the straight way of 0.97k.
++struct FrameCurve { float weight[4]; };
++static FrameCurve CurveAt(float t) {
++    return {{t * (-0.5f + t * (1.0f - 0.5f * t)), 1.0f + t * t * (-2.5f + 1.5f * t), t * (0.5f + t * (2.0f - 1.5f * t)), t * t * (-0.5f + 0.5f * t)}};
++}
++static bool QuatCurve(const float* before, const float* a, const float* b, const float* after, const FrameCurve& curve, float* out) {
++    const auto dot = [](const float* x, const float* y) { return x[0] * y[0] + x[1] * y[1] + x[2] * y[2] + x[3] * y[3]; };
++    const float ab = dot(a, b);
++    // A wide turn needs the exact way around.
++    if (std::fabs(ab) < 0.8f) return false;
++    const float signB = ab < 0.0f ? -1.0f : 1.0f, sign0 = dot(a, before) < 0.0f ? -1.0f : 1.0f, sign3 = signB * (dot(b, after) < 0.0f ? -1.0f : 1.0f);
++    float length = 0.0f;
++    for (int i = 0; i < 4; ++i) {
++        out[i] = curve.weight[0] * sign0 * before[i] + curve.weight[1] * a[i] + curve.weight[2] * signB * b[i] + curve.weight[3] * sign3 * after[i];
++        length += out[i] * out[i];
++    }
++    if (length < 0.5f) return false;
++    length = 1.0f / std::sqrt(length);
++    for (int i = 0; i < 4; ++i) out[i] *= length;
++    return true;
++}
+ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsigned int param_3,
+                            unsigned char param_4, unsigned int* param_5,
+                            float* param_6, char param_7, char param_8,
+@@ -141,6 +165,20 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+         const ModelAnimationAction* animBHdr = actions + animBIdxClamp;
+         if (animBHdr->FrameCount <= model.CurrentAnimationFrame)
+             model.CurrentAnimationFrame = 0;
++        // The frames around the two, when both are of one movement.
++        const bool oneMovement = param_4 == model.CurrentAction && animA->FrameCount > 2;
++        const int frameB = model.CurrentAnimationFrame;
++        int frame0 = v39, frame3 = frameB;
++        if (oneMovement) {
++            const bool loops = animA->Unknown0[0] == 0;
++            const int length = animA->FrameCount - (loops && animA->LockPositions ? 1 : 0);
++            frame0 = v39 > 0 ? v39 - 1 : loops ? length - 1 : 0;
++            frame3 = frameB + 1 < length ? frameB + 1 : loops ? 0 : frameB;
++        }
++        const FrameCurve curve = CurveAt(fFrac);
++        // When a new movement begins, the one before is left where it was seen, not at its last whole frame.
++        const float left = oneMovement || param_4 == model.CurrentAction ? 1.0f : std::clamp(priorFrame - (float)v39, 0.0f, 1.0f);
++        const bool between = left > 0.001f && left < 0.999f && v39 > 0;
+         // per-bone loop: interpolate quaternions and build transforms
+         for (int boneIdx = 0; boneIdx < (int)(short)model.NumBones; boneIdx++) {
+             const ModelAnimationBone* bonePtr = reinterpret_cast<const ModelAnimationBone*>(model.Bones) + boneIdx;
+@@ -170,6 +208,11 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                     quatA[1] = animPtrA->Quaternions[frameOff / 4 + 1];
+                     quatA[2] = animPtrA->Quaternions[frameOff / 4 + 2];
+                     quatA[3] = animPtrA->Quaternions[frameOff / 4 + 3];
++                    if (between) {
++                        float q0[4], q1[4];
++                        memcpy(q0, animPtrA->Quaternions + (v39 - 1) * 4, sizeof(q0)); memcpy(q1, quatA, sizeof(q1));
++                        QuatSlerp(q0, q1, left, quatA);
++                    }
+                     int frameOffB = model.CurrentAnimationFrame * 0x10;
+                     quatB[0] = animPtrB->Quaternions[frameOffB / 4 + 0];
+                     quatB[1] = animPtrB->Quaternions[frameOffB / 4 + 1];
+@@ -183,7 +226,9 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                 if (quatBone < 0 || quatBone >= 200) quatBone = 0;   // guard: la tabla es de 200 huesos
+                 float* outQuat = (float*)(quaternionScratch + quatBone * 0x10);
+                 int same = Terrain_QuadEqual(quatA, quatB, 0, 0);
+-                if (!same)
++                if (oneMovement && boneIdx != model.BoneHead &&
++                    QuatCurve(animPtrA->Quaternions + frame0 * 4, quatA, quatB, animPtrB->Quaternions + frame3 * 4, curve, outQuat)) {
++                } else if (!same)
+                     QuatSlerp(quatA, quatB, fFrac, outQuat);
+                 else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
+                 // quaternion to 3x3 rotation matrix, embedded in a 3x4.
+@@ -211,6 +256,12 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                     tX = fFrac2 * ptransA[0] + fFrac * ptransB[0];
+                     tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
+                     tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
++                    if (oneMovement) {
++                        const float *t0 = animPtrA->Positions + frame0 * 3, *t3 = animPtrB->Positions + frame3 * 3;
++                        tX = curve.weight[0] * t0[0] + curve.weight[1] * ptransA[0] + curve.weight[2] * ptransB[0] + curve.weight[3] * t3[0];
++                        tY = curve.weight[0] * t0[1] + curve.weight[1] * ptransA[1] + curve.weight[2] * ptransB[1] + curve.weight[3] * t3[1];
++                        tZ = curve.weight[0] * t0[2] + curve.weight[1] * ptransA[2] + curve.weight[2] * ptransB[2] + curve.weight[3] * t3[2];
++                    }
+                 }
+                 // apply parent transform
+                 short parentIdx = bonePtr->Parent;
+diff --git a/client/src/game/item/GroundRest.cpp b/client/src/game/item/GroundRest.cpp
+new file mode 100644
+index 0000000..44eec91
+--- /dev/null
++++ b/client/src/game/item/GroundRest.cpp
+@@ -0,0 +1,160 @@
++#include "stdafx.h"
++#include "globals.h"
++#include "functions.h"
++#include "game/item/GroundRest.h"
++#include "game/physics/ClothTypes.h"
++#include "assets/model/ModelTypes.h"
++#include "render/ResourceTables.h"
++#include <array>
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++#include <unordered_map>
++#include <vector>
++
++extern float __cdecl RequestTerrainHeight(float, float);
++extern void __cdecl ItemAngle(OBJECT*);
++extern void __cdecl Entity_SetGravity(intptr_t, void*);
++
++namespace GroundRest {
++namespace {
++constexpr float Radians = 0.017453292f;
++constexpr int Slots = 1000;
++using Point = std::array<float, 3>;
++struct Rest { short type = -1; float x = 0, y = 0, ground = 0, scale = 0; float angle[3] = {}, z = 0; bool lies = false; };
++Rest rests[Slots];
++std::unordered_map<int, std::vector<Point>> shapes;     // by model
++
++// The corners of an item as it is drawn unturned. Armor hangs on the bones of a hero, as in Entity_Render.
++const std::vector<Point>& Shape(int type) {
++    const auto found = shapes.find(type);
++    if (found != shapes.end()) return found->second;
++    static const std::vector<Point> none;
++    const bool armor = type >= 624 && type < 784;
++    BMD* item = AsModel((uintptr_t)Models + (uintptr_t)type * BMD_STRIDE);
++    BMD* body = armor ? AsModel((uintptr_t)Models + (uintptr_t)390 * BMD_STRIDE) : item;
++    if (item->NumMeshs <= 0 || !item->Meshs || body->NumBones <= 0 || body->NumBones > 200 || body->NumActions <= 0) return none;   // not loaded yet
++    float bones[200 * 12] = {}, zero[3] = {}, head[3] = {};
++    Entity_SetGravity(type, body);
++    body->CurrentAction = 0;
++    BMD_Animation(body, bones, 0.0f, 0, 0, (unsigned int*)zero, head, 0, 0);
++    std::vector<Point> out;
++    const auto* meshes = reinterpret_cast<const ClothModelMesh*>(item->Meshs);
++    for (int m = 0; m < item->NumMeshs; ++m) {
++        const auto* vertices = reinterpret_cast<const ModelRuntimeVertex*>(meshes[m].Vertices);
++        for (int v = 0; vertices && v < meshes[m].VertexCount; ++v) {
++            const int bone = vertices[v].Bone;
++            if (bone < 0 || bone >= body->NumBones) continue;
++            const float* b = bones + bone * 12;
++            const float p[3] = { vertices[v].Position[0], vertices[v].Position[1], vertices[v].Position[2] };
++            Point q;
++            for (int r = 0; r < 3; ++r) q[r] = b[r * 4] * p[0] + b[r * 4 + 1] * p[1] + b[r * 4 + 2] * p[2] + b[r * 4 + 3];
++            out.push_back(q);
++        }
++    }
++    if (out.empty()) return none;
++    return shapes[type] = std::move(out);
++}
++
++// The axis along which it is thinnest: 0 x, 1 y, 2 z.
++int ThinAxis(const std::vector<Point>& shape) {
++    int thin = 2;
++    float least = 1e9f;
++    for (int c = 0; c < 3; ++c) {
++        float low = 1e9f, high = -1e9f;
++        for (const Point& p : shape) { low = std::min(low, p[c]); high = std::max(high, p[c]); }
++        if (high - low < least) { least = high - low; thin = c; }
++    }
++    return thin;
++}
++
++// The angles that turn like r does (Matrix_BuildFromEuler).
++void AnglesOf(const float (&r)[12], float* angle) {
++    const float s = std::clamp(-r[8], -1.0f, 1.0f);
++    angle[1] = std::asin(s) / Radians;
++    if (std::fabs(s) > 0.9999f) {
++        angle[0] = std::atan2(-r[6], r[5]) / Radians;
++        angle[2] = 0.0f;
++    } else {
++        angle[0] = std::atan2(r[9], r[10]) / Radians;
++        angle[2] = std::atan2(r[4], r[0]) / Radians;
++    }
++}
++
++void Find(OBJECT& o, int slot, Rest& rest, float ground) {
++    const int type = o.Type;
++    ItemAngle(&o);                      // the angles of 0.97k, and the size of some
++    rest = Rest{};
++    rest.type = o.Type; rest.x = o.Position[0]; rest.y = o.Position[1]; rest.ground = ground; rest.scale = o.Scale;
++    float angle[3] = { o.Angle[0], o.Angle[1], o.Angle[2] };
++    const auto& shape = Shape(type);
++    if (shape.empty()) { rest.type = -1; rest.z = ground + 30.0f; std::memcpy(rest.angle, angle, sizeof(angle)); return; }
++    // No two lie the same way.
++    const uint32_t mix = (uint32_t(slot) * 2654435761u) ^ (uint32_t(o.Position[0]) * 73856093u) ^ (uint32_t(o.Position[1]) * 19349663u);
++    const float chance = float((mix >> 8) % 1000u) / 1000.0f;
++    if (type >= 400 && type < 624) {
++        // Weapons and shields fall on their flat side.
++        const int thin = ThinAxis(shape);
++        angle[0] = thin == 1 ? 90.0f : 0.0f;
++        angle[1] = thin == 0 ? 90.0f : 0.0f;
++        angle[2] = chance * 360.0f;
++    } else {
++        angle[2] += (chance - 0.5f) * 70.0f;
++    }
++    float turned[12], tilted[12];
++    Matrix_BuildFromEuler(angle, turned);
++    // Along the slope under it.
++    const float reach = 28.0f;
++    const float dx = (RequestTerrainHeight(rest.x + reach, rest.y) - RequestTerrainHeight(rest.x - reach, rest.y)) / (2.0f * reach);
++    const float dy = (RequestTerrainHeight(rest.x, rest.y + reach) - RequestTerrainHeight(rest.x, rest.y - reach)) / (2.0f * reach);
++    float n[3] = { -dx, -dy, 1.0f };
++    const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + 1.0f);
++    for (float& c : n) c /= length;
++    if (n[2] > 0.75f && n[2] < 0.9999f) {
++        // The shortest turn that brings straight up to n.
++        const float k = 1.0f / (1.0f + n[2]);
++        const float t[9] = { 1.0f - n[0] * n[0] * k, -n[0] * n[1] * k, n[0],
++                             -n[0] * n[1] * k, 1.0f - n[1] * n[1] * k, n[1],
++                             -n[0], -n[1], n[2] };
++        for (int r = 0; r < 3; ++r) {
++            for (int c = 0; c < 3; ++c) tilted[r * 4 + c] = t[r * 3] * turned[c] + t[r * 3 + 1] * turned[4 + c] + t[r * 3 + 2] * turned[8 + c];
++            tilted[r * 4 + 3] = 0.0f;
++        }
++        AnglesOf(tilted, angle);
++        Matrix_BuildFromEuler(angle, turned);
++    }
++    // Lifted until no corner is under the ground.
++    const float scale = o.Scale > 0.0f ? o.Scale : 1.0f;
++    float lift = -1e9f;
++    for (const Point& p : shape) {
++        const float x = (turned[0] * p[0] + turned[1] * p[1] + turned[2] * p[2]) * scale;
++        const float y = (turned[4] * p[0] + turned[5] * p[1] + turned[6] * p[2]) * scale;
++        const float z = (turned[8] * p[0] + turned[9] * p[1] + turned[10] * p[2]) * scale;
++        lift = std::max(lift, x * dx + y * dy - z);
++    }
++    rest.z = ground + lift + 1.5f;
++    std::memcpy(rest.angle, angle, sizeof(angle));
++}
++}
++
++void Step(OBJECT& o, int slot) {
++    if (slot < 0 || slot >= Slots || o.Type < 0 || (std::size_t)o.Type >= ResourceTables::ModelCount()) return;
++    Rest& rest = rests[slot];
++    const float ground = RequestTerrainHeight(o.Position[0], o.Position[1]);
++    if (rest.type != o.Type || rest.x != o.Position[0] || rest.y != o.Position[1] || rest.ground != ground || rest.scale != o.Scale)
++        Find(o, slot, rest, ground);
++    o.Position[2] += o.Gravity;
++    o.Gravity -= 6.0f;
++    float above = o.Position[2] - rest.z;
++    if (above <= 0.0f) {
++        above = 0.0f;
++        // It bounces once, a little.
++        o.Gravity = o.Gravity < -30.0f ? o.Gravity * -0.3f : 0.0f;
++    }
++    o.Position[2] = rest.z + above;
++    // It turns over while it falls, and arrives the way it will lie.
++    o.Angle[0] = rest.angle[0] + above * 2.0f;
++    o.Angle[1] = rest.angle[1];
++    o.Angle[2] = rest.angle[2] + above * 0.8f;
++}
++}
+diff --git a/client/src/game/item/GroundRest.h b/client/src/game/item/GroundRest.h
+new file mode 100644
+index 0000000..88f4b2c
+--- /dev/null
++++ b/client/src/game/item/GroundRest.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include "game/entity/EntityTypes.h"
++
++// How a dropped item falls and comes to rest: lying on the ground itself, on its flat side and
++// along the slope, instead of hanging in the air at a fixed height as in 0.97k.
++namespace GroundRest {
++// One step of its fall; slot = its place among the items on the ground.
++void Step(OBJECT& item, int slot);
++}
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 2ffbdde..24d00c7 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -96,7 +96,7 @@ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double
+     hud.level = level; hud.exp = exp; hud.x = x; hud.y = y; hud.current = current;
+     hud.skills = skills ? Array.from(HEAPU8.subarray(skills, skills + 20)) : [];
+     hud.name = name ? UTF8ToString(name) : "";
+-    hud.expNow = expNow; hud.expNext = expNext; hud.potions = [q, w, e]; hud.panel = !!panel;
++    hud.expNow = expNow; hud.expNext = expNext; hud.potions = [q, w, e]; hud.panel = !!panel; hud.window = panel === 2;
+     if (Module.muHudChanged) Module.muHudChanged(hud);
+ });
+ // What lies on the ground near the hero: a line "item<tab>colour<tab>name" for
+@@ -220,7 +220,9 @@ void PushHud() {
+                 attribute + 87, name, sub_482E40(0), sub_482E40(1), sub_482E40(2),
+                 // Un panel abierto (inventario, personaje, mapas...) ocupa el
+                 // lugar del anillo: la página lo esconde.
+-                (GetScreenWidth() != gWindow.PanelOrigin(Ui::WindowRight) || gMoveList.IsOpen()) ? 1 : 0,
++                // 2: a window in the middle (maps, menu, options) with its own button to close it.
++                gMoveList.IsOpen() || ErrorMessage == MESSAGE_LOG_OUT || ErrorMessage == MESSAGE_OPTIONS ? 2
++                    : GetScreenWidth() != gWindow.PanelOrigin(Ui::WindowRight) ? 1 : 0,
+                 (double)*(const unsigned*)(attribute + 16), (double)*(const unsigned*)(attribute + 52));
+ }
+ }
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index a9fe80e..e4f934c 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -12,13 +12,14 @@
+   #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+   #status { position: fixed; left: 0; right: 0; bottom: 24px; text-align: center;
+             font: 14px sans-serif; color: #c8b27a; pointer-events: none; }
+-  #fullscreen { position: fixed; right: 8px; top: 8px; z-index: 2; padding: 4px 10px;
+-                font: 12px sans-serif; color: #c8b27a; background: rgba(0,0,0,.6);
+-                border: 1px solid #5a4a2a; border-radius: 3px; cursor: pointer; opacity: .55; }
++  #fullscreen { position: fixed; right: 8px; top: 8px; z-index: 2; padding: 4px 10px; cursor: pointer; opacity: .8;
++                font: 600 12px sans-serif; color: #f0dfb8; text-shadow: 0 1px 2px #000; background: linear-gradient(#302e2a, #171617 65%, #0c0b0c);
++                border: 1px solid #917343; border-radius: 5px; }
+   #fullscreen:hover { opacity: 1; }
+   :fullscreen #fullscreen, body.menu #fullscreen { display: none; }
+   /* En el celular, si no quedó en pantalla completa: arriba a la izquierda. */
+-  body.touch #fullscreen { left: 6px; right: auto; padding: 8px 12px; font-size: 13px; opacity: .85; }
++  body.touch #fullscreen { left: 1vh; right: auto; top: 1vh; height: 8.5vh; padding: 0 2vh; font-size: 2.5vh; }
++  body.touch.panel #fullscreen, body.touch.phonepanel #fullscreen { display: none; }
+ 
+   /* Menú previo: opciones mientras el juego y los datos bajan de fondo. */
+   #menu { position: fixed; inset: 0; z-index: 3; display: none; overflow: auto;
+@@ -68,7 +69,9 @@
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+   /* Con un panel del juego abierto (inventario, personaje, mapas) el anillo
+      no se muestra: los paneles van de ese lado. */
+-  body.touch.ingame.panel:not(.menu) #ring { display: none !important; }
++  body.touch.ingame.panel:not(.menu) :is(#ring, #bagbtn, #herobtn, #buffs, #notes) { display: none !important; }
++  /* A window in the middle has its own button to close it: nothing else is over the game then. */
++  body.touch.ingame.window :is(#padtoggle, #tbar, #joy, #lootlist, #hud, #social, #skillpick) { display: none !important; }
+   /* Joystick: abajo a la izquierda.  Sólo dentro del juego (.ingame). */
+   body.touch.ingame:not(.menu) #joy { display: block; left: 3vh; bottom: 8vh; width: 36vh; height: 36vh;
+                                background: url(touch/joy-base.png) center / contain no-repeat; opacity: .8; }
+@@ -108,8 +111,8 @@
+   #ring #basic { width: 20%; height: 20%; margin: -10% 0 0 -10%; font-size: 4.4vh;
+                  background-color: rgba(12, 16, 26, .75); box-shadow: 0 0 0 .3vh rgba(190, 160, 100, .7); }
+   #ring button.on { box-shadow: 0 0 0 .5vh rgba(240, 200, 110, .95) inset; filter: brightness(1.4); }
+-  #ring button.current { box-shadow: 0 0 0 .4vh rgba(120, 220, 255, .9); }
+-  body.assigning #ring button[data-slot] { box-shadow: 0 0 0 .5vh rgba(120, 255, 140, .9); }
++  #ring button.current { box-shadow: 0 0 0 .4vh #ebbf69; }
++  body.assigning #ring button[data-slot] { box-shadow: 0 0 0 .5vh #ffe6a8; }
+   /* What is active on the hero: the round picture of the skill, a shade for the time that is gone, the time below. */
+   #buffs { display: none; }
+   body.touch.ingame:not(.menu) #buffs { display: flex; gap: 1.2vh; position: fixed; z-index: 2; top: 1vh; left: 112px;
+@@ -123,19 +126,19 @@
+   #buffs button.ending { animation: buffend 1s infinite; }
+   @keyframes buffend { 50% { opacity: .4; } }
+   #buffs p { position: absolute; top: 11vh; left: 0; margin: 0; padding: 1vh 1.6vh; white-space: nowrap; color: #f0e4c4;
+-    font: 2.6vh/1.35 sans-serif; background: rgba(12, 11, 14, .92); border: 1px solid rgba(190, 160, 100, .6); border-radius: 1vh; pointer-events: none; }
++    font: 2.6vh/1.35 sans-serif; background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); border: .3vh solid #917343; border-radius: 1.5vh; pointer-events: none; }
+   #buffs p b { display: block; color: #ffdf8c; }
+   /* The events: what is on, what is about to start, what has just ended. A tap opens the times of all. */
+   #events { display: none; }
+   body.touch.ingame:not(.menu):not(.panel) #events { display: flex; flex-direction: column; align-items: flex-end; gap: .7vh;
+     position: fixed; z-index: 1; top: 11.5vh; right: 1vh; }
+   body.touch.ingame.baropen #events { display: none; }
+-  #events button { display: block; max-width: 62vh; padding: .7vh 1.4vh; border: 0; border-right: .5vh solid #ffb52e; border-radius: .8vh 0 0 .8vh;
+-    text-align: right; color: #f0e4c4; font: 2.4vh/1.25 sans-serif; background: rgba(12, 11, 14, .72); touch-action: none;
++  #events button { display: block; max-width: 62vh; padding: .7vh 1.4vh; border: 0; border-right: .5vh solid #ebbf69; border-radius: 1vh;
++    text-align: right; color: #f0e4c4; font: 2.4vh/1.25 sans-serif; background: rgba(12, 10, 10, .78); touch-action: none;
+     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   #events b { color: #ffdf8c; }
+-  #events .soon { border-color: #58b4ff; }
+-  #events .over { border-color: #8a8a8a; }
++  #events .soon { border-color: #917343; }
++  #events .over { border-color: #3d3324; }
+   #events .over b { color: #c8c8c8; }
+   /* Barra del héroe (texturas del pack): vida, maná, AG, experiencia y los
+      tres ítems rápidos.  Reemplaza a la barra del juego, que acá no se dibuja. */
+@@ -156,8 +159,6 @@
+   #hud button.bottle { position: absolute; top: 13.7%; width: 8.92%; height: auto; aspect-ratio: 1;
+     padding: 0; border: 0; pointer-events: auto; touch-action: none; color: white; box-sizing: border-box;
+     background: url(touch/hud-slot.png) center / 100% 100% no-repeat; }
+-  #hud button.bottle::after { content: attr(data-letter); position: absolute; left: 7%; top: 3%; color: #d3bd8f;
+-    font: 700 1.65vh sans-serif; text-shadow: 0 1px 2px black; pointer-events: none; }
+   #hud button.bottle:active, #hud button.bottle.on { filter: brightness(1.45); }
+   /* A bottle: its picture, how many, A when it is used by itself, and a shade that runs down until the next. */
+   .bottle img { position: absolute; left: 4%; top: 2%; width: 92%; height: 84%; object-fit: contain; pointer-events: none; }
+@@ -191,14 +192,13 @@
+   #social button img { height: 60%; margin-right: 1.2vh; }
+   /* Acciones sobre otro jugador (en esta versión son comandos de chat). */
+   body.touch.ingame.socializing #social { display: flex; z-index: 3; flex-direction: column; gap: 1.2vh; right: 12vh; top: 11vh;
+-               padding: 1.5vh; background: rgba(8, 10, 16, .92); border: .3vh solid rgba(190, 160, 100, .7); border-radius: 1.5vh; }
+-  #social button { height: 8.5vh; min-width: 30vh; padding: 0 2vh; border: 0; touch-action: none;
+-               font: 600 2.4vh sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #d8bf86;
+-               background: url(touch/button.png) center / 100% 100% no-repeat; }
++               padding: 1.5vh; background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); border: .3vh solid #917343; border-radius: 1.5vh; }
++  #social button { height: 8.5vh; min-width: 30vh; padding: 0 2vh; touch-action: none;
++               font: 600 3vh sans-serif; color: #f0dfb8; text-shadow: 0 1px 2px #000; border: .3vh solid #917343; border-radius: 1vh; background: linear-gradient(#302e2a, #171617 65%, #0c0b0c); }
+   #social button:active { filter: brightness(1.6); }
+   body.touch.toasting #toast { display: block; z-index: 3; left: 50%; top: 11vh; transform: translateX(-50%); max-width: 80vw;
+-               padding: 1.2vh 2.5vh; background: rgba(8, 10, 16, .9); border: .3vh solid rgba(120, 255, 140, .8);
+-               border-radius: 1.5vh; color: #e8f8e0; font: 500 2.5vh sans-serif; text-align: center; pointer-events: none; }
++               padding: 1.2vh 2.5vh; background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); border: .3vh solid #917343;
++               border-radius: 1.5vh; color: #f3e6c4; font: 500 2.5vh sans-serif; text-align: center; pointer-events: none; }
+   #tbar button, #padtoggle { height: 8.5vh; min-width: 12vh; padding: 0 1.2vh; touch-action: none;
+                             font: 600 2.4vh sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #d8bf86;
+                             background: url(touch/button.png) center / 100% 100% no-repeat; border: 0; }
+@@ -208,24 +208,24 @@
+   /* Lista de skills del personaje: elegir el que lanza el botón grande y
+      armar las cinco ranuras del anillo. */
+   body.touch.ingame.picking #skillpick { display: block; z-index: 3; left: 50%; top: 12vh; transform: translateX(-50%);
+-               max-width: 92vw; padding: 2vh; background: rgba(8, 10, 16, .92); border: .3vh solid rgba(190, 160, 100, .7);
+-               border-radius: 1.5vh; color: #e8d8a8; font: 500 2.4vh sans-serif; text-align: center; }
++               max-width: 92vw; padding: 2vh; background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); border: .3vh solid #917343;
++               border-radius: 1.5vh; color: #f0dfb8; font: 500 2.4vh sans-serif; text-align: center; }
+   #skillpick .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5vh; margin-top: 1.5vh; max-width: 80vh; }
+-  #skillpick .grid button { width: 12vh; height: 13.5vh; padding: 0; border: .3vh solid rgba(190, 160, 100, .5);
+-               background: #111 center no-repeat; touch-action: none; }
+-  #skillpick .grid button.current { border-color: rgba(120, 220, 255, .95); }
++  #skillpick .grid button { width: 12vh; height: 13.5vh; padding: 0; border: .3vh solid #5d4a28; border-radius: 1vh;
++               background: #13100e center no-repeat; touch-action: none; }
++  #skillpick .grid button.current { border-color: #ebbf69; background-color: #3d2e14; }
+   /* Barra de texto: lo que se escribe con el teclado del celular, arriba (el
+      campo del juego puede quedar tapado por el teclado). */
+   #textbar { display: none; position: fixed; z-index: 5; left: 50%; top: 6px; transform: translateX(-50%);
+-             gap: 6px; align-items: center; padding: 6px; background: rgba(10, 8, 4, .9);
+-             border: 1px solid #6b5630; border-radius: 4px; }
++             gap: 6px; align-items: center; padding: 6px; background: linear-gradient(#201e1c, #0f0d0c 55%);
++             border: 1px solid #917343; border-radius: 7px; }
+   body.typing #textbar { display: flex; }
+   #textin { width: min(360px, 50vw); padding: 6px 8px; font: 16px sans-serif; color: #f0e0b0;
+-            background: #1a140a; border: 1px solid #5a4a2a; border-radius: 3px; outline: none; }
++            background: #0b0b0e; border: 1px solid #5d4a28; border-radius: 5px; outline: none; }
+   #textin.masked { -webkit-text-security: disc; }
+-  #textbar button { min-width: 44px; height: 36px; font: 600 13px sans-serif; color: #f0d890;
+-                    background: rgba(40, 28, 10, .9); border: 1px solid rgba(200, 160, 80, .7); border-radius: 3px; }
+-  #textbar button.on { background: rgba(180, 120, 30, .8); color: #fff; }
++  #textbar button { min-width: 44px; height: 36px; font: 600 13px sans-serif; color: #f0dfb8;
++                    background: linear-gradient(#302e2a, #171617 65%, #0c0b0c); border: 1px solid #917343; border-radius: 5px; }
++  #textbar button.on { background: linear-gradient(#5b4221, #291c10); border-color: #ebbf69; color: #ffe6a8; }
+   /* The panels of the phone (TouchPanel.cpp): the game draws the frame, the
+      cells and the items, and all the rest is here.  --u is one of its units. */
+   :root { --u: calc(100vh / 480); }
+@@ -237,16 +237,16 @@
+   body.phonepanel #tbar, body.phonepanel #padtoggle, body.phonepanel #hud, body.phonepanel #lootlist, body.phonepanel #bagbtn, body.phonepanel #herobtn { display: none !important; }
+   body.otherpanel #ptabs { right: calc(289 * var(--u)) !important; }
+   .pbtn { display: flex; align-items: center; justify-content: center; height: calc(42 * var(--u)); padding: 0 calc(10 * var(--u)); touch-action: none; pointer-events: auto;
+-          font: 600 calc(15 * var(--u)) sans-serif; color: #f3d892; text-shadow: 0 1px 2px #000; border: calc(1.5 * var(--u)) solid #8a6c36; border-radius: calc(5 * var(--u)); background: linear-gradient(#3a3027, #1b1613); }
++          font: 600 calc(15 * var(--u)) sans-serif; color: #f0dfb8; text-shadow: 0 1px 2px #000; border: calc(1.5 * var(--u)) solid #917343; border-radius: calc(5 * var(--u)); background: linear-gradient(#302e2a, #171617 65%, #0c0b0c); }
+   .pbtn.go { background: linear-gradient(#a8362a, #5a130e); border-color: #e0a94f; color: #fff; }
+   .pbtn.on, .pbtn:active { filter: brightness(1.5); }
+   #ptabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(3 * var(--u)); width: calc(62 * var(--u)); height: calc(64 * var(--u)); padding: 0;
+           touch-action: none; font: 600 calc(11.5 * var(--u)) sans-serif; color: #b8a57c; border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); background: linear-gradient(#2c2620, #13100e); }
+   #ptabs img, #bagbtn img, #herobtn img, #notes img { width: calc(29 * var(--u)); height: calc(29 * var(--u)); pointer-events: none; }
+-  #ptabs button.on { color: #ffe6a8; border-color: #e6bd62; background: linear-gradient(#5a4520, #2c1f0d); }
++  #ptabs button.on { color: #ffe6a8; border-color: #ebbf69; background: linear-gradient(#5b4221, #291c10); }
+   .points #ptabs [data-tab="67"]::after, #herobtn::after { content: '!'; position: absolute; right: calc(-5 * var(--u)); top: calc(-7 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u));
+           border-radius: 50%; background: #d3271b; color: #fff; font: 700 calc(13 * var(--u))/calc(20 * var(--u)) sans-serif; text-align: center; }
+-  #ptitle { position: absolute; left: 0; right: 0; top: calc(9 * var(--u)); text-align: center; font-size: calc(17 * var(--u)); color: #f3d892; }
++  #ptitle { position: absolute; left: 0; right: 0; top: calc(9 * var(--u)); text-align: center; font-size: calc(17 * var(--u)); color: #f0dfb8; }
+   #pclose { position: absolute; right: calc(6 * var(--u)); top: calc(3 * var(--u)); width: calc(44 * var(--u)); height: calc(40 * var(--u)); padding: 0; font-size: calc(22 * var(--u)); }
+   body.otherpanel #ptitle, body.otherpanel #pbag, body.otherpanel #phero, body.heropanel #pbag, body.bagpanel #phero { display: none; }
+   #pfill, #pexp { position: absolute; overflow: hidden; height: calc(23 * var(--u)); background: #0b0b0e; border: calc(1.5 * var(--u)) solid #6b5530; border-radius: calc(4 * var(--u)); }
+@@ -261,15 +261,15 @@
+   #pbottles img { width: calc(36 * var(--u)); height: calc(36 * var(--u)); object-fit: contain; pointer-events: none; }
+   /* The places for bottles, over the bag. */
+   #ppot { display: none; position: absolute; left: calc(12 * var(--u)); right: calc(12 * var(--u)); top: calc(46 * var(--u)); bottom: calc(18 * var(--u)); flex-direction: column; gap: calc(6 * var(--u)); padding: calc(8 * var(--u));
+-          pointer-events: auto; touch-action: none; background: linear-gradient(#1b1715, #0e0c0c); border: calc(1.5 * var(--u)) solid #7d6231; border-radius: calc(7 * var(--u)); }
++          pointer-events: auto; touch-action: none; background: linear-gradient(#201e1c, #0f0d0c 55%); border: calc(1.5 * var(--u)) solid #917343; border-radius: calc(7 * var(--u)); }
+   body.bagpanel.potting #ppot { display: flex; }
+   #ppot .place { flex: 1; min-height: 0; display: flex; align-items: center; gap: calc(9 * var(--u)); padding: calc(6 * var(--u)); background: rgba(70, 54, 30, .28); border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); }
+   #ppot .bottle { position: relative; flex: 0 0 calc(74 * var(--u)); height: calc(84 * var(--u)); padding: 0; background: #0b0b0e; }
+   #ppot .bottle small { position: absolute; right: calc(5 * var(--u)); bottom: calc(2 * var(--u)); font: 700 calc(15 * var(--u)) sans-serif; color: #fff; }
+   #ppot .bottle em { display: none; }
+-  #ppot .bottle.empty::before { content: '+'; font-size: calc(34 * var(--u)); color: #8a6c36; }
++  #ppot .bottle.empty::before { content: '+'; font-size: calc(34 * var(--u)); color: #917343; }
+   #ppot .about { flex: 1; min-width: 0; }
+-  #ppot .about > b { display: block; height: calc(21 * var(--u)); font-size: calc(15 * var(--u)); color: #f3d892; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++  #ppot .about > b { display: block; height: calc(21 * var(--u)); font-size: calc(15 * var(--u)); color: #f0dfb8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   #ppot .set { display: flex; justify-content: space-between; align-items: flex-end; gap: calc(6 * var(--u)); }
+   #ppot .set > div { font-size: calc(11.5 * var(--u)); color: #c9bda2; }
+   #ppot .step { display: flex; align-items: center; margin-top: calc(3 * var(--u)); }
+@@ -295,13 +295,13 @@
+   #pstats { position: absolute; left: 0; right: 0; top: calc(64 * var(--u)); display: grid; gap: calc(7 * var(--u)); }
+   #pstats > div { display: flex; align-items: center; gap: calc(8 * var(--u)); min-height: calc(76 * var(--u)); padding: 0 calc(10 * var(--u)); background: rgba(10, 9, 9, .66); border: calc(1.5 * var(--u)) solid #5d4a28; border-radius: calc(5 * var(--u)); }
+   #pstats p { flex: 1; margin: 0; font-size: calc(12 * var(--u)); line-height: 1.3; color: #c9bda2; }
+-  #pstats p b { display: block; font-size: calc(17 * var(--u)); color: #f3d892; }
++  #pstats p b { display: block; font-size: calc(17 * var(--u)); color: #f0dfb8; }
+   #pstats strong { font-size: calc(21 * var(--u)); color: #fff; }
+   #pstats .pbtn { width: calc(46 * var(--u)); padding: 0; visibility: hidden; }
+   .points #pstats .pbtn { visibility: visible; }
+   /* What is known about the item that was tapped. */
+   body.touch.ingame.bagpanel.pcard:not(.modal) #pcard { display: flex; flex-direction: column; width: calc(268 * var(--u)); max-height: calc(424 * var(--u)); top: calc(48 * var(--u)); padding: calc(11 * var(--u));
+-          background: linear-gradient(rgba(24, 20, 18, .96), rgba(12, 10, 10, .97)); border: calc(1.5 * var(--u)) solid #7d6231; border-radius: calc(9 * var(--u)); }
++          background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); border: calc(1.5 * var(--u)) solid #917343; border-radius: calc(9 * var(--u)); }
+   #pcard .text { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; font-weight: 500; line-height: 1.32; }
+   #pcard p { margin: 0; }
+   #pcard p.gap { height: calc(6 * var(--u)); }
+@@ -324,7 +324,7 @@
+   .bagfull #bagbtn b { color: #ffb09e; }
+   .bagfull #bagbtn i { background: #ff3b1d; }
+   /* The messages of the game, each with a picture of what it is about. */
+-  body.touch.ingame #notes { display: flex; flex-direction: column; align-items: flex-start; gap: calc(5 * var(--u)); left: calc(8 * var(--u)); top: calc(100 * var(--u)); max-width: calc(330 * var(--u)); pointer-events: none; z-index: 2; }
++  body.touch.ingame #notes { display: flex; flex-direction: column; align-items: flex-start; gap: calc(5 * var(--u)); left: calc(8 * var(--u)); top: calc(112 * var(--u)); max-width: calc(330 * var(--u)); pointer-events: none; z-index: 2; }
+   #notes div { display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)) calc(7 * var(--u)); font-size: calc(14 * var(--u)); line-height: 1.25; color: #e8e2d2;
+           background: rgba(12, 10, 10, .78); border-left: calc(3 * var(--u)) solid #6f8fd0; border-radius: calc(5 * var(--u)); transition: opacity .4s; animation: note .18s ease-out; }
+   #notes div.gone { opacity: 0; }
+@@ -333,9 +333,9 @@
+           font: 600 calc(14 * var(--u))/1.35 sans-serif; color: #fff; text-shadow: 0 1px 2px #000; background: rgba(12, 10, 10, .74); border: calc(1.5 * var(--u)) solid #6b5530; border-radius: calc(7 * var(--u)); }
+   body.touch.ingame.talked:not(.phonepanel):not(.panel) #talk, body.touch.ingame.reading:not(.phonepanel):not(.panel) #talk { display: block; }
+   #talk .lines { max-height: calc(78 * var(--u)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+-  #talk p { margin: 0; flex: none; overflow-wrap: anywhere; } #talk p b { margin-right: calc(5 * var(--u)); color: #f3d892; }
++  #talk p { margin: 0; flex: none; overflow-wrap: anywhere; } #talk p b { margin-right: calc(5 * var(--u)); color: #f0dfb8; }
+   #talk .foot { display: none; }
+-  body.reading #talk { z-index: 4; top: calc(54 * var(--u)); width: calc(430 * var(--u)); background: linear-gradient(rgba(24, 20, 18, .96), rgba(12, 10, 10, .97)); }
++  body.reading #talk { z-index: 4; top: calc(54 * var(--u)); width: calc(430 * var(--u)); background: linear-gradient(rgba(32, 30, 28, .96), rgba(15, 13, 12, .97) 55%); }
+   body.reading #talk .lines { height: calc(250 * var(--u)); max-height: none; overflow-y: auto; display: block; touch-action: pan-y; }
+   body.reading #talk .foot { display: flex; gap: calc(8 * var(--u)); margin-top: calc(7 * var(--u)); } #talk .foot .pbtn { flex: 1; }
+   /* The phone's keyboard has the lower half. */
+@@ -355,8 +355,8 @@
+   #lost { display: none; position: fixed; inset: 0; z-index: 6; align-items: center; justify-content: center;
+           background: rgba(0, 0, 0, .75); }
+   body.lost #lost { display: flex; }
+-  #lost button { padding: 16px 28px; font: 600 17px sans-serif; color: #1a1206; border: 1px solid #f0d890;
+-                 border-radius: 4px; background: linear-gradient(#e8c060, #a87a20); }
++  #lost button { padding: 16px 28px; font: 600 17px sans-serif; color: #fff; text-shadow: 0 1px 2px #000; border: 1px solid #e0a94f;
++                 border-radius: 7px; background: linear-gradient(#a8362a, #5a130e); }
+   @media (orientation: portrait) {
+     body.touch:not(.menu) #rotate { display: flex; position: fixed; inset: 0; z-index: 4; align-items: center;
+                                     justify-content: center; padding: 24px; text-align: center;
+@@ -1701,7 +1701,9 @@ function startTouchControls() {
+     hud = state;
+     body.classList.toggle('ingame', state.inGame);
+     body.classList.toggle('chatting', state.inGame && state.chat);
++    if (state.panel && !body.classList.contains('panel')) body.classList.remove('baropen');   // the window gets the place of the bar
+     body.classList.toggle('panel', state.inGame && state.panel);
++    body.classList.toggle('window', state.inGame && !!state.window);
+     if (!state.inGame) { closePicker(); return; }
+     loadAtlas();
+     // Las gemas se vacían de arriba hacia abajo.
+@@ -1717,7 +1719,7 @@ function startTouchControls() {
+     levelText.textContent = 'Nv ' + state.level;
+     expText.textContent = 'EXP ' + Number(xp.toFixed(1)) + '%';
+     const details = takes > 0 ? '  ·  ' + spaced(takes - left) + ' / ' + spaced(takes) : '';
+-    info.textContent = state.x + ', ' + state.y + '  ·  AG ' + state.ag + details;
++    info.textContent = state.x + ', ' + state.y + details;
+     drawSkills();
+   };
+ 
+diff --git a/client/src/render/Breeze.cpp b/client/src/render/Breeze.cpp
+new file mode 100644
+index 0000000..e7f2569
+--- /dev/null
++++ b/client/src/render/Breeze.cpp
+@@ -0,0 +1,61 @@
++#include "stdafx.h"
++#include "globals.h"
++#include "functions.h"
++#include "render/Breeze.h"
++#include "render/DayWeather.h"
++#include <algorithm>
++#include <cmath>
++
++namespace Breeze {
++namespace {
++using Gfx::Sway;
++struct Range { int map, first, last; Sway sway; };
++// Numbers of the models of maps.toml; on the other maps ObjectNN.bmd is number NN - 1.
++constexpr Range Things[] = {
++    {MAP_LORENCIA, 0, 12, Sway::Tree}, {MAP_LORENCIA, 20, 27, Sway::Bush},
++    {MAP_LORENCIA, 72, 72, Sway::Cloth}, {MAP_LORENCIA, 74, 74, Sway::Cloth},
++    {MAP_DEVIAS, 0, 0, Sway::Tree}, {MAP_DEVIAS, 75, 75, Sway::Tree}, {MAP_DEVIAS, 83, 85, Sway::Cloth},
++    {MAP_NORIA, 0, 0, Sway::Bush}, {MAP_NORIA, 4, 6, Sway::Bush}, {MAP_NORIA, 26, 26, Sway::Bush},
++    {MAP_NORIA, 27, 27, Sway::Tree}, {MAP_NORIA, 34, 34, Sway::Bush},
++    {MAP_ARENA, 31, 36, Sway::Bush}, {MAP_TARKAN, 15, 19, Sway::Bush},
++};
++}
++
++Sway Of(int map, int type) {
++    for (const Range& r : Things)
++        if (r.map == map && type >= r.first && type <= r.last) return r.sway;
++    return Sway::None;
++}
++
++void Update(int map, float seconds) {
++    Gfx::BreezeLook look;
++    const auto& weather = DayWeather::Now();
++    const float strength = std::sqrt(weather.wind[0] * weather.wind[0] + weather.wind[1] * weather.wind[1]);
++    // Without weather a light wind blows the same way.
++    look.way[0] = -0.870f; look.way[1] = 0.493f;
++    look.force = weather.active ? std::clamp(0.45f + strength / 69.0f * 0.6f, 0.45f, 1.7f) : 0.75f;
++    look.time = seconds;
++    // The eight nearest to the hero, the hero first.
++    struct Near { float away; const OBJECT* who; } near[8];
++    int count = 0;
++    if (Hero && CharactersClient) {
++        const OBJECT* hero = AsObject(Hero);
++        for (int slot = 0; slot < 400; ++slot) {
++            const OBJECT* o = AsObject(CharactersClient + slot * CHARACTER_STRIDE);
++            if (!o->Live || (!o->Visible && o != hero)) continue;
++            const float dx = o->Position[0] - hero->Position[0], dy = o->Position[1] - hero->Position[1];
++            const float away = o == hero ? -1.0f : dx * dx + dy * dy;
++            if (count == 8 && away >= near[7].away) continue;
++            int at = count < 8 ? count++ : 7;
++            for (; at > 0 && near[at - 1].away > away; --at) near[at] = near[at - 1];
++            near[at] = {away, o};
++        }
++    }
++    for (int i = 0; i < count; ++i) {
++        for (int c = 0; c < 3; ++c) look.walkers[i][c] = near[i].who->Position[c];
++        look.walkers[i][3] = 95.0f * std::clamp(near[i].who->Scale, 0.8f, 1.6f);
++    }
++    (void)map;
++    Gfx::Breeze(look);
++}
++}
+diff --git a/client/src/render/Breeze.h b/client/src/render/Breeze.h
+new file mode 100644
+index 0000000..cec5a84
+--- /dev/null
++++ b/client/src/render/Breeze.h
+@@ -0,0 +1,12 @@
++#pragma once
++#include "render/Gfx.h"
++#include "game/core/MapNumber.h"
++#include <cstdint>
++
++// What the wind moves on each map, and how (the shader does it: swayed in rhi/WebGPU/Renderer.cpp).
++namespace Breeze {
++// A thing of the map, by its number there.
++Gfx::Sway Of(int map, int type);
++// Once per frame, inside the scene: the wind of the weather, and who walks through the grass.
++void Update(int map, float seconds);
++}
+diff --git a/client/src/render/DayWeather.cpp b/client/src/render/DayWeather.cpp
+index bf3e479..fb7b251 100644
+--- a/client/src/render/DayWeather.cpp
++++ b/client/src/render/DayWeather.cpp
+@@ -154,7 +154,6 @@ const State& Update(int map, bool indoor) {
+     state.drift[0] = float(std::fmod(now * 46.0, 1400.0 * 256.0));
+     state.drift[1] = float(std::fmod(now * 21.0, 1400.0 * 256.0));
+     state.clouds = sky.clouds * (1.0f - state.night * 0.5f);
+-    state.puffs = std::min(1.0f, sky.clouds / 0.38f);
+     const float morning = Smooth(0.13f, 0.02f, phase) + Smooth(0.95f, 1.0f, phase);
+     state.mist = std::max(sky.mist, morning * 0.45f * (1.0f - sky.sand));
+     const float low = Smooth(0.16f, 0.05f, phase) * Smooth(0.0f, 0.03f, phase) + Smooth(0.54f, 0.62f, phase) * Smooth(0.72f, 0.67f, phase);
+@@ -168,7 +167,6 @@ const State& Update(int map, bool indoor) {
+     state.snow = sky.snow * outside;
+     state.sand = sky.sand * outside;
+     state.mist *= outside;
+-    state.puffs *= outside;
+     state.shafts *= outside;
+     // The ground takes half a minute to get wet and two to dry.
+     const float soaked = Smooth(0.0f, 0.5f, sky.rain);
+diff --git a/client/src/render/DayWeather.h b/client/src/render/DayWeather.h
+index b1d01bf..0a4cf31 100644
+--- a/client/src/render/DayWeather.h
++++ b/client/src/render/DayWeather.h
+@@ -12,7 +12,6 @@ struct State {
+     float sun = 1.0f;                             // 0 hidden .. 1 clear: strength of its shadows
+     float night = 0.0f;
+     float clouds = 0.0f;                          // strength of the cloud shadows on the ground
+-    float puffs = 0.0f;                           // how much of the clouds themselves is seen, 0 .. 1
+     float drift[2] = {};                          // where the wind has carried them, in map units
+     float wind[2] = {};
+     float wet = 0.0f;                             // 0 dry .. 1 puddles
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index bbeda6c..ddbd69d 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -75,13 +75,26 @@ void ResetState() {
+ void Enable(Cap cap) { SetCap(cap, true); }
+ void Disable(Cap cap) { SetCap(cap, false); }
+ bool IsEnabled(Cap cap) { return RenderState::Enabled(cap); }
++// Light added to light: each layer takes only what is still missing to white
++// (dst * (1 - src) + src).  One layer on a dark ground looks as it always did, but
++// twenty of them keep the colour of the fire instead of one white spot.
++namespace { bool softGlow = false; }
+ void BlendFunc(Factor source, Factor destination) {
+     auto& s = RenderState::Mutable();
++    if (softGlow && source == Factor::One && destination == Factor::One) destination = Factor::OneMinusSrcColor;
+     if (s.blendSource == source && s.blendDestination == destination) return;
+     BufferedDraw::Flush();RenderProfile::Change(RenderProfile::State::Blend);
+     s.blendSource = source;s.blendDestination = destination;
+     GfxDevice::ApplyBlend(source, destination);
+ }
++void SoftGlow(bool on) {
++    if (softGlow == on) return;
++    softGlow = on;
++    // Whoever already chose the glow before keeps it, in the way that holds from here on.
++    const auto& s = RenderState::Mutable();
++    if (s.blendSource == Factor::One && s.blendDestination == (on ? Factor::One : Factor::OneMinusSrcColor))
++        BlendFunc(Factor::One, on ? Factor::OneMinusSrcColor : Factor::One);
++}
+ void DepthFunc(Compare function) {
+     auto& s = RenderState::Mutable();
+     if (s.depthFunction == function) return;
+@@ -476,7 +489,7 @@ void Weather(const WeatherLook& w) {
+         w.focus[0], w.focus[1], w.focus[2], float(w.falling),
+         w.time, float(w.drops), w.wind[0], w.wind[1],
+         w.shafts, w.mist, w.overcast, w.corners,
+-        w.puffs, 0.0f, 0.0f, 0.0f,
++        0.0f, 0.0f, 0.0f, 0.0f,
+     };
+     GfxDevice::Weather(params);
+ }
+@@ -511,6 +524,20 @@ void SetSnowCover(int percent) {
+     BufferedDraw::Flush();
+     GfxDevice::SnowCover(current = percent);
+ }
++namespace { bool breezy = false; }
++void SetSway(Sway kind) {
++    static Sway current = Sway::None;
++    if (!breezy) kind = Sway::None;
++    if (kind == current) return;
++    BufferedDraw::Flush();
++    GfxDevice::Sway(int(current = kind));
++}
++void Breeze(const BreezeLook& look) {
++    breezy = shadowScene && RenderBackend::IsWebGPU() && look.force > 0.0f;
++    static_assert(sizeof(BreezeLook) == 36 * sizeof(float));
++    if (breezy) GfxDevice::Breeze(look.way);
++}
++bool Breezy() { return breezy && shadowScene; }
+ void SetSheltered(bool roof) {
+     static bool current = false;
+     if (roof == current) return;
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 33b5c20..f63243b 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -35,6 +35,7 @@ void Disable(Cap cap);
+ inline void SetEnabled(Cap cap, bool on) { on ? Enable(cap) : Disable(cap); }
+ bool IsEnabled(Cap cap);
+ void BlendFunc(Factor source, Factor destination);
++void SoftGlow(bool on);      // the glow of skills, sparks and auras keeps its colour
+ void DepthFunc(Compare function);
+ void DepthMask(bool write);
+ void AlphaFunc(Compare function, float reference);
+@@ -124,6 +125,17 @@ void EndShadowScene();
+ void SetShadowCasting(bool enabled);
+ // Snow on what is drawn from here on (render/Winter.h): 0 none, 100 where it faces up, 200 all over.
+ void SetSnowCover(int percent);
++// How the wind moves what is drawn from here on (render/Breeze.h).
++enum class Sway { None, Tree, Bush, Cloth, Grass };
++void SetSway(Sway kind);
++// The wind of this frame, inside the scene, and those who walk through the grass.
++struct BreezeLook {
++    float way[2] = {1.0f, 0.0f}, force = 0.0f, time = 0.0f;
++    float walkers[8][4] = {};                     // place, reach; the first with reach 0 ends them
++};
++void Breeze(const BreezeLook& look);
++// Whether there is a wind in this scene.
++bool Breezy();
+ // What is drawn from here on lies under a roof: no rain wets it.
+ void SetSheltered(bool roof);
+ // Marca los objetos del mapa: donde el agua se redibuja (Noria, Devias) los
+@@ -229,7 +241,6 @@ struct WeatherLook {
+     int falling = 0;                              // 1 rain, 2 snow, 3 sand
+     int drops = 0;
+     float time = 0.0f, wind[2] = {};
+-    float puffs = 0.0f;                          // the clouds themselves, above all that flies
+     float shafts = 0.0f, mist = 0.0f, overcast = 0.0f, corners = 0.0f;
+ };
+ void Weather(const WeatherLook& look);
+diff --git a/client/src/render/HUD_Pass6.cpp b/client/src/render/HUD_Pass6.cpp
+index cb3307e..beec433 100644
+--- a/client/src/render/HUD_Pass6.cpp
++++ b/client/src/render/HUD_Pass6.cpp
+@@ -30,6 +30,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "ui/PanelStyle.h"
+ #include "ui/TouchPanel.h"
+ #include "platform/Web/WebPage.h"
+ #include "ui/ChaosGuide.h"
+@@ -569,12 +570,12 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+ 
+     if (PartyNumber == 0) {
++        char help[600] = "";
+         for (int i = 0; i < 7; ++i) {
+-            int dy = (i < 3) ? (50 + 15 * i)
+-                     : (i < 4) ? 100
+-                     : (100 + 15 * (i - 3));
+-            RenderText(a1 + 20, a2 + dy, GlobalText[191 + i], 0, 0, 0);
++            const char* part = (const char*)GlobalText[191 + i];
++            if (*part && strlen(help) + strlen(part) + 2 < sizeof(help)) { if (*help) strcat(help, " "); strcat(help, part); }
+         }
++        PanelStyle::Wrap(a1 + 20, a2 + 50, 150, 15, help);
+     } else {
+         // La base es la del registro: IDA `RenderParty` (0x4EF160 L435) usa
+         // `v4 = 36 * row + Party`:
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index 74b340f..008fa09 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -207,6 +207,7 @@
+ 
+ #include "stdafx.h"
+ #include "render/Winter.h"
++#include "render/Breeze.h"
+ #include "render/XmasLights.h"
+ #include "render/DayWeather.h"
+ #include "render/ShadowLight.h"
+@@ -664,10 +665,10 @@ void Render_Scene3D(void)
+         look.time = effectTime;
+         std::memcpy(look.wind, weather.wind, sizeof(look.wind));
+         look.shafts = gUserSettings.GetEconomy() >= 2 ? 0.0f : weather.shafts;
+-        look.puffs = gUserSettings.GetEconomy() >= 1 ? 0.0f : weather.puffs;
+         look.mist = weather.mist; look.overcast = weather.overcast;
+         look.corners = corners ? 0.75f : 0.0f;
+         Gfx::Weather(look);
++        Breeze::Update(worldId, effectTime);
+     }
+ 
+     // ── 6. 3D render passes ──────────────────────────────────────────────────
+@@ -721,11 +722,13 @@ void Render_Scene3D(void)
+     // (peces, mariposas).
+     RenderFishs(0, 0, 0, 0);                    // RenderFishs
+     RenderBugs();                              // RenderBugs
++    Gfx::SoftGlow(true);
+     SkillEffects_RenderAll();
+     ItemDrop_Render();
+     EffectPool_RenderAll();
+     Player_Render();                             // Player_Render
+     Trail_RenderAll();
++    Gfx::SoftGlow(false);
+     CheckSprites();                              // CheckSprites — faltaba (mark sprites antes de BeginSprite)
+     // DESVIACION: niebla por profundidad (opción). Atlans bajo el agua; el resto,
+     // una bruma suave hacia el color de fondo (el de la niebla del server, si hay).
+@@ -777,8 +780,10 @@ void Render_Scene3D(void)
+         SkillEffects_RenderAll();
+     }
+     XmasLights::Render(worldId);
++    Gfx::SoftGlow(true);
+     Render_DrawSpritePool();                              // RenderSprites
+     RenderParticles();                              // RenderParticles (effect pool)
++    Gfx::SoftGlow(false);
+     // Números de daño flotantes (IDA Game_RenderTick:139). Va entre
+     // RenderParticles y glPopMatrix para que los números floten en world-space.
+     // CreatePoint (0x004792C0, Entity/Entity_LegacyTeleport.cpp) los crea desde
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index 3b786f0..326b4a6 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -9,6 +9,8 @@
+ // infer behaviour.
+ 
+ #include "stdafx.h"
++#include <algorithm>
++#include <cmath>
+ #include "render/Entity_RenderAll_3D.h"
+ #include "render/EffectIds.h"
+ #include "render/ResourceTables.h"
+@@ -50,6 +52,28 @@ extern void __cdecl operator_delete(void* ptr);
+ // Externs ya en functions.h: TestFrustrum2D, Entity_PrepareRender, Particle_Spawn,
+ // RequestTerrainHeight, BMD_TransformPosition, PartObjectColor, BMD__RenderBodyShadow
+ 
++static void Bird_Lean(int slot, OBJECT* bird)
++{
++    struct Lean { float yaw = 0.0f, roll = 0.0f, pitch = 0.0f; double time = 0.0; };
++    static Lean leans[40];
++    Lean& lean = leans[slot];
++    const double now = WorldTime;
++    const float step = (float)((now - lean.time) * 0.001);
++    const bool flies = bird->CurrentAction == 0;
++    if (step <= 0.0f || step > 0.5f) { lean.yaw = bird->Angle[2]; lean.roll = lean.pitch = 0.0f; }
++    else {
++        float turn = std::fmod(bird->Angle[2] - lean.yaw + 540.0f, 360.0f) - 180.0f;
++        const float follow = 1.0f - std::exp(-step * 5.0f);
++        const float roll = flies ? std::clamp(turn / step * 0.35f, -42.0f, 42.0f) : 0.0f;
++        const float pitch = flies ? std::clamp(bird->Direction[2] * -1.1f, -18.0f, 24.0f) : 0.0f;
++        lean.roll += (roll - lean.roll) * follow;
++        lean.pitch += (pitch - lean.pitch) * follow;
++        lean.yaw = bird->Angle[2];
++    }
++    lean.time = now;
++    bird->Angle[1] += lean.roll;
++    bird->Angle[0] += lean.pitch;
++}
+ void __cdecl RenderBoids(void)
+ {
+     // IDA RenderBoids (0x00500AA0) arranca con `v0 = (float *)dword_839BE18` y
+@@ -86,7 +110,11 @@ void __cdecl RenderBoids(void)
+                 }
+ 
+                 // Standard render path
++                // Birds lean into their turns, and their nose follows the way they climb or dive.
++                const float flat[2] = { v0[-83], v0[-82] };
++                if (entType == 174 || entType == 184) Bird_Lean(__slot, AsObject(v0 - 90));
+                 Entity_PrepareRender((unsigned char*)(v0 - 90), 1, 0, 0);
++                v0[-83] = flat[0]; v0[-82] = flat[1];
+ 
+                 // Tipo 301 con SubType 1: el DRAGON DORADO de las invasiones.
+                 //
+diff --git a/client/src/render/Terrain_Render.cpp b/client/src/render/Terrain_Render.cpp
+index 0a0cec7..39a6115 100644
+--- a/client/src/render/Terrain_Render.cpp
++++ b/client/src/render/Terrain_Render.cpp
+@@ -1,5 +1,6 @@
+ #include "stdafx.h"
+ #include "render/Winter.h"
++#include "render/Breeze.h"
+ #include "render/ResourceTables.h"
+ #include "scenes/ObjectRegistry.h"
+ #include "platform/GuardedOperation.h"
+@@ -103,6 +104,7 @@ static void Terrain_ProcessObjects(bool simulation)
+                                     const int x = (int)ex & 255, y = (int)ey & 255;
+                                     Gfx::SetSnowCover(Winter::ObjectCover(*(short*)(entity + 2), (unsigned char)TerrainMappingLayer1[y * 256 + x]));
+                                 }
++                                Gfx::SetSway(Breeze::Of(gMapManager.GetCurrentMap(), *(short*)(entity + 2)));
+                                 Entity_PrepareRender((unsigned char*)entity, 0, 0, '\0');
+                                 WorldEffects_Draw(AsObject(entity));
+                             }
+@@ -122,6 +124,7 @@ static void Terrain_ProcessObjects(bool simulation)
+     }
+     while (chunk_y < 0x108);
+     if (winter) Gfx::SetSnowCover(0);
++    if (!simulation) Gfx::SetSway(Gfx::Sway::None);
+ 
+     // Login/char-select fallback: only seed the frustum-visible flag and let
+     // Entity_RenderAll_3D drive the actual draw path.
+diff --git a/client/src/render/Terrain_RenderFace.cpp b/client/src/render/Terrain_RenderFace.cpp
+index 5aca557..6600704 100644
+--- a/client/src/render/Terrain_RenderFace.cpp
++++ b/client/src/render/Terrain_RenderFace.cpp
+@@ -103,10 +103,12 @@ void Terrain_EndBatch() {
+         const int mode=key.first,slot=key.second;
+         if(winter)Gfx::SetSnowCover(mode==2?0:Winter::GroundCover(slot));
+         Gfx::SetSheltered(weather&&slot>=35&&map.IsIndoor(slot-35));
++        Gfx::SetSway(mode==3?Gfx::Sway::Grass:Gfx::Sway::None);
+         if(mode==3)GL_BindTextureSlot(slot);
+         else SelectTerrainMaterial(mode==0?Materials::Preset::Opaque:mode==1?Materials::Preset::Alpha:Materials::Preset::Add,slot);
+         for(std::size_t i=0;i+3<quads.size();i+=4)BufferedDraw::Quad(&quads[i],mode!=3);
+     }
++    Gfx::SetSway(Gfx::Sway::None);
+     Gfx::SetSnowCover(0);
+     Gfx::SetSheltered(false);
+ }
+@@ -257,8 +259,10 @@ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
+                 v[1][2] = v[2][2] + yfa;
+                 v[0][0] = v[0][0] - 50.0f;
+                 v[1][0] = v[2][0] - 50.0f;
+-                v[0][1] = v[0][1] + TER_WIND[TER_IDX1];
+-                v[1][1] = v[2][1] + TER_WIND[TER_IDX2];
++                // The wind of the shader takes the place of the wave that only went along the columns.
++                const float wave = batch.active && Gfx::Breezy() ? 0.0f : 1.0f;
++                v[0][1] = v[0][1] + TER_WIND[TER_IDX1] * wave;
++                v[1][1] = v[2][1] + TER_WIND[TER_IDX2] * wave;
+                 float (*L)[3] = TER_LIGHT;
+                 // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
+                 const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+diff --git a/client/src/render/Weather.cpp b/client/src/render/Weather.cpp
+index e3572a0..d08a134 100644
+--- a/client/src/render/Weather.cpp
++++ b/client/src/render/Weather.cpp
+@@ -523,6 +523,17 @@ LAB_00501064:
+                 (&DAT_0839bccc)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+                 (&DAT_0839bcd0)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+                 (&DAT_0839bcd4)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
++                if (sVar5 == 0xae || sVar5 == 0xb8) {
++                    // A bird comes flying from outside the picture, it does not appear in the middle of it.
++                    OBJECT* bird = AsObject((char*)&Boids[iVar14]);
++                    const float* hero = AsObject(Hero)->Position;
++                    const float dx = bird->Position[0] - hero[0], dy = bird->Position[1] - hero[1];
++                    const float away = SQRT(dx * dx + dy * dy);
++                    const float k = away > 1.0f ? 1100.0f / away : 0.0f;
++                    bird->Position[0] = hero[0] + (away > 1.0f ? dx * k : 1100.0f);
++                    bird->Position[1] = hero[1] + dy * k;
++                    bird->Angle[2] = (float)atan2(hero[1] - bird->Position[1], hero[0] - bird->Position[0]) * 57.29578f;
++                }
+                 if (sVar5 == 0x10a) {
+                     iVar12 = _rand();
+                     WSF(DAT_0839bcd4, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x168));
+@@ -568,7 +579,8 @@ LAB_00501734:
+                         (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;
+                         uVar8 = _rand(); uVar8 &= 0x8000000f;
+                         if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffff0) + 1;
+-                        fVar25 = (float)(int)(uVar8 - 8) + WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4));
++                        // It rises and sinks softly, instead of jumping up and down at random.
++                        fVar25 = 4.0f * (float)sin(WorldTime * 0.0035 + iVar14 * 1.7) + WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4));
+                         (&DAT_0839bcc8)[iVar14 * (OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+                         if (200.0f <= fVar25) {
+                             if (600.0f < fVar25)
+@@ -618,7 +630,7 @@ LAB_00501cb5:
+                         uVar8 = _rand(); uVar8 &= 0x8000000f;
+                         if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffff0) + 1;
+                         WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)
+-                            ((float)(int)(uVar8-8) + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
++                            (4.0f * (float)sin(WorldTime * 0.0035 + iVar14 * 1.7) + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
+                         fVar25 = WSF(DAT_0839bd7c, iVar14 * (OBJECT_STRIDE / 4)) - 0.005f;
+                         (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+                         if (fVar25 <= 1.0f)
+@@ -743,7 +755,8 @@ LAB_00501cb5:
+                           uVar8 = _rand(); uVar8 &= 0x800001ff;
+                           bVar20 = (uVar8 == 0);
+                           if ((int)uVar8 < 0) bVar20 = ((uVar8-1|0xfffffe00)==0xffffffff);
+-                          if (bVar20) *pcVar3 = '\0';
++                          // A bird leaves where nobody sees it vanish.
++                          if (bVar20 && ((sVar5 != 0xae && sVar5 != 0xb8) || f_dist > 900.0f)) *pcVar3 = '\0';
+                       }
+                       if (f_maxdist <= f_dist) *pcVar3 = '\0';
+                     }
+diff --git a/client/src/render/XmasLights.inc b/client/src/render/XmasLights.inc
+index 4f89938..0b2b087 100644
+--- a/client/src/render/XmasLights.inc
++++ b/client/src/render/XmasLights.inc
+@@ -1,140 +1,140 @@
+ // The Christmas lights of Lorencia: x, y, z, colours (0 warm, 1 mixed, 2 cold), a wire to the one before.
+ // Made by modeli-3d/riki/ziema/gaismas.py, do not edit.
+-{11939,11939,433,1,0},{11986,11939,414,1,1},{12033,11939,407,1,1},{12079,11939,414,1,1},{12126,11939,433,1,1},{12126,11939,433,1,0},{12173,11939,414,1,1},{12220,11939,407,1,1},
+-{12266,11939,414,1,1},{12313,11939,433,1,1},{12313,11939,433,1,0},{12360,11939,414,1,1},{12407,11939,407,1,1},{12453,11939,414,1,1},{12500,11939,433,1,1},{12500,11939,433,1,0},
+-{12547,11939,414,1,1},{12593,11939,407,1,1},{12640,11939,414,1,1},{12687,11939,433,1,1},{12687,11939,433,1,0},{12734,11939,414,1,1},{12780,11939,407,1,1},{12827,11939,414,1,1},
+-{12874,11939,433,1,1},{12874,11939,433,1,0},{12921,11939,414,1,1},{12967,11939,407,1,1},{13014,11939,414,1,1},{13061,11939,433,1,1},{13061,11939,433,1,0},{13061,11987,414,1,1},
+-{13061,12035,407,1,1},{13061,12083,414,1,1},{13061,12131,433,1,1},{13061,12131,433,1,0},{13061,12179,414,1,1},{13061,12227,407,1,1},{13061,12275,414,1,1},{13061,12323,433,1,1},
+-{13061,12323,433,1,0},{13061,12371,414,1,1},{13061,12420,407,1,1},{13061,12468,414,1,1},{13061,12516,433,1,1},{13061,12516,433,1,0},{13061,12564,414,1,1},{13061,12612,407,1,1},
+-{13061,12660,414,1,1},{13061,12708,433,1,1},{13061,12708,433,1,0},{13061,12756,414,1,1},{13061,12804,407,1,1},{13061,12852,414,1,1},{13061,12900,433,1,1},{13061,12900,433,1,0},
+-{13061,12948,414,1,1},{13061,12996,407,1,1},{13061,13044,414,1,1},{13061,13092,433,1,1},{13061,13092,433,1,0},{13061,13140,414,1,1},{13061,13188,407,1,1},{13061,13236,414,1,1},
+-{13061,13284,433,1,1},{13061,13284,433,1,0},{13061,13332,414,1,1},{13061,13380,407,1,1},{13061,13429,414,1,1},{13061,13477,433,1,1},{13061,13477,433,1,0},{13061,13525,414,1,1},
+-{13061,13573,407,1,1},{13061,13621,414,1,1},{13061,13669,433,1,1},{13061,13669,433,1,0},{13061,13717,414,1,1},{13061,13765,407,1,1},{13061,13813,414,1,1},{13061,13861,433,1,1},
+-{13061,13861,433,1,0},{13014,13861,414,1,1},{12967,13861,407,1,1},{12921,13861,414,1,1},{12874,13861,433,1,1},{12874,13861,433,1,0},{12827,13861,414,1,1},{12780,13861,407,1,1},
+-{12734,13861,414,1,1},{12687,13861,433,1,1},{12687,13861,433,1,0},{12640,13861,414,1,1},{12593,13861,407,1,1},{12547,13861,414,1,1},{12500,13861,433,1,1},{12500,13861,433,1,0},
+-{12453,13861,414,1,1},{12407,13861,407,1,1},{12360,13861,414,1,1},{12313,13861,433,1,1},{12313,13861,433,1,0},{12266,13861,414,1,1},{12220,13861,407,1,1},{12173,13861,414,1,1},
+-{12126,13861,433,1,1},{12126,13861,433,1,0},{12079,13861,414,1,1},{12033,13861,407,1,1},{11986,13861,414,1,1},{11939,13861,433,1,1},{11939,13861,433,1,0},{11939,13813,414,1,1},
+-{11939,13765,407,1,1},{11939,13717,414,1,1},{11939,13669,433,1,1},{11939,13669,433,1,0},{11939,13621,414,1,1},{11939,13573,407,1,1},{11939,13525,414,1,1},{11939,13477,433,1,1},
+-{11939,13477,433,1,0},{11939,13429,414,1,1},{11939,13380,407,1,1},{11939,13332,414,1,1},{11939,13284,433,1,1},{11939,13284,433,1,0},{11939,13236,414,1,1},{11939,13188,407,1,1},
+-{11939,13140,414,1,1},{11939,13092,433,1,1},{11939,13092,433,1,0},{11939,13044,414,1,1},{11939,12996,407,1,1},{11939,12948,414,1,1},{11939,12900,433,1,1},{11939,12900,433,1,0},
+-{11939,12852,414,1,1},{11939,12804,407,1,1},{11939,12756,414,1,1},{11939,12708,433,1,1},{11939,12708,433,1,0},{11939,12660,414,1,1},{11939,12612,407,1,1},{11939,12564,414,1,1},
+-{11939,12516,433,1,1},{11939,12516,433,1,0},{11939,12468,414,1,1},{11939,12420,407,1,1},{11939,12371,414,1,1},{11939,12323,433,1,1},{11939,12323,433,1,0},{11939,12275,414,1,1},
+-{11939,12227,407,1,1},{11939,12179,414,1,1},{11939,12131,433,1,1},{11939,12131,433,1,0},{11939,12083,414,1,1},{11939,12035,407,1,1},{11939,11987,414,1,1},{11939,11939,433,1,1},
+-{11300,11308,429,1,0},{11301,11274,396,1,1},{11302,11240,395,1,1},{11302,11240,395,1,0},{11318,11217,396,1,1},{11333,11194,429,1,1},{11333,11194,429,1,0},{11354,11167,396,1,1},
+-{11375,11140,395,1,1},{11375,11140,395,1,0},{11399,11120,396,1,1},{11424,11099,429,1,1},{11424,11099,429,1,0},{11433,11094,464,1,1},{11441,11088,531,1,1},{11441,11088,531,1,0},
+-{11462,11084,541,1,1},{11483,11080,583,1,1},{11483,11080,583,1,0},{11504,11085,540,1,1},{11525,11089,529,1,1},{11525,11089,529,1,0},{11534,11093,464,1,1},{11543,11097,430,1,1},
+-{11543,11097,430,1,0},{11576,11119,396,1,1},{11609,11140,395,1,1},{11609,11140,395,1,0},{11625,11162,396,1,1},{11642,11183,429,1,1},{11642,11183,429,1,0},{11662,11211,396,1,1},
+-{11681,11240,395,1,1},{11681,11240,395,1,0},{11682,11267,396,1,1},{11683,11294,429,1,1},{11683,11294,429,1,0},{11682,11328,396,1,1},{11681,11362,395,1,1},{11681,11362,395,1,0},
+-{11665,11385,396,1,1},{11650,11408,429,1,1},{11650,11408,429,1,0},{11629,11435,411,1,1},{11609,11462,426,1,1},{11609,11462,426,1,0},{11570,11475,411,1,1},{11531,11487,411,1,1},
+-{11492,11500,426,1,1},{11492,11500,426,1,0},{11453,11487,411,1,1},{11414,11475,411,1,1},{11375,11462,426,1,1},{11375,11462,426,1,0},{11351,11429,411,1,1},{11327,11396,411,1,1},
+-{11302,11362,426,1,1},{11302,11362,426,1,0},{11301,11335,411,1,1},{11300,11308,429,1,1},{12680,11693,424,1,0},{12720,11693,402,1,1},{12760,11693,394,1,1},{12800,11693,401,1,1},
+-{12800,11693,401,1,0},{12840,11693,383,1,1},{12881,11693,380,1,1},{12922,11693,391,1,1},{12922,11693,391,1,0},{12922,11738,383,1,1},{12922,11783,378,1,1},{12922,11827,375,1,1},
+-{12922,11872,375,1,1},{12922,11917,378,1,1},{12922,11961,383,1,1},{12922,12006,391,1,1},{12922,12006,391,1,0},{12873,12006,387,1,1},{12825,12006,389,1,1},{12777,12006,395,1,1},
+-{12728,12006,407,1,1},{12680,12006,424,1,1},{12680,12006,424,1,0},{12680,11961,416,1,1},{12680,11917,411,1,1},{12680,11872,408,1,1},{12680,11827,408,1,1},{12680,11783,411,1,1},
+-{12680,11738,416,1,1},{12680,11693,424,1,1},{11351,14381,420,1,0},{11355,14334,389,1,1},{11359,14287,372,1,1},{11363,14240,369,1,1},{11363,14240,369,1,0},{11406,14240,363,1,1},
+-{11450,14240,361,1,1},{11494,14240,362,1,1},{11537,14240,367,1,1},{11581,14240,376,1,1},{11624,14240,388,1,1},{11624,14240,388,1,0},{11665,14252,371,1,1},{11706,14264,359,1,1},
+-{11747,14276,352,1,1},{11788,14288,350,1,1},{11829,14300,354,1,1},{11829,14300,354,1,0},{11870,14312,337,1,1},{11911,14324,325,1,1},{11952,14336,318,1,1},{11993,14348,316,1,1},
+-{12034,14360,320,1,1},{12034,14360,320,1,0},{12063,14383,334,1,1},{12091,14406,362,1,1},{12120,14429,404,1,1},{12120,14429,404,1,0},{12120,14473,397,1,1},{12120,14518,391,1,1},
+-{12120,14563,389,1,1},{12120,14607,389,1,1},{12120,14652,391,1,1},{12120,14697,397,1,1},{12120,14742,404,1,1},{12120,14742,404,1,0},{12091,14763,372,1,1},{12062,14784,372,1,1},
+-{12062,14784,372,1,0},{12016,14784,360,1,1},{11970,14784,356,1,1},{11924,14784,360,1,1},{11878,14784,372,1,1},{11878,14784,372,1,0},{11832,14784,360,1,1},{11786,14784,356,1,1},
+-{11740,14784,360,1,1},{11694,14784,372,1,1},{11694,14784,372,1,0},{11651,14781,364,1,1},{11608,14777,364,1,1},{11565,14773,373,1,1},{11523,14770,389,1,1},{11523,14770,389,1,0},
+-{11480,14766,381,1,1},{11437,14762,381,1,1},{11394,14759,389,1,1},{11351,14755,405,1,1},{11351,14755,405,1,0},{11351,14708,395,1,1},{11351,14661,393,1,1},{11351,14615,399,1,1},
+-{11351,14568,413,1,1},{11351,14568,413,1,0},{11351,14521,403,1,1},{11351,14474,401,1,1},{11351,14427,406,1,1},{11351,14381,420,1,1},{14019,14519,442,0,0},{14053,14503,422,0,1},
+-{14087,14487,433,0,1},{14087,14487,433,0,0},{14130,14487,423,0,1},{14173,14487,418,0,1},{14216,14487,418,0,1},{14259,14487,423,0,1},{14302,14487,433,0,1},{14302,14487,433,0,0},
+-{14344,14487,423,0,1},{14387,14487,418,0,1},{14430,14487,418,0,1},{14473,14487,423,0,1},{14516,14487,433,0,1},{14516,14487,433,0,0},{14549,14503,422,0,1},{14582,14519,442,0,1},
+-{14582,14519,442,0,0},{14584,14557,407,0,1},{14585,14595,386,0,1},{14587,14633,379,0,1},{14587,14633,379,0,0},{14587,14676,363,0,1},{14587,14719,379,0,1},{14587,14719,379,0,0},
+-{14586,14760,383,0,1},{14584,14801,395,0,1},{14583,14843,414,0,1},{14582,14884,442,0,1},{14582,14884,442,0,0},{14549,14903,408,0,1},{14516,14922,405,0,1},{14516,14922,405,0,0},
+-{14473,14922,395,0,1},{14430,14922,390,0,1},{14387,14922,390,0,1},{14344,14922,395,0,1},{14302,14922,405,0,1},{14302,14922,405,0,0},{14259,14922,395,0,1},{14216,14922,390,0,1},
+-{14173,14922,390,0,1},{14130,14922,395,0,1},{14087,14922,405,0,1},{14087,14922,405,0,0},{14053,14903,408,0,1},{14019,14884,442,0,1},{14019,14884,442,0,0},{14019,14838,430,0,1},
+-{14019,14792,426,0,1},{14019,14747,430,0,1},{14019,14701,442,0,1},{14019,14701,442,0,0},{14019,14655,430,0,1},{14019,14610,426,0,1},{14019,14564,430,0,1},{14019,14519,442,0,1},
+-{14951,14516,442,0,0},{14985,14500,422,0,1},{15019,14484,433,0,1},{15019,14484,433,0,0},{15062,14484,423,0,1},{15105,14484,418,0,1},{15148,14484,418,0,1},{15191,14484,423,0,1},
+-{15233,14484,433,0,1},{15233,14484,433,0,0},{15276,14484,423,0,1},{15319,14484,418,0,1},{15362,14484,418,0,1},{15405,14484,423,0,1},{15447,14484,433,0,1},{15447,14484,433,0,0},
+-{15481,14500,422,0,1},{15514,14516,442,0,1},{15514,14516,442,0,0},{15515,14554,407,0,1},{15517,14592,386,0,1},{15519,14630,379,0,1},{15519,14630,379,0,0},{15519,14673,363,0,1},
+-{15519,14717,379,0,1},{15519,14717,379,0,0},{15518,14758,383,0,1},{15516,14799,395,0,1},{15515,14840,414,0,1},{15514,14881,442,0,1},{15514,14881,442,0,0},{15481,14900,408,0,1},
+-{15447,14920,405,0,1},{15447,14920,405,0,0},{15405,14920,395,0,1},{15362,14920,390,0,1},{15319,14920,390,0,1},{15276,14920,395,0,1},{15233,14920,405,0,1},{15233,14920,405,0,0},
+-{15191,14920,395,0,1},{15148,14920,390,0,1},{15105,14920,390,0,1},{15062,14920,395,0,1},{15019,14920,405,0,1},{15019,14920,405,0,0},{14985,14900,408,0,1},{14951,14881,442,0,1},
+-{14951,14881,442,0,0},{14951,14835,430,0,1},{14951,14790,426,0,1},{14951,14744,430,0,1},{14951,14698,442,0,1},{14951,14698,442,0,0},{14951,14653,430,0,1},{14951,14607,426,0,1},
+-{14951,14561,430,0,1},{14951,14516,442,0,1},{11330,10720,433,0,0},{11378,10720,402,0,1},{11426,10720,384,0,1},{11473,10720,378,0,1},{11521,10720,384,0,1},{11569,10720,402,0,1},
+-{11617,10720,433,0,1},{11617,10720,433,0,0},{11664,10720,402,0,1},{11712,10720,384,0,1},{11760,10720,378,0,1},{11808,10720,384,0,1},{11856,10720,402,0,1},{11903,10720,433,0,1},
+-{11903,10720,433,0,0},{11951,10720,402,0,1},{11999,10720,384,0,1},{12047,10720,378,0,1},{12094,10720,384,0,1},{12142,10720,402,0,1},{12190,10720,433,0,1},{12190,10720,433,0,0},
+-{12238,10720,402,0,1},{12286,10720,384,0,1},{12333,10720,378,0,1},{12381,10720,384,0,1},{12429,10720,402,0,1},{12477,10720,433,0,1},{12477,10720,433,0,0},{12524,10720,402,0,1},
+-{12572,10720,384,0,1},{12620,10720,378,0,1},{12668,10720,384,0,1},{12716,10720,402,0,1},{12763,10720,433,0,1},{12763,10720,433,0,0},{12811,10720,402,0,1},{12859,10720,384,0,1},
+-{12907,10720,378,0,1},{12954,10720,384,0,1},{13002,10720,402,0,1},{13050,10720,433,0,1},{13720,10720,433,0,0},{13768,10720,402,0,1},{13816,10720,384,0,1},{13863,10720,378,0,1},
+-{13911,10720,384,0,1},{13959,10720,402,0,1},{14007,10720,433,0,1},{14007,10720,433,0,0},{14054,10720,402,0,1},{14102,10720,384,0,1},{14150,10720,378,0,1},{14198,10720,384,0,1},
+-{14246,10720,402,0,1},{14293,10720,433,0,1},{14293,10720,433,0,0},{14341,10720,402,0,1},{14389,10720,384,0,1},{14437,10720,378,0,1},{14484,10720,384,0,1},{14532,10720,402,0,1},
+-{14580,10720,433,0,1},{14580,10720,433,0,0},{14628,10720,402,0,1},{14676,10720,384,0,1},{14723,10720,378,0,1},{14771,10720,384,0,1},{14819,10720,402,0,1},{14867,10720,433,0,1},
+-{14867,10720,433,0,0},{14914,10720,402,0,1},{14962,10720,384,0,1},{15010,10720,378,0,1},{15058,10720,384,0,1},{15106,10720,402,0,1},{15153,10720,433,0,1},{15153,10720,433,0,0},
+-{15201,10720,402,0,1},{15249,10720,384,0,1},{15297,10720,378,0,1},{15344,10720,384,0,1},{15392,10720,402,0,1},{15440,10720,433,0,1},{11330,14860,433,0,0},{11378,14860,402,0,1},
+-{11426,14860,384,0,1},{11473,14860,378,0,1},{11521,14860,384,0,1},{11569,14860,402,0,1},{11617,14860,433,0,1},{11617,14860,433,0,0},{11664,14860,402,0,1},{11712,14860,384,0,1},
+-{11760,14860,378,0,1},{11808,14860,384,0,1},{11856,14860,402,0,1},{11903,14860,433,0,1},{11903,14860,433,0,0},{11951,14860,402,0,1},{11999,14860,384,0,1},{12047,14860,378,0,1},
+-{12094,14860,384,0,1},{12142,14860,402,0,1},{12190,14860,433,0,1},{12190,14860,433,0,0},{12238,14860,402,0,1},{12286,14860,384,0,1},{12333,14860,378,0,1},{12381,14860,384,0,1},
+-{12429,14860,402,0,1},{12477,14860,433,0,1},{12477,14860,433,0,0},{12524,14860,402,0,1},{12572,14860,384,0,1},{12620,14860,378,0,1},{12668,14860,384,0,1},{12716,14860,402,0,1},
+-{12763,14860,433,0,1},{12763,14860,433,0,0},{12811,14860,402,0,1},{12859,14860,384,0,1},{12907,14860,378,0,1},{12954,14860,384,0,1},{13002,14860,402,0,1},{13050,14860,433,0,1},
+-{13720,14860,433,0,0},{13768,14860,402,0,1},{13816,14860,384,0,1},{13863,14860,378,0,1},{13911,14860,384,0,1},{13959,14860,402,0,1},{14007,14860,433,0,1},{14007,14860,433,0,0},
+-{14054,14860,402,0,1},{14102,14860,384,0,1},{14150,14860,378,0,1},{14198,14860,384,0,1},{14246,14860,402,0,1},{14293,14860,433,0,1},{14293,14860,433,0,0},{14341,14860,402,0,1},
+-{14389,14860,384,0,1},{14437,14860,378,0,1},{14484,14860,384,0,1},{14532,14860,402,0,1},{14580,14860,433,0,1},{14580,14860,433,0,0},{14628,14860,402,0,1},{14676,14860,384,0,1},
+-{14723,14860,378,0,1},{14771,14860,384,0,1},{14819,14860,402,0,1},{14867,14860,433,0,1},{14867,14860,433,0,0},{14914,14860,402,0,1},{14962,14860,384,0,1},{15010,14860,378,0,1},
+-{15058,14860,384,0,1},{15106,14860,402,0,1},{15153,14860,433,0,1},{15153,14860,433,0,0},{15201,14860,402,0,1},{15249,14860,384,0,1},{15297,14860,378,0,1},{15344,14860,384,0,1},
+-{15392,14860,402,0,1},{15440,14860,433,0,1},{11330,10720,433,0,0},{11330,10769,402,0,1},{11330,10818,384,0,1},{11330,10867,378,0,1},{11330,10916,384,0,1},{11330,10964,402,0,1},
+-{11330,11013,433,0,1},{11330,11013,433,0,0},{11330,11062,402,0,1},{11330,11111,384,0,1},{11330,11160,378,0,1},{11330,11209,384,0,1},{11330,11258,402,0,1},{11330,11307,433,0,1},
+-{11330,11307,433,0,0},{11330,11356,402,0,1},{11330,11404,384,0,1},{11330,11453,378,0,1},{11330,11502,384,0,1},{11330,11551,402,0,1},{11330,11600,433,0,1},{11330,11600,433,0,0},
+-{11330,11649,402,0,1},{11330,11698,384,0,1},{11330,11747,378,0,1},{11330,11796,384,0,1},{11330,11844,402,0,1},{11330,11893,433,0,1},{11330,11893,433,0,0},{11330,11942,402,0,1},
+-{11330,11991,384,0,1},{11330,12040,378,0,1},{11330,12089,384,0,1},{11330,12138,402,0,1},{11330,12187,433,0,1},{11330,12187,433,0,0},{11330,12236,402,0,1},{11330,12284,384,0,1},
+-{11330,12333,378,0,1},{11330,12382,384,0,1},{11330,12431,402,0,1},{11330,12480,433,0,1},{11330,13100,433,0,0},{11330,13149,402,0,1},{11330,13198,384,0,1},{11330,13247,378,0,1},
+-{11330,13296,384,0,1},{11330,13344,402,0,1},{11330,13393,433,0,1},{11330,13393,433,0,0},{11330,13442,402,0,1},{11330,13491,384,0,1},{11330,13540,378,0,1},{11330,13589,384,0,1},
+-{11330,13638,402,0,1},{11330,13687,433,0,1},{11330,13687,433,0,0},{11330,13736,402,0,1},{11330,13784,384,0,1},{11330,13833,378,0,1},{11330,13882,384,0,1},{11330,13931,402,0,1},
+-{11330,13980,433,0,1},{11330,13980,433,0,0},{11330,14029,402,0,1},{11330,14078,384,0,1},{11330,14127,378,0,1},{11330,14176,384,0,1},{11330,14224,402,0,1},{11330,14273,433,0,1},
+-{11330,14273,433,0,0},{11330,14322,402,0,1},{11330,14371,384,0,1},{11330,14420,378,0,1},{11330,14469,384,0,1},{11330,14518,402,0,1},{11330,14567,433,0,1},{11330,14567,433,0,0},
+-{11330,14616,402,0,1},{11330,14664,384,0,1},{11330,14713,378,0,1},{11330,14762,384,0,1},{11330,14811,402,0,1},{11330,14860,433,0,1},{15440,10720,433,0,0},{15440,10769,402,0,1},
+-{15440,10818,384,0,1},{15440,10867,378,0,1},{15440,10916,384,0,1},{15440,10964,402,0,1},{15440,11013,433,0,1},{15440,11013,433,0,0},{15440,11062,402,0,1},{15440,11111,384,0,1},
+-{15440,11160,378,0,1},{15440,11209,384,0,1},{15440,11258,402,0,1},{15440,11307,433,0,1},{15440,11307,433,0,0},{15440,11356,402,0,1},{15440,11404,384,0,1},{15440,11453,378,0,1},
+-{15440,11502,384,0,1},{15440,11551,402,0,1},{15440,11600,433,0,1},{15440,11600,433,0,0},{15440,11649,402,0,1},{15440,11698,384,0,1},{15440,11747,378,0,1},{15440,11796,384,0,1},
+-{15440,11844,402,0,1},{15440,11893,433,0,1},{15440,11893,433,0,0},{15440,11942,402,0,1},{15440,11991,384,0,1},{15440,12040,378,0,1},{15440,12089,384,0,1},{15440,12138,402,0,1},
+-{15440,12187,433,0,1},{15440,12187,433,0,0},{15440,12236,402,0,1},{15440,12284,384,0,1},{15440,12333,378,0,1},{15440,12382,384,0,1},{15440,12431,402,0,1},{15440,12480,433,0,1},
+-{15440,13100,433,0,0},{15440,13149,402,0,1},{15440,13198,384,0,1},{15440,13247,378,0,1},{15440,13296,384,0,1},{15440,13344,402,0,1},{15440,13393,433,0,1},{15440,13393,433,0,0},
+-{15440,13442,402,0,1},{15440,13491,384,0,1},{15440,13540,378,0,1},{15440,13589,384,0,1},{15440,13638,402,0,1},{15440,13687,433,0,1},{15440,13687,433,0,0},{15440,13736,402,0,1},
+-{15440,13784,384,0,1},{15440,13833,378,0,1},{15440,13882,384,0,1},{15440,13931,402,0,1},{15440,13980,433,0,1},{15440,13980,433,0,0},{15440,14029,402,0,1},{15440,14078,384,0,1},
+-{15440,14127,378,0,1},{15440,14176,384,0,1},{15440,14224,402,0,1},{15440,14273,433,0,1},{15440,14273,433,0,0},{15440,14322,402,0,1},{15440,14371,384,0,1},{15440,14420,378,0,1},
+-{15440,14469,384,0,1},{15440,14518,402,0,1},{15440,14567,433,0,1},{15440,14567,433,0,0},{15440,14616,402,0,1},{15440,14664,384,0,1},{15440,14713,378,0,1},{15440,14762,384,0,1},
+-{15440,14811,402,0,1},{15440,14860,433,0,1},{13719,13330,257,1,0},{13710,13382,264,1,0},{13684,13431,269,1,0},{13643,13471,274,1,0},{13592,13495,279,1,0},{13536,13502,284,1,0},
+-{13481,13490,288,1,0},{13432,13460,292,1,0},{13397,13417,297,1,0},{13377,13365,301,1,0},{13376,13309,305,1,0},{13394,13256,309,1,0},{13427,13212,313,1,0},{13473,13183,317,1,0},
+-{13527,13170,321,1,0},{13581,13176,325,1,0},{13629,13199,329,1,0},{13667,13238,333,1,0},{13690,13286,337,1,0},{13694,13339,341,1,0},{13681,13390,344,1,0},{13652,13433,348,1,0},
+-{13610,13464,352,1,0},{13560,13479,356,1,0},{13509,13476,359,1,0},{13462,13456,363,1,0},{13425,13421,367,1,0},{13402,13376,370,1,0},{13395,13326,374,1,0},{13406,13278,377,1,0},
+-{13433,13236,381,1,0},{13472,13206,385,1,0},{13518,13191,388,1,0},{13567,13193,392,1,0},{13611,13211,395,1,0},{13647,13244,399,1,0},{13669,13286,402,1,0},{13675,13332,405,1,0},
+-{13665,13378,409,1,0},{13640,13417,412,1,0},{13604,13446,416,1,0},{13560,13460,419,1,0},{13515,13458,423,1,0},{13473,13440,426,1,0},{13440,13410,429,1,0},{13420,13370,433,1,0},
+-{13414,13327,436,1,0},{13424,13284,439,1,0},{13448,13247,443,1,0},{13482,13222,446,1,0},{13523,13209,449,1,0},{13566,13212,453,1,0},{13604,13229,456,1,0},{13634,13258,459,1,0},
+-{13652,13295,463,1,0},{13657,13336,466,1,0},{13646,13375,469,1,0},{13624,13409,472,1,0},{13591,13432,476,1,0},{13552,13442,479,1,0},{13513,13438,482,1,0},{13478,13422,485,1,0},
+-{13451,13394,488,1,0},{13435,13359,492,1,0},{13433,13321,495,1,0},{13443,13285,498,1,0},{13466,13255,501,1,0},{13497,13235,504,1,0},{13533,13227,508,1,0},{13569,13231,511,1,0},
+-{13600,13248,514,1,0},{13624,13275,517,1,0},{13637,13308,520,1,0},{13638,13343,523,1,0},{13627,13375,527,1,0},{13605,13402,530,1,0},{13575,13419,533,1,0},{13542,13425,536,1,0},
+-{13510,13419,539,1,0},{13481,13402,542,1,0},{13461,13376,545,1,0},{13451,13346,548,1,0},{13452,13314,551,1,0},{13464,13285,554,1,0},{13485,13262,558,1,0},{13512,13248,561,1,0},
+-{13543,13244,564,1,0},{13572,13251,567,1,0},{13597,13268,570,1,0},{13614,13292,573,1,0},{13621,13320,576,1,0},{13619,13349,579,1,0},{13606,13375,582,1,0},{13586,13394,585,1,0},
+-{13560,13405,588,1,0},{13533,13407,591,1,0},{13507,13398,594,1,0},{13486,13382,597,1,0},{13472,13360,600,1,0},{13467,13334,603,1,0},{13471,13309,606,1,0},{13484,13287,609,1,0},
+-{13503,13271,612,1,0},{13526,13262,615,1,0},{13551,13263,618,1,0},{13573,13272,621,1,0},{13591,13288,624,1,0},{13601,13308,627,1,0},{13604,13331,630,1,0},{13599,13353,633,1,0},
+-{13586,13371,636,1,0},{13568,13384,639,1,0},{13548,13389,642,1,0},{13527,13387,645,1,0},{13508,13378,648,1,0},{13494,13363,651,1,0},{13486,13345,654,1,0},{13485,13325,657,1,0},
+-{13491,13307,660,1,0},{13503,13292,663,1,0},{13519,13282,665,1,0},{13537,13279,668,1,0},{13555,13283,671,1,0},{13570,13292,674,1,0},{13581,13305,677,1,0},{13586,13321,680,1,0},
+-{13585,13338,683,1,0},{13579,13352,686,1,0},{13568,13364,689,1,0},{13554,13370,692,1,0},{13539,13371,695,1,0},{13525,13367,697,1,0},{13513,13359,700,1,0},{13506,13347,703,1,0},
+-{13503,13334,706,1,0},{13505,13321,709,1,0},{13511,13310,712,1,0},{13521,13302,715,1,0},{13532,13298,718,1,0},{13544,13298,720,1,0},{13554,13303,723,1,0},{13562,13310,726,1,0},
+-{13566,13320,729,1,0},{13567,13329,732,1,0},{13565,13339,735,1,0},{13559,13346,738,1,0},{13552,13351,740,1,0},{13543,13352,743,1,0},{13536,13351,746,1,0},{13530,13346,749,1,0},
+-{13540,13330,755,1,0},{13506,13362,707,1,1},{13472,13394,662,1,1},{13437,13426,622,1,1},{13403,13459,585,1,1},{13369,13491,553,1,1},{13335,13523,524,1,1},{13300,13555,499,1,1},
+-{13266,13587,478,1,1},{13232,13619,461,1,1},{13198,13651,447,1,1},{13164,13684,438,1,1},{13129,13716,432,1,1},{13095,13748,431,1,1},{13061,13780,433,1,1},{13540,13330,755,1,0},
+-{13500,13313,699,1,1},{13460,13297,649,1,1},{13420,13280,603,1,1},{13380,13263,563,1,1},{13340,13247,528,1,1},{13300,13230,499,1,1},{13261,13213,475,1,1},{13221,13197,456,1,1},
+-{13181,13180,442,1,1},{13141,13163,434,1,1},{13101,13147,431,1,1},{13061,13130,433,1,1},{13540,13330,755,1,0},{13516,13288,721,1,1},{13492,13245,689,1,1},{13468,13202,658,1,1},
+-{13444,13160,630,1,1},{13420,13118,603,1,1},{13396,13075,579,1,1},{13372,13032,556,1,1},{13348,12990,535,1,1},{13324,12948,516,1,1},{13300,12905,499,1,1},{13277,12862,484,1,1},
+-{13253,12820,471,1,1},{13229,12778,459,1,1},{13205,12735,450,1,1},{13181,12692,442,1,1},{13157,12650,437,1,1},{13133,12608,433,1,1},{13109,12565,431,1,1},{13085,12522,431,1,1},
+-{13061,12480,433,1,1},{13540,13330,755,1,0},{13575,13297,716,1,1},{13610,13264,679,1,1},{13645,13231,646,1,1},{13680,13198,616,1,1},{13715,13164,588,1,1},{13750,13131,564,1,1},
+-{13785,13098,542,1,1},{13820,13065,524,1,1},{13855,13032,508,1,1},{13890,12999,496,1,1},{13925,12966,486,1,1},{13960,12932,480,1,1},{13995,12899,476,1,1},{14030,12866,475,1,1},
+-{14065,12833,478,1,1},{14100,12800,483,1,1},{13540,13330,755,1,0},{13551,13377,717,1,1},{13562,13424,681,1,1},{13573,13471,647,1,1},{13584,13518,614,1,1},{13595,13565,584,1,1},
+-{13606,13612,555,1,1},{13617,13659,529,1,1},{13628,13706,504,1,1},{13639,13753,481,1,1},{13650,13800,460,1,1},{13661,13847,441,1,1},{13672,13894,424,1,1},{13683,13941,409,1,1},
+-{13694,13988,395,1,1},{13705,14035,384,1,1},{13716,14082,374,1,1},{13727,14129,367,1,1},{13738,14176,361,1,1},{13749,14223,357,1,1},{13760,14270,355,1,1},{11404,10779,547,0,0},
+-{11650,11000,509,0,0},{11390,11029,428,0,0},{11457,10836,325,0,0},{11615,10768,546,0,0},{11410,11002,611,0,0},{11397,10596,520,0,0},{11251,10837,601,0,0},{11555,10887,449,0,0},
+-{11503,10707,637,0,0},{11377,10710,418,0,0},{11321,10922,494,0,0},{11549,10877,611,0,0},{11338,10682,614,0,0},{11526,11036,551,0,0},{11495,10763,451,0,0},{11464,10947,499,0,0},
+-{11297,10752,544,0,0},{11413,10826,428,0,0},{11466,10659,472,0,0},{11548,10689,548,0,0},{11500,10812,540,0,0},{11386,10836,628,0,0},{11573,10944,539,0,0},{11332,10943,593,0,0},
+-{11483,11023,445,0,0},{11398,11040,521,0,0},{11331,10786,445,0,0},{11589,10739,636,0,0},{11443,10884,562,0,0},{11344,10668,523,0,0},{11490,10965,596,0,0},{11271,10853,506,0,0},
+-{11659,10937,563,0,0},{11590,10792,404,0,0},{11580,11014,371,0,0},{11697,10903,351,0,0},{11474,10907,380,0,0},{11582,10891,335,0,0},{11647,10743,326,0,0},{11606,10922,433,0,0},
+-{11493,10784,391,0,0},{11684,10819,371,0,0},{11532,10965,420,0,0},{11533,10862,420,0,0},{11626,10725,434,0,0},{11489,10856,323,0,0},{11679,10902,445,0,0},{11624,10816,325,0,0},
+-{11630,10867,382,0,0},{11658,10951,385,0,0},{11548,10750,439,0,0},{11512,10939,333,0,0},{11586,10959,330,0,0},{11562,10835,363,0,0},{11571,10832,459,0,0},{11554,10918,387,0,0},
+-{11660,10769,394,0,0},{11576,10783,333,0,0},{11606,10748,365,0,0},{11630,10918,331,0,0},{11509,10811,432,0,0},{11506,10825,362,0,0},{11652,10974,430,0,0},{11676,10861,415,0,0},
+-{11580,10866,396,0,0},{11491,10863,396,0,0},{11653,10870,340,0,0},{14296,12800,243,2,0},{14289,12851,243,2,1},{14270,12898,243,2,1},{14239,12939,243,2,1},{14198,12970,243,2,1},
+-{14151,12989,243,2,1},{14100,12996,243,2,1},{14049,12989,243,2,1},{14002,12970,243,2,1},{13961,12939,243,2,1},{13930,12898,243,2,1},{13911,12851,243,2,1},{13904,12800,243,2,1},
+-{13911,12749,243,2,1},{13930,12702,243,2,1},{13961,12661,243,2,1},{14002,12630,243,2,1},{14049,12611,243,2,1},{14100,12604,243,2,1},{14151,12611,243,2,1},{14198,12630,243,2,1},
+-{14239,12661,243,2,1},{14270,12702,243,2,1},{14289,12749,243,2,1},{14296,12800,243,2,1},
++{12050,13316,431,1,0},{12073,13337,427,1,1},{12073,13379,426,1,1},{12073,13422,427,1,1},{12073,13465,431,1,1},{12073,13508,428,1,1},{12073,13550,426,1,1},{12073,13593,428,1,1},
++{12073,13636,431,1,1},{12073,13679,428,1,1},{12073,13722,426,1,1},{12073,13764,428,1,1},{12109,13776,431,1,1},{12151,13776,427,1,1},{12194,13777,425,1,1},{12237,13777,428,1,1},
++{12280,13777,432,1,1},{12322,13778,428,1,1},{12365,13778,426,1,1},{12408,13779,427,1,1},{12451,13779,431,1,1},{12493,13779,428,1,1},{12536,13780,428,1,1},{12579,13780,430,1,1},
++{12621,13780,434,1,1},{12664,13781,430,1,1},{12707,13781,428,1,1},{12750,13781,429,1,1},{12792,13782,433,1,1},{12835,13782,429,1,1},{12878,13783,427,1,1},{12921,13783,428,1,1},
++{12963,13783,431,1,1},{12981,13756,428,1,1},{12981,13713,426,1,1},{12981,13670,428,1,1},{12981,13627,432,1,1},{12981,13585,428,1,1},{12981,13542,427,1,1},{12980,13499,428,1,1},
++{12980,13456,432,1,1},{12980,13414,429,1,1},{12980,13371,427,1,1},{12980,13328,429,1,1},{12980,13285,431,1,1},{12980,13243,427,1,1},{12979,13200,426,1,1},{12979,13157,427,1,1},
++{12979,13114,431,1,1},{12979,13072,427,1,1},{12979,13029,426,1,1},{12979,12986,428,1,1},{12979,12943,432,1,1},{12978,12900,429,1,1},{12978,12858,427,1,1},{12978,12815,427,1,1},
++{12978,12772,431,1,1},{12978,12730,427,1,1},{12978,12687,426,1,1},{12978,12644,427,1,1},{12977,12601,431,1,1},{12977,12558,427,1,1},{12980,12516,426,1,1},{12982,12473,428,1,1},
++{12982,12431,431,1,1},{12982,12388,428,1,1},{12982,12345,426,1,1},{12982,12302,428,1,1},{12982,12260,431,1,1},{12982,12217,428,1,1},{12982,12174,426,1,1},{12982,12131,428,1,1},
++{12982,12089,431,1,1},{12975,12050,427,1,1},{12932,12050,426,1,1},{12889,12050,428,1,1},{12847,12050,431,1,1},{12804,12050,428,1,1},{12761,12050,426,1,1},{12718,12050,428,1,1},
++{12676,12050,431,1,1},{12633,12050,428,1,1},{12590,12050,426,1,1},{12547,12050,428,1,1},{12504,12050,431,1,1},{12462,12050,427,1,1},{12419,12050,426,1,1},{12376,12050,427,1,1},
++{12333,12050,431,1,1},{12291,12050,428,1,1},{12248,12050,426,1,1},{12205,12050,428,1,1},{12162,12050,431,1,1},{12119,12050,428,1,1},{12077,12050,426,1,1},{12052,12076,427,1,1},
++{12051,12119,431,1,1},{12051,12162,427,1,1},{12051,12205,426,1,1},{12051,12247,427,1,1},{12051,12290,431,1,1},{12051,12333,427,1,1},{12051,12376,426,1,1},{12051,12418,427,1,1},
++{12051,12461,432,1,1},{12050,12504,429,1,1},{12050,12547,426,1,1},{12050,12589,428,1,1},{12050,12632,431,1,1},{12050,12675,427,1,1},{12050,12718,426,1,1},{12050,12760,427,1,1},
++{12050,12803,431,1,1},{12050,12846,427,1,1},{12049,12889,426,1,1},{12049,12931,428,1,1},{12049,12974,432,1,1},{12049,13017,428,1,1},{12049,13060,427,1,1},{12049,13102,428,1,1},
++{12049,13145,432,1,1},{12049,13188,428,1,1},{12049,13231,426,1,1},{12048,13274,428,1,1},{12050,13316,431,1,1},{11299,11239,423,1,0},{11299,11281,419,1,1},{11299,11323,418,1,1},
++{11302,11364,419,1,1},{11325,11399,423,1,1},{11350,11433,419,1,1},{11376,11465,418,1,1},{11416,11479,419,1,1},{11456,11491,423,1,1},{11496,11502,419,1,1},{11536,11489,418,1,1},
++{11576,11476,419,1,1},{11613,11460,423,1,1},{11639,11427,419,1,1},{11664,11393,418,1,1},{11683,11357,419,1,1},{11684,11315,423,1,1},{11684,11273,419,1,1},{11679,11232,418,1,1},
++{11655,11198,419,1,1},{11630,11164,423,1,1},{11602,11135,419,1,1},{11562,11122,418,1,1},{11541,11094,424,1,1},{11519,11087,449,1,1},{11515,11086,487,1,1},{11511,11085,527,1,1},
++{11489,11079,563,1,1},{11459,11082,547,1,1},{11437,11087,508,1,1},{11432,11090,465,1,1},{11426,11096,432,1,1},{11413,11124,423,1,1},{11374,11139,419,1,1},{11348,11171,418,1,1},
++{11324,11205,419,1,1},{11299,11239,423,1,1},{12677,11705,418,1,0},{12677,11750,409,1,1},{12677,11796,403,1,1},{12677,11841,399,1,1},{12677,11887,406,1,1},{12677,11932,407,1,1},
++{12677,11978,411,1,1},{12693,12009,414,1,1},{12738,12009,409,1,1},{12783,12009,396,1,1},{12828,12009,389,1,1},{12874,12009,387,1,1},{12917,12003,387,1,1},{12925,11960,381,1,1},
++{12925,11914,377,1,1},{12925,11869,375,1,1},{12925,11823,379,1,1},{12925,11777,379,1,1},{12925,11732,380,1,1},{12918,11690,384,1,1},{12872,11690,391,1,1},{12826,11690,391,1,1},
++{12781,11690,395,1,1},{12736,11690,406,1,1},{12691,11690,418,1,1},{11348,14385,417,1,0},{11348,14427,411,1,1},{11348,14469,407,1,1},{11348,14511,406,1,1},{11348,14553,407,1,1},
++{11348,14596,401,1,1},{11348,14638,399,1,1},{11348,14680,400,1,1},{11348,14722,403,1,1},{11358,14758,399,1,1},{11400,14758,399,1,1},{11442,14758,402,1,1},{11484,14758,406,1,1},
++{11526,14758,402,1,1},{11568,14758,401,1,1},{11610,14758,402,1,1},{11648,14749,402,1,1},{11687,14747,394,1,1},{11722,14746,388,1,1},{11761,14745,398,1,1},{11800,14746,395,1,1},
++{11835,14747,392,1,1},{11875,14745,396,1,1},{11916,14746,396,1,1},{11950,14748,393,1,1},{11988,14745,398,1,1},{12029,14746,392,1,1},{12064,14748,390,1,1},{12103,14745,401,1,1},
++{12123,14720,398,1,1},{12123,14678,396,1,1},{12123,14636,398,1,1},{12123,14594,401,1,1},{12123,14552,398,1,1},{12123,14510,396,1,1},{12123,14468,398,1,1},{12120,14428,401,1,1},
++{12078,14426,398,1,1},{12043,14417,388,1,1},{12006,14426,398,1,1},{11964,14426,401,1,1},{11929,14416,390,1,1},{11893,14426,396,1,1},{11851,14426,398,1,1},{11815,14416,393,1,1},
++{11778,14426,398,1,1},{11736,14426,396,1,1},{11700,14415,390,1,1},{11664,14425,401,1,1},{11650,14409,417,1,1},{11632,14375,416,1,1},{11628,14353,392,1,1},{11628,14311,392,1,1},
++{11628,14269,384,1,1},{11612,14237,380,1,1},{11570,14237,381,1,1},{11528,14237,385,1,1},{11486,14237,381,1,1},{11444,14237,377,1,1},{11403,14237,370,1,1},{11364,14241,367,1,1},
++{11360,14282,369,1,1},{11360,14323,375,1,1},{11360,14365,383,1,1},{11348,14385,417,1,1},{14016,14530,439,0,0},{14016,14571,436,0,1},{14016,14613,434,0,1},{14016,14654,436,0,1},
++{14016,14695,439,0,1},{14016,14737,436,0,1},{14016,14778,434,0,1},{14016,14820,436,0,1},{14016,14861,439,0,1},{14036,14887,436,0,1},{14077,14887,432,0,1},{14108,14899,427,0,1},
++{14132,14888,429,0,1},{14138,14891,385,0,1},{14167,14896,371,0,1},{14209,14896,372,0,1},{14218,14900,414,0,1},{14241,14903,427,0,1},{14271,14887,434,0,1},{14313,14887,436,0,1},
++{14350,14888,430,0,1},{14377,14903,421,0,1},{14385,14899,380,0,1},{14419,14896,372,0,1},{14460,14896,376,0,1},{14475,14891,403,0,1},{14484,14891,428,0,1},{14516,14893,427,0,1},
++{14552,14887,439,0,1},{14585,14875,436,0,1},{14586,14834,434,0,1},{14587,14793,436,0,1},{14588,14751,439,0,1},{14588,14724,419,0,1},{14588,14716,377,0,1},{14589,14680,372,0,1},
++{14589,14638,376,0,1},{14586,14624,404,0,1},{14585,14610,434,0,1},{14585,14568,436,0,1},{14585,14527,439,0,1},{14550,14515,436,0,1},{14515,14508,425,0,1},{14484,14513,433,0,1},
++{14445,14515,439,0,1},{14420,14515,417,0,1},{14414,14513,375,0,1},{14388,14504,385,0,1},{14382,14500,429,0,1},{14360,14496,411,0,1},{14352,14503,371,0,1},{14319,14509,381,0,1},
++{14313,14514,425,0,1},{14284,14515,436,0,1},{14247,14510,428,0,1},{14216,14512,427,0,1},{14178,14515,439,0,1},{14137,14515,436,0,1},{14104,14501,425,0,1},{14072,14515,436,0,1},
++{14031,14515,439,0,1},{14948,14527,439,0,0},{14948,14569,436,0,1},{14948,14610,434,0,1},{14948,14651,436,0,1},{14948,14693,439,0,1},{14948,14734,436,0,1},{14948,14775,434,0,1},
++{14948,14817,436,0,1},{14948,14858,439,0,1},{14968,14884,436,0,1},{15009,14885,432,0,1},{15040,14896,427,0,1},{15064,14885,429,0,1},{15070,14888,385,0,1},{15099,14893,371,0,1},
++{15141,14894,372,0,1},{15150,14897,414,0,1},{15173,14900,427,0,1},{15203,14884,434,0,1},{15244,14884,436,0,1},{15282,14885,430,0,1},{15309,14901,421,0,1},{15317,14896,380,0,1},
++{15351,14893,372,0,1},{15392,14893,376,0,1},{15407,14889,403,0,1},{15416,14888,428,0,1},{15448,14890,427,0,1},{15484,14884,439,0,1},{15517,14873,436,0,1},{15518,14831,434,0,1},
++{15519,14790,436,0,1},{15520,14749,439,0,1},{15520,14721,419,0,1},{15520,14713,377,0,1},{15521,14677,372,0,1},{15521,14636,376,0,1},{15518,14622,404,0,1},{15517,14607,434,0,1},
++{15517,14565,436,0,1},{15517,14524,439,0,1},{15482,14513,436,0,1},{15447,14505,425,0,1},{15416,14511,433,0,1},{15377,14513,439,0,1},{15352,14512,417,0,1},{15346,14510,375,0,1},
++{15320,14501,385,0,1},{15314,14497,429,0,1},{15292,14493,411,0,1},{15284,14500,371,0,1},{15251,14506,381,0,1},{15245,14511,425,0,1},{15216,14513,436,0,1},{15179,14508,428,0,1},
++{15147,14509,427,0,1},{15110,14513,439,0,1},{15069,14513,436,0,1},{15036,14499,425,0,1},{15004,14513,436,0,1},{14963,14513,439,0,1},{11300,14898,323,0,0},{11337,14898,312,0,1},
++{11375,14898,308,0,1},{11412,14898,312,0,1},{11450,14898,323,0,1},{11487,14898,312,0,1},{11524,14898,308,0,1},{11562,14898,312,0,1},{11599,14898,323,0,1},{11637,14898,312,0,1},
++{11674,14898,308,0,1},{11711,14898,312,0,1},{11749,14898,323,0,1},{11786,14898,312,0,1},{11824,14898,308,0,1},{11861,14898,312,0,1},{11898,14898,323,0,1},{11936,14898,312,0,1},
++{11973,14898,308,0,1},{12011,14898,312,0,1},{12048,14898,323,0,1},{12085,14898,312,0,1},{12123,14898,308,0,1},{12160,14898,312,0,1},{12198,14898,323,0,1},{12235,14898,312,0,1},
++{12272,14898,308,0,1},{12310,14898,312,0,1},{12347,14898,323,0,1},{12384,14898,312,0,1},{12422,14898,308,0,1},{12459,14898,312,0,1},{12497,14898,323,0,1},{12534,14898,312,0,1},
++{12571,14898,308,0,1},{12609,14898,312,0,1},{12646,14898,323,0,1},{12684,14898,312,0,1},{12721,14898,308,0,1},{12758,14898,312,0,1},{12796,14898,323,0,1},{12833,14898,312,0,1},
++{12871,14898,308,0,1},{12908,14898,312,0,1},{12945,14898,323,0,1},{12983,14898,312,0,1},{13020,14898,308,0,1},{13058,14898,312,0,1},{13095,14898,323,0,1},{13705,14898,323,0,0},
++{13742,14898,312,0,1},{13780,14898,308,0,1},{13817,14898,312,0,1},{13855,14898,323,0,1},{13892,14898,312,0,1},{13929,14898,308,0,1},{13967,14898,312,0,1},{14004,14898,323,0,1},
++{14042,14898,312,0,1},{14079,14898,308,0,1},{14116,14898,312,0,1},{14154,14898,323,0,1},{14191,14898,312,0,1},{14229,14898,308,0,1},{14266,14898,312,0,1},{14303,14898,323,0,1},
++{14341,14898,312,0,1},{14378,14898,308,0,1},{14416,14898,312,0,1},{14453,14898,323,0,1},{14490,14898,312,0,1},{14528,14898,308,0,1},{14565,14898,312,0,1},{14602,14898,323,0,1},
++{14640,14898,312,0,1},{14677,14898,308,0,1},{14715,14898,312,0,1},{14752,14898,323,0,1},{14789,14898,312,0,1},{14827,14898,308,0,1},{14864,14898,312,0,1},{14902,14898,323,0,1},
++{14939,14898,312,0,1},{14976,14898,308,0,1},{15014,14898,312,0,1},{15051,14898,323,0,1},{15089,14898,312,0,1},{15126,14898,308,0,1},{15163,14898,312,0,1},{15201,14898,323,0,1},
++{15238,14898,312,0,1},{15276,14898,308,0,1},{15313,14898,312,0,1},{15350,14898,323,0,1},{15388,14898,312,0,1},{15425,14898,308,0,1},{15463,14898,312,0,1},{15498,10700,323,0,0},
++{15498,10737,312,0,1},{15498,10775,308,0,1},{15498,10812,312,0,1},{15498,10850,323,0,1},{15498,10887,312,0,1},{15498,10924,308,0,1},{15498,10962,312,0,1},{15498,10999,323,0,1},
++{15498,11037,312,0,1},{15498,11074,308,0,1},{15498,11111,312,0,1},{15498,11149,323,0,1},{15498,11186,312,0,1},{15498,11224,308,0,1},{15498,11261,312,0,1},{15498,11298,323,0,1},
++{15498,11336,312,0,1},{15498,11373,308,0,1},{15498,11411,312,0,1},{15498,11448,323,0,1},{15498,11485,312,0,1},{15498,11523,308,0,1},{15498,11560,312,0,1},{15498,11598,323,0,1},
++{15498,11635,312,0,1},{15498,11672,308,0,1},{15498,11710,312,0,1},{15498,11747,323,0,1},{15498,11784,312,0,1},{15498,11822,308,0,1},{15498,11859,312,0,1},{15498,11897,323,0,1},
++{15498,11934,312,0,1},{15498,11971,308,0,1},{15498,12009,312,0,1},{15498,12046,323,0,1},{15498,12084,312,0,1},{15498,12121,308,0,1},{15498,12158,312,0,1},{15395,12196,323,0,1},
++{15498,12233,312,0,1},{15498,12271,308,0,1},{15498,12308,312,0,1},{15498,12345,323,0,1},{15498,12383,312,0,1},{15498,12420,308,0,1},{15498,12458,312,0,1},{15498,12495,323,0,1},
++{15498,13105,323,0,0},{15498,13142,312,0,1},{15498,13180,308,0,1},{15498,13217,312,0,1},{15498,13255,323,0,1},{15498,13292,312,0,1},{15498,13329,308,0,1},{15498,13367,312,0,1},
++{15395,13404,323,0,1},{15498,13442,312,0,1},{15498,13479,308,0,1},{15498,13516,312,0,1},{15498,13554,323,0,1},{15498,13591,312,0,1},{15498,13629,308,0,1},{15498,13666,312,0,1},
++{15498,13703,323,0,1},{15498,13741,312,0,1},{15498,13778,308,0,1},{15498,13816,312,0,1},{15498,13853,323,0,1},{15498,13890,312,0,1},{15498,13928,308,0,1},{15498,13965,312,0,1},
++{15498,14002,323,0,1},{15498,14040,312,0,1},{15498,14077,308,0,1},{15498,14115,312,0,1},{15498,14152,323,0,1},{15498,14189,312,0,1},{15498,14227,308,0,1},{15498,14264,312,0,1},
++{15498,14302,323,0,1},{15498,14339,312,0,1},{15498,14376,308,0,1},{15498,14414,312,0,1},{15498,14451,323,0,1},{15498,14489,312,0,1},{15498,14526,308,0,1},{15498,14563,312,0,1},
++{15498,14601,323,0,1},{15498,14638,312,0,1},{15498,14676,308,0,1},{15498,14713,312,0,1},{15498,14750,323,0,1},{15498,14788,312,0,1},{15498,14825,308,0,1},{15498,14863,312,0,1},
++{15498,14900,323,0,1},{11337,10599,359,0,0},{11375,10586,355,0,1},{11412,10612,359,0,1},{11450,10622,370,0,1},{11487,10614,359,0,1},{11524,10586,355,0,1},{11562,10599,359,0,1},
++{11599,10616,370,0,1},{11637,10555,359,0,1},{11674,10577,355,0,1},{11711,10608,359,0,1},{11749,10599,370,0,1},{11786,10584,359,0,1},{11824,10628,355,0,1},{11861,10629,359,0,1},
++{11898,10593,370,0,1},{11936,10591,359,0,1},{11973,10602,355,0,1},{12011,10608,359,0,1},{12048,10599,370,0,1},{12085,10584,359,0,1},{12123,10627,355,0,1},{12160,10629,359,0,1},
++{12198,10594,370,0,1},{12235,10590,359,0,1},{12272,10601,355,0,1},{12310,10587,359,0,1},{12347,10550,370,0,1},{12384,10584,359,0,1},{12422,10603,355,0,1},{12459,10592,359,0,1},
++{12497,10585,370,0,1},{12534,10629,359,0,1},{12571,10632,355,0,1},{12609,10582,359,0,1},{12646,10597,370,0,1},{12684,10606,359,0,1},{12721,10604,355,0,1},{12758,10593,359,0,1},
++{12796,10584,370,0,1},{12833,10629,359,0,1},{12871,10632,355,0,1},{12908,10582,359,0,1},{12945,10597,370,0,1},{12983,10606,359,0,1},{13020,10581,355,0,1},{13058,10547,359,0,1},
++{13095,10591,370,0,1},{13705,10591,370,0,0},{13742,10547,359,0,1},{13780,10581,355,0,1},{13817,10606,359,0,1},{13855,10597,370,0,1},{13892,10582,359,0,1},{13929,10632,355,0,1},
++{13967,10629,359,0,1},{14004,10584,370,0,1},{14042,10593,359,0,1},{14079,10603,355,0,1},{14116,10606,359,0,1},{14154,10597,370,0,1},{14191,10582,359,0,1},{14229,10632,355,0,1},
++{14266,10629,359,0,1},{14303,10585,370,0,1},{14341,10592,359,0,1},{14378,10603,355,0,1},{14416,10584,359,0,1},{14453,10550,370,0,1},{14490,10587,359,0,1},{14528,10602,355,0,1},
++{14565,10591,359,0,1},{14602,10594,370,0,1},{14640,10629,359,0,1},{14677,10628,355,0,1},{14715,10584,359,0,1},{14752,10599,370,0,1},{14789,10608,359,0,1},{14827,10602,355,0,1},
++{14864,10591,359,0,1},{14902,10592,370,0,1},{14939,10629,359,0,1},{14976,10629,355,0,1},{15014,10584,359,0,1},{15051,10599,370,0,1},{15089,10608,359,0,1},{15126,10577,355,0,1},
++{15163,10555,359,0,1},{15201,10617,370,0,1},{15238,10599,359,0,1},{15276,10586,355,0,1},{15313,10614,359,0,1},{15350,10622,370,0,1},{15388,10612,359,0,1},{15425,10586,355,0,1},
++{15463,10599,359,0,1},{15500,10597,370,0,1},{11197,10700,370,0,0},{11199,10737,359,0,1},{11186,10775,355,0,1},{11212,10812,359,0,1},{11222,10850,370,0,1},{11214,10887,359,0,1},
++{11186,10924,355,0,1},{11199,10962,359,0,1},{11217,10999,370,0,1},{11155,11037,359,0,1},{11177,11074,355,0,1},{11208,11111,359,0,1},{11199,11149,370,0,1},{11184,11186,359,0,1},
++{11229,11224,355,0,1},{11229,11261,359,0,1},{11192,11298,370,0,1},{11191,11336,359,0,1},{11202,11373,355,0,1},{11208,11411,359,0,1},{11199,11448,370,0,1},{11184,11485,359,0,1},
++{11228,11523,355,0,1},{11229,11560,359,0,1},{11194,11598,370,0,1},{11191,11635,359,0,1},{11202,11672,355,0,1},{11187,11710,359,0,1},{11150,11747,370,0,1},{11184,11784,359,0,1},
++{11203,11822,355,0,1},{11192,11859,359,0,1},{11185,11897,370,0,1},{11229,11934,359,0,1},{11232,11971,355,0,1},{11182,12009,359,0,1},{11197,12046,370,0,1},{11206,12084,359,0,1},
++{11203,12121,355,0,1},{11193,12158,359,0,1},{11184,12196,370,0,1},{11229,12233,359,0,1},{11232,12271,355,0,1},{11182,12308,359,0,1},{11197,12345,370,0,1},{11206,12383,359,0,1},
++{11181,12420,355,0,1},{11147,12458,359,0,1},{11191,12495,370,0,1},{11191,13105,370,0,0},{11147,13142,359,0,1},{11181,13180,355,0,1},{11206,13217,359,0,1},{11197,13255,370,0,1},
++{11182,13292,359,0,1},{11232,13329,355,0,1},{11229,13367,359,0,1},{11184,13404,370,0,1},{11193,13442,359,0,1},{11204,13479,355,0,1},{11206,13516,359,0,1},{11197,13554,370,0,1},
++{11182,13591,359,0,1},{11232,13629,355,0,1},{11229,13666,359,0,1},{11185,13703,370,0,1},{11192,13741,359,0,1},{11203,13778,355,0,1},{11184,13816,359,0,1},{11150,13853,370,0,1},
++{11187,13890,359,0,1},{11201,13928,355,0,1},{11190,13965,359,0,1},{11194,14002,370,0,1},{11229,14040,359,0,1},{11227,14077,355,0,1},{11184,14115,359,0,1},{11199,14152,370,0,1},
++{11208,14189,359,0,1},{11202,14227,355,0,1},{11191,14264,359,0,1},{11193,14302,370,0,1},{11229,14339,359,0,1},{11228,14376,355,0,1},{11184,14414,359,0,1},{11199,14451,370,0,1},
++{11208,14489,359,0,1},{11177,14526,355,0,1},{11155,14563,359,0,1},{11216,14601,370,0,1},{11199,14638,359,0,1},{11186,14676,355,0,1},{11214,14713,359,0,1},{11222,14750,370,0,1},
++{11212,14788,359,0,1},{11186,14825,355,0,1},{11199,14863,359,0,1},{13719,13330,257,1,0},{13710,13382,264,1,0},{13684,13431,269,1,0},{13643,13471,274,1,0},{13592,13495,279,1,0},
++{13536,13502,284,1,0},{13481,13490,288,1,0},{13432,13460,292,1,0},{13397,13417,297,1,0},{13377,13365,301,1,0},{13376,13309,305,1,0},{13394,13256,309,1,0},{13427,13212,313,1,0},
++{13473,13183,317,1,0},{13527,13170,321,1,0},{13581,13176,325,1,0},{13629,13199,329,1,0},{13667,13238,333,1,0},{13690,13286,337,1,0},{13694,13339,341,1,0},{13681,13390,344,1,0},
++{13652,13433,348,1,0},{13610,13464,352,1,0},{13560,13479,356,1,0},{13509,13476,359,1,0},{13462,13456,363,1,0},{13425,13421,367,1,0},{13402,13376,370,1,0},{13395,13326,374,1,0},
++{13406,13278,377,1,0},{13433,13236,381,1,0},{13472,13206,385,1,0},{13518,13191,388,1,0},{13567,13193,392,1,0},{13611,13211,395,1,0},{13647,13244,399,1,0},{13669,13286,402,1,0},
++{13675,13332,405,1,0},{13665,13378,409,1,0},{13640,13417,412,1,0},{13604,13446,416,1,0},{13560,13460,419,1,0},{13515,13458,423,1,0},{13473,13440,426,1,0},{13440,13410,429,1,0},
++{13420,13370,433,1,0},{13414,13327,436,1,0},{13424,13284,439,1,0},{13448,13247,443,1,0},{13482,13222,446,1,0},{13523,13209,449,1,0},{13566,13212,453,1,0},{13604,13229,456,1,0},
++{13634,13258,459,1,0},{13652,13295,463,1,0},{13657,13336,466,1,0},{13646,13375,469,1,0},{13624,13409,472,1,0},{13591,13432,476,1,0},{13552,13442,479,1,0},{13513,13438,482,1,0},
++{13478,13422,485,1,0},{13451,13394,488,1,0},{13435,13359,492,1,0},{13433,13321,495,1,0},{13443,13285,498,1,0},{13466,13255,501,1,0},{13497,13235,504,1,0},{13533,13227,508,1,0},
++{13569,13231,511,1,0},{13600,13248,514,1,0},{13624,13275,517,1,0},{13637,13308,520,1,0},{13638,13343,523,1,0},{13627,13375,527,1,0},{13605,13402,530,1,0},{13575,13419,533,1,0},
++{13542,13425,536,1,0},{13510,13419,539,1,0},{13481,13402,542,1,0},{13461,13376,545,1,0},{13451,13346,548,1,0},{13452,13314,551,1,0},{13464,13285,554,1,0},{13485,13262,558,1,0},
++{13512,13248,561,1,0},{13543,13244,564,1,0},{13572,13251,567,1,0},{13597,13268,570,1,0},{13614,13292,573,1,0},{13621,13320,576,1,0},{13619,13349,579,1,0},{13606,13375,582,1,0},
++{13586,13394,585,1,0},{13560,13405,588,1,0},{13533,13407,591,1,0},{13507,13398,594,1,0},{13486,13382,597,1,0},{13472,13360,600,1,0},{13467,13334,603,1,0},{13471,13309,606,1,0},
++{13484,13287,609,1,0},{13503,13271,612,1,0},{13526,13262,615,1,0},{13551,13263,618,1,0},{13573,13272,621,1,0},{13591,13288,624,1,0},{13601,13308,627,1,0},{13604,13331,630,1,0},
++{13599,13353,633,1,0},{13586,13371,636,1,0},{13568,13384,639,1,0},{13548,13389,642,1,0},{13527,13387,645,1,0},{13508,13378,648,1,0},{13494,13363,651,1,0},{13486,13345,654,1,0},
++{13485,13325,657,1,0},{13491,13307,660,1,0},{13503,13292,663,1,0},{13519,13282,665,1,0},{13537,13279,668,1,0},{13555,13283,671,1,0},{13570,13292,674,1,0},{13581,13305,677,1,0},
++{13586,13321,680,1,0},{13585,13338,683,1,0},{13579,13352,686,1,0},{13568,13364,689,1,0},{13554,13370,692,1,0},{13539,13371,695,1,0},{13525,13367,697,1,0},{13513,13359,700,1,0},
++{13506,13347,703,1,0},{13503,13334,706,1,0},{13505,13321,709,1,0},{13511,13310,712,1,0},{13521,13302,715,1,0},{13532,13298,718,1,0},{13544,13298,720,1,0},{13554,13303,723,1,0},
++{13562,13310,726,1,0},{13566,13320,729,1,0},{13567,13329,732,1,0},{13565,13339,735,1,0},{13559,13346,738,1,0},{13552,13351,740,1,0},{13543,13352,743,1,0},{13536,13351,746,1,0},
++{13530,13346,749,1,0},{13540,13330,755,1,0},{13503,13360,710,1,1},{13465,13390,668,1,1},{13428,13420,630,1,1},{13390,13450,595,1,1},{13353,13480,564,1,1},{13316,13510,535,1,1},
++{13278,13540,511,1,1},{13241,13570,489,1,1},{13203,13600,471,1,1},{13166,13630,457,1,1},{13129,13660,445,1,1},{13091,13690,437,1,1},{13054,13720,433,1,1},{13016,13750,432,1,1},
++{12979,13780,434,1,1},{13540,13330,755,1,0},{13497,13315,703,1,1},{13454,13299,656,1,1},{13411,13284,613,1,1},{13367,13268,575,1,1},{13324,13253,542,1,1},{13281,13238,512,1,1},
++{13238,13222,488,1,1},{13195,13207,468,1,1},{13152,13192,452,1,1},{13108,13176,441,1,1},{13065,13161,434,1,1},{13022,13145,432,1,1},{12979,13130,434,1,1},{13540,13330,755,1,0},
++{13513,13290,722,1,1},{13487,13249,692,1,1},{13460,13209,663,1,1},{13433,13168,635,1,1},{13406,13128,610,1,1},{13380,13087,586,1,1},{13353,13047,564,1,1},{13326,13006,543,1,1},
++{13300,12966,524,1,1},{13273,12925,507,1,1},{13246,12885,492,1,1},{13219,12844,479,1,1},{13193,12804,467,1,1},{13166,12763,457,1,1},{13139,12723,448,1,1},{13113,12682,441,1,1},
++{13086,12642,437,1,1},{13059,12601,433,1,1},{13032,12561,432,1,1},{13006,12520,432,1,1},{12979,12480,434,1,1},{13540,13330,755,1,0},{13574,13297,714,1,1},{13609,13264,676,1,1},
++{13643,13231,641,1,1},{13677,13198,609,1,1},{13712,13165,580,1,1},{13746,13132,554,1,1},{13780,13099,531,1,1},{13814,13066,510,1,1},{13849,13033,493,1,1},{13883,13000,479,1,1},
++{13917,12967,468,1,1},{13952,12934,459,1,1},{13986,12901,454,1,1},{14020,12868,452,1,1},{14055,12835,452,1,1},{14089,12802,456,1,1},{13540,13330,755,1,0},{13552,13376,720,1,1},
++{13565,13422,687,1,1},{13577,13469,656,1,1},{13590,13515,626,1,1},{13602,13561,598,1,1},{13614,13607,572,1,1},{13627,13653,547,1,1},{13639,13699,524,1,1},{13651,13746,503,1,1},
++{13664,13792,484,1,1},{13676,13838,466,1,1},{13689,13884,451,1,1},{13701,13930,436,1,1},{13713,13976,424,1,1},{13726,14023,413,1,1},{13738,14069,404,1,1},{13750,14115,397,1,1},
++{13763,14161,391,1,1},{13775,14207,388,1,1},{13788,14254,385,1,1},{13800,14300,385,1,1},{11404,10779,547,0,0},{11650,11000,509,0,0},{11390,11029,428,0,0},{11457,10836,325,0,0},
++{11615,10768,546,0,0},{11410,11002,611,0,0},{11397,10596,520,0,0},{11251,10837,601,0,0},{11555,10887,449,0,0},{11503,10707,637,0,0},{11377,10710,418,0,0},{11321,10922,494,0,0},
++{11549,10877,611,0,0},{11338,10682,614,0,0},{11526,11036,551,0,0},{11495,10763,451,0,0},{11464,10947,499,0,0},{11297,10752,544,0,0},{11413,10826,428,0,0},{11466,10659,472,0,0},
++{11548,10689,548,0,0},{11500,10812,540,0,0},{11386,10836,628,0,0},{11573,10944,539,0,0},{11332,10943,593,0,0},{11483,11023,445,0,0},{11398,11040,521,0,0},{11331,10786,445,0,0},
++{11589,10739,636,0,0},{11443,10884,562,0,0},{11344,10668,523,0,0},{11490,10965,596,0,0},{11271,10853,506,0,0},{11659,10937,563,0,0},{11590,10792,404,0,0},{11580,11014,371,0,0},
++{11697,10903,351,0,0},{11474,10907,380,0,0},{11582,10891,335,0,0},{11647,10743,326,0,0},{11606,10922,433,0,0},{11493,10784,391,0,0},{11684,10819,371,0,0},{11532,10965,420,0,0},
++{11533,10862,420,0,0},{11626,10725,434,0,0},{11489,10856,323,0,0},{11679,10902,445,0,0},{11624,10816,325,0,0},{11630,10867,382,0,0},{11658,10951,385,0,0},{11548,10750,439,0,0},
++{11512,10939,333,0,0},{11586,10959,330,0,0},{11562,10835,363,0,0},{11571,10832,459,0,0},{11554,10918,387,0,0},{11660,10769,394,0,0},{11576,10783,333,0,0},{11606,10748,365,0,0},
++{11630,10918,331,0,0},{11509,10811,432,0,0},{11506,10825,362,0,0},{11652,10974,430,0,0},{11676,10861,415,0,0},{11580,10866,396,0,0},{11491,10863,396,0,0},{11653,10870,340,0,0},
++{14296,12800,243,2,0},{14289,12851,243,2,1},{14270,12898,243,2,1},{14239,12939,243,2,1},{14198,12970,243,2,1},{14151,12989,243,2,1},{14100,12996,243,2,1},{14049,12989,243,2,1},
++{14002,12970,243,2,1},{13961,12939,243,2,1},{13930,12898,243,2,1},{13911,12851,243,2,1},{13904,12800,243,2,1},{13911,12749,243,2,1},{13930,12702,243,2,1},{13961,12661,243,2,1},
++{14002,12630,243,2,1},{14049,12611,243,2,1},{14100,12604,243,2,1},{14151,12611,243,2,1},{14198,12630,243,2,1},{14239,12661,243,2,1},{14270,12702,243,2,1},{14289,12749,243,2,1},
++{14296,12800,243,2,1},
+diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
+index 98d9e81..5b8efef 100644
+--- a/client/src/rhi/GL/ShadowMap.cpp
++++ b/client/src/rhi/GL/ShadowMap.cpp
+@@ -410,6 +410,8 @@ void ShadowScene(bool begin, const float* focus, float shadowStrength) {
+ }
+ void ShadowCasting(bool enabled) { ShadowMapGL::casting = enabled; }
+ void SnowCover(int) {}
++void Sway(int) {}
++void Breeze(const float*) {}
+ void Sheltered(bool) {}
+ void Weather(const float*) {}
+ void Atmosphere(int mode, const float* color, float density, float start) {
+diff --git a/client/src/rhi/GfxDevice.h b/client/src/rhi/GfxDevice.h
+index f991357..d777396 100644
+--- a/client/src/rhi/GfxDevice.h
++++ b/client/src/rhi/GfxDevice.h
+@@ -19,6 +19,8 @@
+     X(void, PostProcess, (bool antialias, float sharpen, float brightness), (antialias, sharpen, brightness))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
+     X(void, ShadowCasting, (bool enabled), (enabled)) \
+     X(void, SnowCover, (int percent), (percent)) \
++    X(void, Sway, (int kind), (kind)) \
++    X(void, Breeze, (const float* params), (params)) \
+     X(void, Sheltered, (bool roof), (roof)) \
+     X(void, Weather, (const float* params), (params)) \
+     X(void, MapObjects, (bool active), (active)) \
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index 7710cae..42256a0 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -43,7 +43,7 @@ struct Uniforms {
+     flags: vec4i,     // textured, texEnv, alphaFunction, fog
+     params: vec4f,    // alphaReference, fogStart, fogEnd, fogDensity
+     fogColor: vec4f,
+-    extra: vec4i,     // [2] = under a roof, [3] = snow in percent
++    extra: vec4i,     // [1] = how the wind moves it (Gfx::Sway), [2] = under a roof, [3] = snow in percent
+ };
+ // Datos por dibujo en tablas: cada dibujo lleva su índice en instance_index
+ // (firstInstance) a drawTable, que da su fila de uniforms y de skin. El grupo 0
+@@ -64,7 +64,9 @@ struct Shadow { lightViewProj: mat4x4f, inverseView: mat4x4f, params: vec4f,
+                 // Sun and weather (Gfx::Weather): light of the sky, w = on; towards the sun, w = relief of
+                 // the ground; wetness, rain, lightning, strength of the cloud shadows; where the clouds are,
+                 // w = night.
+-                skyLight: vec4f, toSun: vec4f, weather: vec4f, clouds: vec4f };
++                skyLight: vec4f, toSun: vec4f, weather: vec4f, clouds: vec4f,
++                // The wind (Gfx::Breeze): which way, how strong, time; who walks here: place, reach.
++                breeze: vec4f, walkers: array<vec4f, 8> };
+ @group(2) @binding(0) var<uniform> shadow: Shadow;
+ @group(2) @binding(1) var shadowMap: texture_depth_2d;
+ @group(2) @binding(2) var shadowSampler: sampler_comparison;
+@@ -82,7 +84,8 @@ struct VertexOut {
+     @location(8) @interpolate(flat) viewLight: vec4f,   // w = strength of the relief
+     @location(9) cloud: f32,                     // light left by the clouds that pass over this place
+ };
+-// The shadows of clouds are far larger than any triangle of the ground, so a value per corner is enough.
++// The clouds are high above the camera, so only their shadows are seen: wide, with soft edges, and far
++// larger than any triangle of the ground, so a value per corner is enough.
+ fn cloudHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+ fn cloudNoise(p: vec2f) -> f32 {
+     let i = floor(p); let f = fract(p);
+@@ -91,17 +94,59 @@ fn cloudNoise(p: vec2f) -> f32 {
+ }
+ fn cloudLight(world: vec3f) -> f32 {
+     if (shadow.skyLight.w < 0.5 || shadow.weather.w <= 0.0) { return 1.0; }
+-    let p = (world.xy - shadow.toSun.xy / shadow.toSun.z * world.z + shadow.clouds.xy) / 700.0;
++    let p = (world.xy - shadow.toSun.xy / shadow.toSun.z * world.z + shadow.clouds.xy) / 980.0;
+     let n = cloudNoise(p) * 0.7 + cloudNoise(p * 2.3 + 7.7) * 0.3;
+-    return 1.0 - shadow.weather.w * smoothstep(0.44, 0.60, n);
++    return 1.0 - shadow.weather.w * smoothstep(0.40, 0.66, n);
+ }
+ // Posición en el mundo: la cámara de la escena deshace la vista del dibujo.
+ fn worldOf(position: vec4f) -> vec3f {
+     return (shadow.inverseView * (uniformTable[row].modelView * position)).xyz;
+ }
+-@vertex fn vs(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv: vec4f, @builtin(instance_index) id: u32) -> VertexOut {
++// How far the wind moves a point of something that stands on root: 1 tree, 2 bush, 3 cloth that hangs
++// from a pole at root, 4 the blades of grass of the ground. Bushes and grass also bend away from who walks by.
++fn swayed(p: vec3f, root: vec3f, kind: i32) -> vec3f {
++    let way = shadow.breeze.xy;
++    let side = vec2f(-way.y, way.x);
++    let time = shadow.breeze.w;
++    // The gusts run over the land with the wind.
++    let along = dot(root.xy, way);
++    let force = shadow.breeze.z * (0.56 + 0.29 * sin(along * 0.0034 - time * 1.05) + 0.15 * sin(dot(root.xy, side) * 0.0061 + along * 0.0017 - time * 1.9));
++    if (kind == 3) {
++        let arm = p.xy - root.xy;
++        let far = length(arm);
++        let wave = sin(far * 0.058 + (p.z - root.z) * 0.017 - time * 6.2) + 0.4 * sin(far * 0.11 - time * 9.1);
++        return p + vec3f(vec2f(-arm.y, arm.x) / max(far, 1.0) * wave * min(far / 80.0, 1.0) * force * 9.0, 0.0);
++    }
++    let high = clamp(p.z - root.z, 0.0, 700.0);
++    // Stiff below, loose above.
++    let bend = force * select(select(0.17 * high * high / (high + 60.0), 0.34 * high, kind == 4), 0.052 * high * high / (high + 150.0), kind == 1);
++    let phase = dot(root.xy, vec2f(0.021, 0.017));
++    var shift = way * bend * (1.0 + 0.35 * sin(time * 1.9 + phase)) + side * bend * 0.3 * sin(time * 1.3 + phase * 1.7);
++    // Every leaf trembles on its own.
++    let tremble = force * min(high / 130.0, 1.0) * select(1.1, 1.9, kind == 1);
++    let leaf = vec2f(sin(time * 5.1 + dot(p, vec3f(0.083, 0.071, 0.059))), sin(time * 4.3 + dot(p, vec3f(-0.061, 0.093, 0.047))));
++    shift += leaf * tremble;
++    var down = bend * bend / max(2.0 * high, 1.0) - leaf.x * tremble * 0.5;
++    if (kind != 1) {
++        for (var i = 0; i < 8; i++) {
++            let w = shadow.walkers[i];
++            if (w.w <= 0.0) { break; }
++            let d = p.xy - w.xy;
++            let r = length(d);
++            if (r >= w.w || abs(root.z - w.z) > 120.0) { continue; }
++            let near = 1.0 - r / w.w;
++            let push = min(high, 75.0) * near * (2.0 - near) * 0.85;
++            shift += d / max(r, 1.0) * push;
++            down += push * 0.45;
++        }
++    }
++    return p + vec3f(shift, -min(down, high * 0.8));
++}
++@vertex fn vs(@location(0) p0: vec3f, @location(1) color: vec4f, @location(2) uv: vec4f, @builtin(instance_index) id: u32) -> VertexOut {
+     var out: VertexOut;
+     let ids = drawTable[id]; row = ids.x; out.slot = ids.x;
++    var p = p0;
++    if (uniformTable[row].extra.y == 4 && uv.y < 0.5) { p = swayed(p0, p0 - vec3f(0.0, 0.0, 62.0), 4); }
+     let position = vec4f(p, 1.0);
+     var clip = uniformTable[row].mvp * position;
+     // Las matrices son de OpenGL (z de -1 a 1); WebGPU usa z de 0 a 1.
+@@ -148,6 +193,7 @@ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
+     var out: VertexOut;
+     let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
+     var p = skinPosition(p0, i32(bone));
++    if (uniformTable[row].extra.y != 0) { p = swayed(p, skinTable[skinRow].origin.xyz, uniformTable[row].extra.y); }
+     if ((skinTable[skinRow].flags & 2u) != 0u) {
+         // Sombra proyectada de BMD__RenderBodyShadow.
+         let l = p - skinTable[skinRow].shadowOrigin.xyz;
+@@ -197,7 +243,8 @@ struct CasterOut {
+ @vertex fn vs_skin_caster(@location(0) p0: vec3f, @location(1) bone: f32, @location(2) normal: vec4f, @location(3) uv2: vec2f, @builtin(instance_index) id: u32) -> CasterOut {
+     var out: CasterOut;
+     let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
+-    let p = skinPosition(p0, i32(bone));
++    var p = skinPosition(p0, i32(bone));
++    if (uniformTable[row].extra.y != 0) { p = swayed(p, skinTable[skinRow].origin.xyz, uniformTable[row].extra.y); }
+     out.position = shadow.lightViewProj * vec4f(worldOf(vec4f(p, 1.0)), 1.0);
+     out.color = clamp(skinTable[skinRow].color, vec4f(0.0), vec4f(1.0));
+     var uvs = skinTable[skinRow].uv;
+@@ -366,6 +413,13 @@ fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, gr
+         let k = 1.0 + shadow.toSun.w * (dot(bent, shadow.toSun.xyz) - dot(n, shadow.toSun.xyz));
+         c *= clamp(k, 0.65, 1.4);
+     }
++    if (!ground && shadow.toSun.w > 0.0) {
++        // The side of a thing that faces the sun is lighter, wherever the sun is now. Leaves let light through.
++        var d = dot(n, shadow.toSun.xyz);
++        let kind = uniformTable[row].extra.y;
++        if (kind == 1 || kind == 2) { d = max(d, d * -0.7); }
++        c *= clamp(1.0 + shadow.toSun.w * 0.4 * (d - 0.4), 0.82, 1.16);
++    }
+     c *= shadow.skyLight.rgb * in.cloud;
+     var out = Sunlit(c, n, 0.0);
+     if (sheltered) { return out; }
+@@ -571,7 +625,7 @@ struct Uniforms {
+     int32_t flags[4];
+     float params[4];
+     float fogColor[4];
+-    int32_t extra[4];   // [3]: snow in percent; the rest are features of the pipeline
++    int32_t extra[4];   // [1]: Gfx::Sway; [2]: under a roof; [3]: snow in percent
+ };
+ struct Skin {
+     int32_t paletteBase; uint32_t flags; float shine, relief;
+@@ -587,6 +641,7 @@ struct ShadowUniform {
+     float lightGrid[4];
+     uint32_t lightCells[256][2];
+     float skyLight[4], toSun[4], weather[4], clouds[4];   // Gfx::Weather
++    float breeze[4], walkers[8][4];                       // Gfx::Breeze
+ };
+ constexpr uint32_t ShadowSize = ShadowLight::Size;
+ constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
+@@ -772,6 +827,7 @@ struct State {
+     bool shadowScene = false, shadowFrame = false, shadowCasting = true;
+     bool mapObjects = false;   // ver Gfx::SetMapObjects
+     int snowCover = 0;         // see Gfx::SetSnowCover
++    int sway = 0;              // see Gfx::SetSway
+     bool sheltered = false;    // see Gfx::SetSheltered
+     float shadowStrength = 0.5f;
+     ShadowUniform shadow{};
+@@ -794,9 +850,9 @@ struct State {
+         // sol + lluvia, color del sol + tiempo.
+         float sky0[4], sky1[4], sun[4], sunColor[4];
+         // Gfx::Weather, see the shader.
+-        float viewProj[16], focus[4], fall[4], light[4], air[4], clouds[4], lens[4];
++        float viewProj[16], focus[4], fall[4], light[4], air[4], lens[4];
+         bool Weather() const { return fall[1] > 0.0f || Air() || air[3] > 0.0f; }
+-        bool Air() const { return air[0] > 0.0f || light[3] > 0.0f || clouds[2] > 0.0f; }
++        bool Air() const { return air[0] > 0.0f || light[3] > 0.0f; }
+     } atmosphere{};
+     float postFx[12]{};      // efectos de cámara del próximo PostProcess
+     int atmosphereViewport[4]{};
+@@ -1187,8 +1243,8 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+     return pipeline;
+ }
+ 
+-// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, and a roof above.
+-constexpr int SheltersBit = 1 << 16;
++// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, a roof above, and the wind.
++constexpr int SheltersBit = 1 << 16, SwayShift = 17;
+ int SnowIn(int receives) { return (receives & (SheltersBit - 1)) >> 2; }
+ int Receives() {
+     const auto& state = RenderState::Get();
+@@ -1198,7 +1254,10 @@ int Receives() {
+     // aditivo). Los efectos semitransparentes no: son quads que ya brillan
+     // solos, y con luz encima se les ve el borde del quad.
+     const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
+-    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2 | (g.sheltered ? SheltersBit : 0);
++    // Of a flag only the cloth, which has holes in its picture, and not the pole.
++    const int sway = g.sway == int(Gfx::Sway::Cloth) && !state.caps[RenderState::CapIndex(Cap::AlphaTest)] ? 0 : g.sway;
++    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2 | (g.sheltered ? SheltersBit : 0) |
++        (g.shadowScene ? sway : 0) << SwayShift;
+ }
+ // Bicúbico sólo en lo 3D (depth test).
+ bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
+@@ -1220,6 +1279,7 @@ uint32_t UniformOffset() {
+     u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
+     u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
+     std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
++    u.extra[1] = receives >> SwayShift;
+     u.extra[2] = receives & SheltersBit ? 1 : 0;
+     u.extra[3] = SnowIn(receives);
+     // Set anew, but to the same: the draw can go on in the one before.
+@@ -2051,8 +2111,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+                     sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f,
+                     // Weather (Gfx::Weather): what falls around focus (w = 1 rain, 2 snow, 3 sand) and how
+                     // much of it, wind; color of the light + strength of the rays; mist, overcast, night,
+-                    // corner shadows; clouds; the projection that turns depth into distance.
+-                    viewProj: mat4x4f, focus: vec4f, fall: vec4f, light: vec4f, air: vec4f, clouds: vec4f, lens: vec4f };
++                    // corner shadows; the projection that turns depth into distance.
++                    viewProj: mat4x4f, focus: vec4f, fall: vec4f, light: vec4f, air: vec4f, lens: vec4f };
+ @group(0) @binding(0) var depth: DEPTH_TYPE;
+ @group(0) @binding(1) var<uniform> a: Atmosphere;
+ @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+@@ -2157,23 +2217,6 @@ fn distanceAt(p: vec2i) -> f32 {
+     }
+     return vec4f(vec3f(1.0 - dark / 6.0 * a.air.w), 1.0);
+ }
+-// The clouds themselves, those whose shadows go over the ground (cloudLight): a thin layer that the
+-// sight goes through on its way down. The dragons of the invasions fly 300 above the hero, this is
+-// well above them, so it passes over them. Faint, and the hero and what is next to them stay clear.
+-fn puffs(world: vec3f) -> f32 {
+-    let height = a.focus.z + 590.0;
+-    let above = a.camera.z - height;
+-    if (a.clouds.z <= 0.0 || above <= 0.0 || world.z >= height) { return 0.0; }
+-    let p = mix(a.camera.xyz, world, above / (a.camera.z - world.z));
+-    let g = p.xy - a.sun.xy / max(a.sun.z, 0.2) * p.z + a.clouds.xy;
+-    let clear = smoothstep(180.0, 750.0, length(world.xy - a.focus.xy));
+-    if (clear <= 0.0) { return 0.0; }
+-    let big = smoothstep(0.38, 0.62, noise2(g / 700.0) * 0.7 + noise2(g / 304.35 + 7.7) * 0.3);
+-    if (big <= 0.0) { return 0.0; }
+-    let small = noise2(g / 150.0) * 0.55 + noise2(g / 62.0 + 3.1) * 0.3 + noise2(g / 27.0 + 8.3) * 0.15;
+-    return a.clouds.z * big * smoothstep(0.38, 0.80, small) * clear * 0.42 *
+-        smoothstep(0.0, 120.0, above) * smoothstep(0.0, 60.0, height - world.z);
+-}
+ // Mist that lies low and drifts, and the rays of the low sun through it.
+ @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
+     let world = worldAt(position, textureLoad(depth, vec2i(position.xy), 0));
+@@ -2201,8 +2244,7 @@ fn puffs(world: vec3f) -> f32 {
+     let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
+     let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
+     let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
+-    let cloud = puffs(world);
+-    return vec4f(a.light.rgb * mix(vec3f(0.94, 0.95, 0.97), vec3f(0.52, 0.58, 0.72), a.air.z) * cloud, cloud) + air * (1.0 - cloud);
++    return air;
+ }
+ // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
+ // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
+@@ -3883,7 +3925,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+     g.shadowCasting = true;
+     g.atmosphere.params[0] = 0.0f;
+     g.atmosphere.sky0[3] = 0.0f;
+-    g.atmosphere.fall[1] = 0.0f; g.atmosphere.air[0] = 0.0f; g.atmosphere.air[3] = 0.0f; g.atmosphere.light[3] = 0.0f; g.atmosphere.clouds[2] = 0.0f;
++    g.atmosphere.fall[1] = 0.0f; g.atmosphere.air[0] = 0.0f; g.atmosphere.air[3] = 0.0f; g.atmosphere.light[3] = 0.0f;
+     g.shadow.skyLight[3] = 0.0f;
+     // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
+     g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
+@@ -4015,8 +4057,6 @@ void Weather(const float* params) {
+     g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
+     g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
+     std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
+-    std::memcpy(g.atmosphere.clouds, params + 12, 2 * sizeof(float));
+-    g.atmosphere.clouds[2] = params[28];
+ }
+ void Sky(const float* params) {
+     if (!g.ready || !g.shadowScene) return;
+@@ -4032,6 +4072,8 @@ void PostEffects(const float* params) {
+ void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
+ void MapObjects(bool active) { g.mapObjects = active; }
+ void SnowCover(int percent) { g.snowCover = percent; }
++void Sway(int kind) { g.sway = kind; }
++void Breeze(const float* params) { std::memcpy(g.shadow.breeze, params, sizeof(g.shadow.breeze) + sizeof(g.shadow.walkers)); }
+ void Sheltered(bool roof) { g.sheltered = roof; }
+ // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
+ void PostProcess(bool antialias, float sharpen, float brightness) {
+diff --git a/client/src/ui/EventTimer.cpp b/client/src/ui/EventTimer.cpp
+index 0c6eee9..2612314 100644
+--- a/client/src/ui/EventTimer.cpp
++++ b/client/src/ui/EventTimer.cpp
+@@ -6,6 +6,7 @@
+ #include "ui/MiniMap.h"
+ #include "ui/EventTimer.h"
+ #include "ui/MoveList.h"
++#include "ui/PanelStyle.h"
+ #include "ui/UIState.h"
+ #include "app/core/Font.h"
+ #include "app/core/Window.h"
+@@ -58,23 +59,13 @@ bool Inside(int x, int y, int w, int h)
+     return MouseX >= (DWORD)x && MouseX < (DWORD)(x + w) && MouseY >= (DWORD)y && MouseY < (DWORD)(y + h);
+ }
+ int PhysicalWidth(int width) { return (int)(width * gWindow.GetWidth() / 640); }
+-// Recuadro negro translúcido, como el fondo del menú M (MoveList).
+-void DrawBox(float x, float y, float w, float h, float fill, float alpha)
+-{
+-    EnableAlphaTest(true);
+-    Gfx::Color4f(fill, fill, fill, alpha);
+-    GL_DrawRect(x, y, w, h);
+-    Gfx::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+-    GL_ResetState();
+-}
+ DWORD TimeColor(const Proto::PMSG_EVENT_TIME& event, DWORD remaining)
+ {
+     switch (event.status) {
+-    case Blank: return 0xFF0505E6;
+-    case Stand: return remaining <= 300 ? 0xFF0505E6 : 0xFF67BFDF;
+-    case Open: return 0xFF00B749;
+-    case Start: return 0xFFFF9664;
+-    default: return 0xFF67BFDF;
++    case Blank: return PanelStyle::Faint;
++    case Stand: return remaining <= 300 ? PanelStyle::Bad : PanelStyle::Gold;
++    case Open: case Start: return PanelStyle::Good;
++    default: return PanelStyle::Gold;
+     }
+ }
+ }
+@@ -204,23 +195,16 @@ void CEventTimer::RenderInvasionTooltip(const Proto::PMSG_EVENT_TIME& event, int
+     const int height = (count + 1) * line + 6;
+     const int x = Layout::X() + (190 - width) / 2;
+ 
+-    // Borde claro y fondo azul oscuro opaco.
+-    EnableAlphaTest(true);
+-    Gfx::Color4f(0.45f, 0.5f, 0.65f, 1.0f);
+-    GL_DrawRect((float)x - 1.0f, (float)y - 1.0f, (float)width + 2.0f, (float)height + 2.0f);
+-    Gfx::Color4f(0.06f, 0.08f, 0.16f, 1.0f);
+-    GL_DrawRect((float)x, (float)y, (float)width, (float)height);
+-    Gfx::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+-    GL_ResetState();
++    PanelStyle::Window((float)x, (float)y, (float)width, (float)height);
+     EnableAlphaTest(true);
+ 
+     m_dwBackColor = 0;
+-    m_dwTextColor = 0xFFFF9664u;   // el azul de "En curso"
++    m_dwTextColor = PanelStyle::Gold;
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+     RenderText(x, y + 3, const_cast<char*>(title), PhysicalWidth(width), 1, nullptr);
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+     for (int i = 0; i < count; ++i) {
+-        m_dwTextColor = empty[i] ? 0xFF3C3CFFu : 0xFFE6E6E6u;   // rojo si no queda ninguno
++        m_dwTextColor = empty[i] ? PanelStyle::Bad : PanelStyle::Text;   // rojo si no queda ninguno
+         RenderText(x + 5, y + 3 + (i + 1) * line, lines[i], 0, 0, nullptr);
+     }
+ }
+@@ -386,8 +370,8 @@ void CEventTimer::DrawRow(const Proto::PMSG_EVENT_TIME& event, int y) const
+ {
+     const int x = Layout::RowX();
+     const bool hover = Inside(x, y, Layout::RowWidth, Layout::RowHeight());
+-    DrawBox((float)x, (float)y, (float)Layout::RowWidth, (float)Layout::RowHeight(),
+-            hover ? 0.15f : 0.0f, 0.75f);
++    PanelStyle::Button((float)x, (float)y, (float)Layout::RowWidth, (float)Layout::RowHeight(),
++                       hover ? PanelStyle::Look::Chosen : PanelStyle::Look::Plain);
+     EnableAlphaTest(true);
+     m_dwBackColor = 0;
+     m_dwTextColor = TimeColor(event, RemainingSeconds(event));
+@@ -417,8 +401,8 @@ void CEventTimer::DrawPager() const
+     for (const Button& button : buttons) {
+         if (!button.enabled) continue;
+         const bool hover = Inside(button.x, Layout::PagerY, Layout::ButtonSize, Layout::ButtonSize);
+-        DrawBox((float)button.x, (float)Layout::PagerY, (float)Layout::ButtonSize, (float)Layout::ButtonSize,
+-                hover ? 0.2f : 0.0f, 0.8f);
++        PanelStyle::Button((float)button.x, (float)Layout::PagerY, (float)Layout::ButtonSize, (float)Layout::ButtonSize,
++                           hover ? PanelStyle::Look::Chosen : PanelStyle::Look::Plain);
+         EnableAlphaTest(true);
+         m_dwTextColor = 0xFFFFFFFFu;
+         gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+@@ -438,8 +422,8 @@ void CEventTimer::RenderPanel()
+     GL_DrawTexture(261, x, y + 256.0f, 190.0f, 177.0f, 0.0f, 0.0f, 0.7421875f, 0.69140625f, 1, 1);
+     EnableAlphaTest(true);
+ 
+-    m_dwBackColor = 0xFF141414u;
+-    m_dwTextColor = 0xFFDCDCDCu;
++    m_dwBackColor = 0;
++    m_dwTextColor = PanelStyle::Gold;
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+     RenderText(Layout::TitleX(), Layout::TitleY,
+                const_cast<char*>(gClientText.Get(ClientTextId::EventTitle)),
+diff --git a/client/src/ui/GameMenuLayout.h b/client/src/ui/GameMenuLayout.h
+new file mode 100644
+index 0000000..4532e1b
+--- /dev/null
++++ b/client/src/ui/GameMenuLayout.h
+@@ -0,0 +1,18 @@
++#pragma once
++#include "app/core/Window.h"
++
++// The buttons of the menu of Escape: the same numbers for drawing and for the
++// click.  On a phone they are as large as a finger.
++namespace GameMenuLayout {
++inline bool Large() { return gWindow.IsTouchHud(); }
++inline int Width() { return Large() ? 220 : 140; }
++inline int Height() { return Large() ? 40 : 24; }
++inline int Step() { return Large() ? 48 : 30; }
++inline int Left() { return 320 - Width() / 2; }
++inline int Top() { return Large() ? 90 : 60; }
++inline int Row(int index) { return Top() + index * Step(); }
++inline bool Hit(int index, int x, int y)
++{
++    return x >= Left() && x < Left() + Width() && y >= Row(index) && y < Row(index) + Height();
++}
++}
+diff --git a/client/src/ui/MoveList.cpp b/client/src/ui/MoveList.cpp
+index 7db36ff..9992050 100644
+--- a/client/src/ui/MoveList.cpp
++++ b/client/src/ui/MoveList.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "ui/PanelStyle.h"
+ #include "net/NetText.h"
+ #include "render/Gfx.h"
+ #include "platform/Text.h"
+@@ -259,33 +260,39 @@ void CMoveList::UpdateTouch(int rows)
+ void CMoveList::RenderTouch(int rows)
+ {
+     const TouchGrid grid(rows);
+-    Rect(grid.x - 6, Layout::Y, grid.Width() + 12, grid.Height(), 0, 0, 0, .8f);
+-    m_dwTextColor = 0xFF00FFFF;
++    const float left = (float)gWindow.PanelOrigin(Ui::Move);
++    PanelStyle::Window(left + grid.x - 8, (float)Layout::Y, (float)grid.Width() + 16, (float)grid.Height());
++    m_dwTextColor = PanelStyle::Gold;
++    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+     Text(grid.x, Layout::Y + 11, gClientText.Get(ClientTextId::MoveTitle), grid.Width());
+-    m_dwTextColor = 0xFFFFFFFF;
++    gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
++    m_dwTextColor = PanelStyle::Text;
+     if (!m_Count) Text(grid.x, Layout::Y + TouchGrid::Top + 10, gClientText.Get(m_Received ? ClientTextId::MoveEmpty : ClientTextId::MoveWaiting), grid.Width());
+     for (int i = 0; i < rows; ++i) {
+         const auto& map = m_Maps[m_Page * RowsPerPage + i];
+         const Ui::Rect cell = grid.Cell(i);
+         const bool open = CheckMove(map);
+-        if (open) Rect(cell.x, cell.y, cell.width, cell.height, .32f, .25f, .12f, .9f);
+-        else Rect(cell.x, cell.y, cell.width, cell.height, .12f, .12f, .12f, .9f);
++        PanelStyle::Button(left + cell.x, (float)cell.y, (float)cell.width, (float)cell.height, open ? PanelStyle::Look::Plain : PanelStyle::Look::Off);
+         const int middle = cell.y + cell.height / 2;
+-        m_dwTextColor = open ? 0xFFFFFFFF : 0xFF7070C0;
++        m_dwTextColor = open ? PanelStyle::Gold : PanelStyle::Faint;
+         Text(cell.x, middle - 12, map.MapName, cell.width);
+         char text[64];
+         const int minLevel = MinLevelFor(map);
+         Platform::TextFormatSecure(text, "%s %d  %lu%s", GlobalText[161], (std::max)(minLevel, 0), (unsigned long)map.Money, map.AccountLevel > 0 ? " *" : "");
+-        m_dwTextColor = open ? 0xFF80D0F0 : 0xFF7070C0;
++        m_dwTextColor = open ? PanelStyle::Soft : PanelStyle::Faint;
+         Text(cell.x, middle + 1, text, cell.width);
+     }
+-    m_dwTextColor = 0xFFFFFFFF;
+     const bool pages = m_Count > RowsPerPage;
+     const int third = grid.Width() / 3, footer = grid.FooterY();
+-    Rect(pages ? grid.x + third : grid.x + 2, footer, pages ? third : grid.Width() - 4, TouchGrid::Footer - 10, .7f, 0, 0, 1);
+-    Text(grid.x, footer + 10, GlobalText[247], grid.Width());
+-    if (pages && m_Page > 0) Text(grid.x, footer + 10, gClientText.Get(ClientTextId::PagePrevious), third);
+-    if (pages && (m_Page + 1) * RowsPerPage < m_Count) Text(grid.x + 2 * third, footer + 10, gClientText.Get(ClientTextId::PageNext), third);
++    const auto button = [&](int x, int width, const char* text, PanelStyle::Look look) {
++        PanelStyle::Button(left + x + 2, (float)footer, (float)width - 4, (float)TouchGrid::Footer - 8, look);
++        m_dwTextColor = PanelStyle::Gold;
++        Text(x, footer + 11, text, width);
++    };
++    button(pages ? grid.x + third : grid.x, pages ? third : grid.Width(), GlobalText[247], PanelStyle::Look::Go);
++    if (pages && m_Page > 0) button(grid.x, third, gClientText.Get(ClientTextId::PagePrevious), PanelStyle::Look::Plain);
++    if (pages && (m_Page + 1) * RowsPerPage < m_Count) button(grid.x + 2 * third, third, gClientText.Get(ClientTextId::PageNext), PanelStyle::Look::Plain);
++    m_dwTextColor = PanelStyle::Text;
+ }
+ 
+ void CMoveList::Render()
+@@ -303,10 +310,10 @@ void CMoveList::Render()
+         Gfx::Color4f(1, 1, 1, 1);
+         return;
+     }
+-    Rect(Layout::X, Layout::Y, Layout::Width, Layout::BaseHeight + rows * Layout::RowStep, 0, 0, 0, .8f);
+-    m_dwTextColor = 0xFF00FFFF;
++    PanelStyle::Window((float)gWindow.PanelOrigin(Ui::Move) + Layout::X, (float)Layout::Y, (float)Layout::Width, (float)(Layout::BaseHeight + rows * Layout::RowStep));
++    m_dwTextColor = PanelStyle::Gold;
+     Text(Layout::ContentX, Layout::TitleY, gClientText.Get(ClientTextId::MoveTitle), Layout::ContentWidth);
+-    m_dwTextColor = 0xFFFFCC66;
++    m_dwTextColor = PanelStyle::Soft;
+     Text(Layout::MapX, Layout::HeaderY, gClientText.Get(ClientTextId::MoveMap), Layout::MapWidth);
+     Text(Layout::LevelX, Layout::HeaderY, GlobalText[161], Layout::LevelWidth);
+     Text(Layout::ZenX, Layout::HeaderY, GlobalText[100], Layout::ZenWidth);
+@@ -317,9 +324,9 @@ void CMoveList::Render()
+         const auto& map = m_Maps[m_Page * RowsPerPage + i];
+         const int y = Layout::RowsY + i * Layout::RowStep;
+         if (Inside(Layout::ContentX, y, Layout::ContentWidth, Layout::RowHeight)) {
+-            Rect(Layout::ContentX, y, Layout::ContentWidth, Layout::RowHeight, .8f, .8f, .1f, .6f);
++            Rect(Layout::ContentX, y, Layout::ContentWidth, Layout::RowHeight, .55f, .42f, .18f, .6f);
+         }
+-        m_dwTextColor = CheckMove(map) ? 0xFFFFFFFF : 0xFF1127A4;
++        m_dwTextColor = CheckMove(map) ? PanelStyle::Text : PanelStyle::Faint;
+         Text(Layout::MapX, y, map.MapName, Layout::MapWidth);
+         char text[32];
+         const int minLevel = MinLevelFor(map);
+@@ -334,7 +341,7 @@ void CMoveList::Render()
+     const int closeWidth = m_Count > RowsPerPage ? Layout::ButtonWidth : Layout::ContentWidth;
+     // Cierre rojo como en el DLL; dejar lugar a los botones si hay paginación.
+     const bool closeHover = Inside(closeX, footer, closeWidth, Layout::RowStep);
+-    Rect(closeX, footer, closeWidth, Layout::RowStep, closeHover ? 1.0f : .8f, 0, 0, 1);
++    PanelStyle::Button((float)gWindow.PanelOrigin(Ui::Move) + closeX, (float)footer - 1, (float)closeWidth, (float)Layout::RowStep + 2, closeHover ? PanelStyle::Look::Chosen : PanelStyle::Look::Go);
+     Text(closeX, footer, GlobalText[247], closeWidth);
+     if (m_Count > RowsPerPage) {
+         if (m_Page > 0) Text(Layout::PreviousX, footer, gClientText.Get(ClientTextId::PagePrevious), Layout::ButtonWidth);
+diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
+index 4c4ce36..567bad3 100644
+--- a/client/src/ui/OptionsMenu.cpp
++++ b/client/src/ui/OptionsMenu.cpp
+@@ -3,6 +3,8 @@
+ #include "platform/Text.h"
+ #include <climits>
+ #include "ui/OptionsMenu.h"
++#include "ui/PanelStyle.h"
++#include <algorithm>
+ #include "app/config/UserSettings.h"
+ #include "app/core/Font.h"
+ #include "app/core/Window.h"
+@@ -16,15 +18,26 @@
+ COptionsMenu gOptionsMenu;
+ 
+ namespace {
+-// DLL OptionsMenu.cpp: cajas de 120x22 centradas, separadas 7, desde y=60.
++// The rows of one page.  With the mouse they are as in the DLL (22 high, 7
++// apart, from y=60); on a phone they fill the height, for a finger.
+ struct OptionsLayout {
+-    static constexpr int X = Ui::Menu.Origin(0) - 30, Y = 60, Width = 180, Height = 22, Gap = 7;   // 120 did not hold the Russian texts
+-    static constexpr int Step = Height + Gap;
+-    static constexpr int BarLabelWidth = Width / 3;           // "Sonido:"
+-    static constexpr int BarX = X + BarLabelWidth;
+-    static constexpr int BarWidth = Width - BarLabelWidth - 8;
+-    static constexpr int BarHeight = 8, BarY = (Height - BarHeight) / 2;
++    static inline int Width = 180, X = 320 - 180 / 2, Y = 60, Height = 22, Step = 29;
++    static inline int BarLabelWidth = 60, BarX = 0, BarWidth = 112, BarHeight = 8, BarY = 7;
+     static constexpr int Levels = 9;                          // CSound: 1..9 (0 = mudo)
++    static void Fit(int rows)
++    {
++        const bool finger = gWindow.IsTouchHud() && rows > 0;
++        Width = finger ? 250 : 180;
++        X = 320 - Width / 2;
++        Step = finger ? (std::min)((std::max)(448 / rows, 27), 46) : 29;
++        Height = finger ? Step - 5 : 22;
++        Y = finger ? (480 - rows * Step + 5) / 2 : 60;
++        BarLabelWidth = Width / 3;                            // "Sonido:"
++        BarX = X + BarLabelWidth;
++        BarWidth = Width - BarLabelWidth - 8;
++        BarHeight = finger ? Height - 10 : 8;
++        BarY = (Height - BarHeight) / 2;
++    }
+ };
+ using Layout = OptionsLayout;
+ 
+@@ -84,20 +97,16 @@ void COptionsMenu::ConsumeClick() const
+     PlayBuffer(25, 0, 0);
+ }
+ 
+-// DLL RenderBox: bitmap 240 (Message_box) y, con el mouse encima, otra pasada
+-// aditiva en (0.8, 0.6, 0.4).  Los títulos usan ese color sin hover.
++// One row in the common look of the windows; counts the rows of the page, by
++// which the next frame places them (s_Lowest).
++namespace { float s_Lowest = 0; }
+ void COptionsMenu::RenderBox(float x, float y, float width, float height, bool title) const
+ {
+-    GL_ResetState();
+-    if (title) BufferedDraw::Color3f(0.8f, 0.6f, 0.4f); else BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+-    GL_DrawTexture(240, x, y, width, height, 0.0f, 0.0f, 213.0f / 256.0f, 1.0f, 1, 1);
+-    if (!title && Inside((int)x, (int)y, (int)width, (int)height)) {
+-        BufferedDraw::Color3f(0.8f, 0.6f, 0.4f);
+-        GL_SetBlendAdditive();
+-        GL_DrawTexture(240, x, y, width, height, 0.0f, 0.0f, 213.0f / 256.0f, 1.0f, 1, 1);
+-        GL_ResetState();
+-    }
+-    BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
++    using PanelStyle::Look;
++    s_Lowest = (std::max)(s_Lowest, y);
++    const bool over = !title && Inside((int)x, (int)y, (int)width, (int)height);
++    PanelStyle::Button(x, y, width, height, title ? Look::Title : over ? Look::Chosen : Look::Plain);
++    m_dwTextColor = title ? PanelStyle::Gold : PanelStyle::Text;
+ }
+ 
+ void COptionsMenu::RenderLabel(float x, float y, float width, const char* text) const
+@@ -154,13 +163,13 @@ void COptionsMenu::RenderLevelBar(float y, const char* label, bool enabled, int
+     const float bx = (float)Layout::BarX, by = y + Layout::BarY;
+     const float segment = (float)Layout::BarWidth / Layout::Levels;
+     EnableAlphaTest(true);
+-    BufferedDraw::Color3f(0.2f, 0.2f, 0.2f);
++    BufferedDraw::Color3f(0.42f, 0.33f, 0.19f);
+     GL_DrawRect(bx, by, Layout::BarWidth + 2.0f, (float)Layout::BarHeight);
+     BufferedDraw::Color3f(0.0f, 0.0f, 0.0f);
+     GL_DrawRect(bx + 1.0f, by + 1.0f, (float)Layout::BarWidth, Layout::BarHeight - 2.0f);
+     for (int i = 0; i < Layout::Levels; ++i) {
+-        if (i < level) BufferedDraw::Color3f(1.0f, 1.0f, 1.0f); else BufferedDraw::Color3f(0.0f, 0.0f, 0.0f);
+-        GL_DrawRect(bx + 1.0f + i * segment, by + 1.0f, segment, Layout::BarHeight - 2.0f);
++        if (i < level) BufferedDraw::Color3f(0.72f, 0.55f, 0.20f); else BufferedDraw::Color3f(0.04f, 0.04f, 0.05f);
++        GL_DrawRect(bx + 1.0f + i * segment, by + 1.0f, segment - 1.0f, Layout::BarHeight - 2.0f);
+     }
+     GL_ResetState();
+     BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+@@ -185,10 +194,14 @@ void COptionsMenu::RenderSelector(float y, const char* text, bool canLeft, bool
+     RenderLabel((float)Layout::X, y, (float)Layout::Width, text);
+     const float size = (float)Layout::Height;
+     auto arrow = [&](float x, bool mirrored) {
+-        const int tex = !Inside((int)x, (int)y, Layout::Height, Layout::Height) ? 0xFE
+-                      : (MouseLButtonPush ? 0x100 : 0xFF);
+-        GL_DrawTexture(tex, x, y, size, size, mirrored ? 1.0f : 0.0f, 0.0f,
+-                       mirrored ? -1.0f : 1.0f, 1.0f, 1, 1);
++        const bool over = Inside((int)x, (int)y, Layout::Height, Layout::Height);
++        PanelStyle::Button(x, y, size, size, over ? PanelStyle::Look::Chosen : PanelStyle::Look::Plain);
++        EnableAlphaTest(true);
++        BufferedDraw::Color3f(0.92f, 0.75f, 0.41f);
++        const float side = size * 0.36f, left = x + (size - side) / 2;
++        FillTriangle(mirrored ? left : left + side, y + (size - side) / 2, mirrored ? side : -side, side);
++        GL_ResetState();
++        BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+     };
+     if (canLeft) arrow((float)Layout::X, false);
+     if (canRight) arrow((float)(Layout::X + Layout::Width - Layout::Height), true);
+@@ -220,10 +233,10 @@ void COptionsMenu::RenderMusicControls(float y) const
+     const float ix = x + (width - icon) / 2.0f, iy = y + (Layout::Height - icon) / 2.0f;
+     EnableAlphaTest(true);
+     if (gSound.IsMusicStoppedByUser()) {
+-        BufferedDraw::Color3f(0.0f, 1.0f, 0.0f);
++        BufferedDraw::Color3f(0.49f, 0.80f, 0.54f);
+         FillTriangle(ix, iy, icon, icon);
+     } else {
+-        BufferedDraw::Color3f(1.0f, 0.0f, 0.0f);
++        BufferedDraw::Color3f(0.92f, 0.75f, 0.41f);
+         GL_DrawRect(ix, iy, icon, icon);
+     }
+     GL_ResetState();
+@@ -249,6 +262,12 @@ void COptionsMenu::Render()
+     const DWORD color = m_dwTextColor, back = m_dwBackColor;
+     m_dwTextColor = 0xFFFFFFFFu;
+     m_dwBackColor = 0;
++    // The page as it was drawn last says how many rows it has.
++    static int rows = 0, page = -1;
++    if (page != (int)m_Page) { page = (int)m_Page; rows = 0; }
++    Layout::Fit(rows);
++    if (rows) PanelStyle::Window((float)Layout::X - 10, (float)Layout::Y - 10, (float)Layout::Width + 20, (float)(rows * Layout::Step - (Layout::Step - Layout::Height) + 20));
++    s_Lowest = 0;
+     switch (m_Page) {
+     case PAGE_GENERAL: RenderGeneral(); break;
+     case PAGE_ANTILAG: RenderAntilag(); break;
+@@ -262,6 +281,7 @@ void COptionsMenu::Render()
+     case PAGE_ANTILAG_INTERFACE: RenderAntilagGroup(); break;
+     default:           RenderMain(); break;
+     }
++    rows = (int)((s_Lowest - Layout::Y) / Layout::Step + 0.5f) + 1;
+     m_dwTextColor = color;
+     m_dwBackColor = back;
+ }
+diff --git a/client/src/ui/PanelStyle.cpp b/client/src/ui/PanelStyle.cpp
+new file mode 100644
+index 0000000..1dbb185
+--- /dev/null
++++ b/client/src/ui/PanelStyle.cpp
+@@ -0,0 +1,110 @@
++#include "ui/PanelStyle.h"
++#include "functions.h"
++#include "globals.h"
++#include "render/Gfx.h"
++#include "app/core/Font.h"
++#include "app/core/Window.h"
++#include "platform/Text.h"
++
++namespace PanelStyle {
++namespace {
++struct Shade { float r, g, b; };
++constexpr Shade Of(unsigned rgb) { return {((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f, (rgb & 255) / 255.0f}; }
++void Fill(float x, float y, float w, float h, Shade c, float alpha)
++{
++    Gfx::Color4f(c.r, c.g, c.b, alpha);
++    GL_DrawRect(x, y, w, h);
++}
++// From one colour over a second (at 65 %) to a third in bands; the first and the last band are shorter, which rounds the corners.
++void Slab(float x, float y, float w, float h, Shade top, Shade middle, Shade bottom, float alpha, float round)
++{
++    Fill(x + round, y, w - 2 * round, round, top, alpha);
++    const int bands = h > 60 ? 10 : 6;
++    const float from = y + round, tall = (h - 2 * round) / bands;
++    for (int i = 0; i < bands; ++i) {
++        const float at = (i + 0.5f) / bands, t = at < 0.65f ? at / 0.65f : (at - 0.65f) / 0.35f;
++        const Shade a = at < 0.65f ? top : middle, b = at < 0.65f ? middle : bottom;
++        Fill(x, from + i * tall, w, tall, {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}, alpha);
++    }
++    Fill(x + round, y + h - round, w - 2 * round, round, bottom, alpha);
++}
++void Begin() { EnableAlphaTest(true); }
++void End()
++{
++    GL_ResetState();
++    Gfx::Color4f(1, 1, 1, 1);
++}
++}
++
++// The colours are those of mulinux/touch-theme.css (--iron, --rim, --ivory, --amber).
++void Window(float x, float y, float w, float h)
++{
++    const Shade rim = Of(0x917343), dark = Of(0x070608), top = Of(0x201e1c), low = Of(0x0f0d0c);
++    Begin();
++    Slab(x - 2.5f, y - 2.5f, w + 5, h + 5, rim, rim, rim, 1.0f, 2.0f);
++    Slab(x - 1.3f, y - 1.3f, w + 2.6f, h + 2.6f, dark, dark, dark, 1.0f, 1.5f);
++    Slab(x, y, w, h, top, low, low, 1.0f, 1.0f);
++    End();
++}
++
++void Button(float x, float y, float w, float h, Look look)
++{
++    Shade rim = Of(0x917343), top = Of(0x302e2a), middle = Of(0x171617), bottom = Of(0x0c0b0c);
++    switch (look) {
++    case Look::Chosen: rim = Of(0xebbf69); top = Of(0x5b4221); middle = Of(0x3a2a16); bottom = Of(0x291c10); break;
++    case Look::Go:     rim = Of(0xe0a94f); top = Of(0xa8362a); middle = Of(0x7a2019); bottom = Of(0x5a130e); break;
++    case Look::Off:    rim = Of(0x3f3526); top = Of(0x1a1918); middle = Of(0x121112); bottom = Of(0x0c0b0c); break;
++    case Look::Title:  rim = Of(0x0f0d0c); top = Of(0x0f0d0c); middle = Of(0x0f0d0c); bottom = Of(0x0f0d0c); break;
++    default: break;
++    }
++    Begin();
++    if (look == Look::Title) Fill(x + w * 0.15f, y + h - 1, w * 0.7f, 0.8f, Of(0x917343), 0.8f);   // no box, a line under the words
++    else {
++        Slab(x, y, w, h, rim, rim, rim, 1.0f, 1.0f);
++        Slab(x + 1.1f, y + 1.1f, w - 2.2f, h - 2.2f, Of(0x080708), Of(0x080708), Of(0x080708), 1.0f, 0.7f);
++        Slab(x + 1.8f, y + 1.8f, w - 3.6f, h - 3.6f, top, middle, bottom, 1.0f, 0.5f);
++    }
++    End();
++}
++
++void Label(float x, float y, float w, float h, const char* text)
++{
++    SIZE size = {};
++    gFont.MeasureText(gFont.GetTextDC(), text, Platform::TextLength(text), &size);
++    EnableAlphaTest(true);
++    RenderText((int)x, (int)(y + h / 2) - ((480 * size.cy / (int)gWindow.GetHeight()) >> 1), const_cast<char*>(text),
++               (int)(w * gWindow.GetWidth() / 640), 1, nullptr);
++}
++
++int Wrap(int x, int y, int width, int step, const char* text)
++{
++    char line[256];
++    size_t used = 0;
++    const auto wide = [&](size_t length) {
++        SIZE size = {};
++        gFont.MeasureText(gFont.GetTextDC(), line, (int)length, &size);
++        return size.cx * 640 / (int)gWindow.GetWidth() > width;
++    };
++    while (*text) {
++        const char* end = text;
++        while (*end == ' ') ++end;
++        while (*end && *end != ' ') ++end;
++        const size_t word = (size_t)(end - text);
++        if (used + word >= sizeof(line)) break;
++        memcpy(line + used, text, word);
++        if (used && wide(used + word)) {
++            line[used] = 0;
++            RenderText(x, y, line, 0, 0, nullptr);
++            y += step;
++            used = 0;
++            while (*text == ' ') ++text;
++            continue;
++        }
++        used += word;
++        text = end;
++    }
++    line[used] = 0;
++    if (used) RenderText(x, y, line, 0, 0, nullptr);
++    return y + step;
++}
++}
+diff --git a/client/src/ui/PanelStyle.h b/client/src/ui/PanelStyle.h
+new file mode 100644
+index 0000000..7544ab0
+--- /dev/null
++++ b/client/src/ui/PanelStyle.h
+@@ -0,0 +1,15 @@
++#pragma once
++#include "stdafx.h"
++
++// One look for every window that the game draws itself: dark stone, a golden
++// rim, buttons of the same kind as on the page (shell.html, .pbtn).
++namespace PanelStyle {
++enum class Look { Plain, Chosen, Go, Off, Title };
++void Window(float x, float y, float width, float height);
++void Button(float x, float y, float width, float height, Look look = Look::Plain);
++void Label(float x, float y, float width, float height, const char* text);    // in the middle, both ways
++// Words that do not fit the width go on in the next line; the y below the last one comes back.
++int Wrap(int x, int y, int width, int step, const char* text);
++// Colours of the text (m_dwTextColor).
++constexpr DWORD Gold = 0xFF99D3F1, Text = 0xFFB8DFF0, Soft = 0xFF96C1D9, Faint = 0xFF667D8A, Good = 0xFF7CCB8A, Bad = 0xFF4F6BE0;
++}
+diff --git a/client/src/ui/UI_InGameMenu.cpp b/client/src/ui/UI_InGameMenu.cpp
+index 61488eb..f00d9a6 100644
+--- a/client/src/ui/UI_InGameMenu.cpp
++++ b/client/src/ui/UI_InGameMenu.cpp
+@@ -14,6 +14,7 @@
+ #include "platform/ISocket.h"
+ #include "net/Reconnect.h"
+ #include "ui/OptionsMenu.h"
++#include "ui/GameMenuLayout.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+@@ -204,7 +205,7 @@ void __cdecl UI_InGameMenu(void)
+     }
+ 
+     // ── Escape / in-game menu ────────────────────────────────────────────
+-    // N buttons (3/4/5 según g_GameState) en X=[0x103..0x17b], Y=(3*i+6)*10.
++    // N buttons (3/4/5 según g_GameState), rows of ui/GameMenuLayout.h.
+     //
+     // Render order (UI_StatsPanel RenderErrorMessage):
+     //   Login (state 2, 3 btns):     Salir • Opciones • Cancelar
+@@ -217,15 +218,14 @@ void __cdecl UI_InGameMenu(void)
+     // case 4 Close(in).
+     case MESSAGE_LOG_OUT:
+     {
+-        if (mouseX >= gWindow.PanelOrigin(Ui::Menu) - 1 && mouseX < gWindow.PanelOrigin(Ui::Menu) + Ui::Menu.width && IsClickPushed())
++        if (IsClickPushed())
+         {
+             DWORD gs = SceneFlag;              // g_GameState
+             int btnCount = (gs == 5) ? 5 : ((gs == 4) ? 4 : 3);
+ 
+             for (int i = 0; i < btnCount; ++i)
+             {
+-                int btnY = (3 * i + 6) * 10;
+-                if (mouseY >= btnY && mouseY < btnY + 0x16)
++                if (GameMenuLayout::Hit(i, (int)mouseX, (int)mouseY))
+                 {
+                     MouseLButtonPush = 0;  // consume click
+ 
+diff --git a/client/src/ui/UI_StatsPanel.cpp b/client/src/ui/UI_StatsPanel.cpp
+index f9f6584..9d4fc22 100644
+--- a/client/src/ui/UI_StatsPanel.cpp
++++ b/client/src/ui/UI_StatsPanel.cpp
+@@ -7,6 +7,8 @@
+ #include "render/Gfx.h"
+ #include "platform/Text.h"
+ #include "ui/OptionsMenu.h"
++#include "ui/PanelStyle.h"
++#include "ui/GameMenuLayout.h"
+ #include "ui/ChaosStation.h"
+ 
+ /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+@@ -50,90 +52,22 @@ int RenderErrorMessage(void)
+   m_dwTextColor = 0xffffffff;
+   if (ErrorMessage != MESSAGE_NONE) {
+     if (ErrorMessage == MESSAGE_LOG_OUT) {
+-      // Cantidad de botones del menú; Ghidra la guardaba en pCVar6 (registro
+-      // reusado), pero es un entero y no pasa por un puntero.
+-      unsigned int menuCount;
+-      if (SceneFlag == 5) {
+-        menuCount = 5;
++      // The texts from top to bottom; UI_InGameMenu.cpp has the click on the same rows.
++      const int inGame[] = { 381, 382, 383, 385, 384 }, choosing[] = { 381, 382, 385, 384 }, login[] = { 381, 385, 384 };
++      const int* texts = SceneFlag == 5 ? inGame : SceneFlag == 4 ? choosing : login;
++      const int count = SceneFlag == 5 ? 5 : SceneFlag == 4 ? 4 : 3;
++      namespace Menu = GameMenuLayout;
++      const int left = Menu::Left(), width = Menu::Width(), height = Menu::Height();
++      const DWORD color = m_dwTextColor;
++      PanelStyle::Window((float)left - 12, (float)Menu::Top() - 12, (float)width + 24, (float)((count - 1) * Menu::Step() + height + 24));
++      for (int i = 0; i < count; ++i) {
++        const bool over = Menu::Hit(i, (int)MouseX, (int)MouseY);
++        PanelStyle::Button((float)left, (float)Menu::Row(i), (float)width, (float)height,
++                           i == count - 1 ? PanelStyle::Look::Go : over ? PanelStyle::Look::Chosen : PanelStyle::Look::Plain);
++        m_dwTextColor = PanelStyle::Gold;
++        PanelStyle::Label((float)left, (float)Menu::Row(i), (float)width, (float)height, (const char*)GlobalText[texts[i]]);
+       }
+-      else {
+-        menuCount = (unsigned int)((SceneFlag == 4) + 3);
+-      }
+-      if (menuCount != 0) {
+-        local_dc = 0x3c;
+-        local_d8 = menuCount;
+-        do {
+-          fVar1 = (float)(int)local_dc;
+-          local_e4.cx = (LONG)fVar1;
+-          GL_DrawTexture(0xf0,(float)gWindow.PanelOrigin(Ui::Menu),fVar1,120.0,22.0,0.0,0.0,0.83203125,1.0,'\x01','\x01');
+-          if (((((DWORD)(gWindow.PanelOrigin(Ui::Menu) - 1) < MouseX) && (MouseX < (DWORD)(gWindow.PanelOrigin(Ui::Menu) + Ui::Menu.width))) && ((DWORD)(int)local_dc <= MouseY)
+-              ) && (MouseY < (DWORD)((int)local_dc + 0x16))) {
+-            Gfx::Color3f(0.8f, 0.6f, 0.4f);  // bits de IDA → float
+-            GL_SetBlendAdditive();
+-            GL_DrawTexture(0xf0,(float)gWindow.PanelOrigin(Ui::Menu),fVar1,120.0,22.0,0.0,0.0,0.83203125,1.0,'\x01','\x01');
+-            Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
+-            GL_ResetState();
+-          }
+-          local_dc = (int)local_dc + 0x1e;
+-          local_d8 = local_d8 + -1;
+-        } while (local_d8 != 0);
+-      }
+-      GL_SetBlendSrcOver('\x01');
+-      ptVar17 = &local_e4;
+-      iVar3 = Platform::TextLength((LPCSTR)GlobalText[381]);
+-      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[381],iVar3,ptVar17);
+-      UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x41,
+-                   (LPCSTR)GlobalText[381],(LPSIZE)0x0,'\0',0);
+-      if (SceneFlag == 5) {
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[382]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[382],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x5f,
+-                     (LPCSTR)GlobalText[382],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[383]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[383],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x7d,
+-                     (LPCSTR)GlobalText[383],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x9b,
+-                     (LPCSTR)GlobalText[385],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[384]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[384],iVar3,ptVar17);
+-        uVar10 = 0xb9;
+-      }
+-      else if (SceneFlag == 4) {
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[382]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[382],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x5f,
+-                     (LPCSTR)GlobalText[382],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x7d,
+-                     (LPCSTR)GlobalText[385],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[384]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[384],iVar3,ptVar17);
+-        uVar10 = 0x9b;
+-      }
+-      else {
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
+-        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x5f,
+-                     (LPCSTR)GlobalText[385],(LPSIZE)0x0,'\0',0);
+-        ptVar17 = &local_e4;
+-        iVar3 = Platform::TextLength((LPCSTR)GlobalText[384]);
+-        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[384],iVar3,ptVar17);
+-        uVar10 = 0x7d;
+-      }
+-      UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),uVar10,
+-                   (LPCSTR)GlobalText[384],(LPSIZE)0x0,'\0',0);
++      m_dwTextColor = color;
+     }
+     else if (ErrorMessage == MESSAGE_OPTIONS) {
+       // DESVIACION (DLL OptionsMenu, hook 0x0051B3CA): menú de opciones expandido
