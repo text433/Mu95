@@ -54,3 +54,10 @@ body.touch #pzen::before {
   background: url(touch/mu-zen.png) center / contain no-repeat;
   border-radius: 0; box-shadow: none;
 }
+/* Keep the account lines visible above the fullscreen shortcut. */
+body.touch.ingame #fullscreen {
+  top: 12vh; left: calc(8 * var(--u)); height: 8vh;
+  box-sizing: border-box; padding: 0 1.6vh; font-size: clamp(11px, 2.5vh, 15px);
+  color: var(--ivory); background: var(--iron); border-color: var(--rim);
+}
+body.touch.ingame.phonepanel #fullscreen { display: none; }
