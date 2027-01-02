@@ -48,14 +48,14 @@ def same(new, old):
     return new
 
 
-def gas(c, n, seed, far=.10, threads=.9, lo=2, hi=9, grain=(4, 90), rise=0., hold=.35, pal=None, sharp=1.15, core=.75, cut=.10):
+def gas(c, n, seed, far=.10, threads=.9, lo=2, hi=9, grain=(4, 90), rise=0., hold=.35, pal=None, sharp=1.15, core=.75, cut=.10, around=False):
     """A picture of fire or smoke, c (small, 0..1), at n dots.  threads: contrast of the threads, hold: how much of the old soft light stays under them,
-    core: how smooth the bright middle stays, cut: how sharply the thin gas at the rim ends."""
-    h = n * c.shape[0] // c.shape[1]; L = up(light(c), n, h); top = L.max(); rng = np.random.default_rng(seed + 99); y, x = flow(n, seed, far, lo, hi, rise=rise, h=h)
-    G = field(n, rng, *grain, 1.9, h); w = nd.map_coordinates(L, [y, x], order=1, mode='constant'); g = nd.map_coordinates(G, [y, x], order=3, mode='wrap'); r = 1 - np.sqrt(g * g + .02) / .95; r = np.clip(r, -1.2, 1)
+    core: how smooth the bright middle stays, cut: how sharply the thin gas at the rim ends, around: no seam between right and left."""
+    h = n * c.shape[0] // c.shape[1]; W = (lambda a: np.concatenate([a] * 3, 1)) if around else (lambda a: a); z = n if around else 0; large = lambda a: up(np.pad(a, ((0, 0), (4, 4)), 'wrap'), n + 8 * n // c.shape[1], h)[:, 4 * n // c.shape[1]:][:, :n] if around else up(a, n, h); L = large(light(c)); top = L.max(); rng = np.random.default_rng(seed + 99); y, x = flow(n, seed, far, lo, hi, rise=rise, h=h)
+    G = field(n, rng, *grain, 1.9, h); w = nd.map_coordinates(W(L), [y, x + z], order=1, mode='constant'); g = nd.map_coordinates(G, [y, x], order=3, mode='wrap'); r = 1 - np.sqrt(g * g + .02) / .95; r = np.clip(r, -1.2, 1)
     d = hold * L + (1 - hold) * w; k = 1 - core * np.clip(d / top, 0, 1); t = d * np.exp(threads * k * r) - cut * top * (1 - r) * k * .5
     edge = np.minimum(1, L / (.05 * top)); t = np.clip(t, 0, None) ** sharp * top ** (1 - sharp) * edge
-    own = np.stack([nd.map_coordinates(up(c[..., i], n, h), [y, x], order=1, mode='constant') for i in range(3)], -1); own = own / (light(own)[..., None] + .02 * top) * t[..., None]       # the yellow and the red places stay where they were
+    own = np.stack([nd.map_coordinates(W(large(c[..., i])), [y, x + z], order=1, mode='constant') for i in range(3)], -1); own = own / (light(own)[..., None] + .02 * top) * t[..., None]       # the yellow and the red places stay where they were
     return same(.5 * (pal or palette(c))(t) + .5 * np.clip(own, 0, 1.2), c)
 
 
