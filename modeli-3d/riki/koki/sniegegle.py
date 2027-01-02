@@ -1,4 +1,4 @@
-"""sniegegle.py <Content> <out Content>: the snowy fir of Devias (Object01) with boughs of single needles under lumps of snow.
+"""sniegegle.py <Content> <out Content>: the snowy firs of Devias (Object01 and the smaller Object76) with boughs of single needles under lumps of snow.
 
 The tree keeps its height, its trunk and its thirteen boughs at the same places on the same bones, so it sways as before, and its colours: almost
 black needles, blue-white snow.  A bough was one bent sheet with a blurred picture of both.  Here the needles are one sheet and the snow is another
@@ -64,8 +64,8 @@ def picture(folder):
     return spread(np.concatenate([np.minimum(a, 255), np.clip(b, 0, 255)], 0)), lit.mean(0)
 
 
-def make(content):
-    folder = os.path.join(content, PLACE); m = bmd.load(find(folder, 'Object01.bmd')); B = np.array(detail.pose(m)); trunk, sheets = m.meshes
+def make(content, name='Object01'):
+    folder = os.path.join(content, PLACE); m = bmd.load(find(folder, name + '.bmd')); B = np.array(detail.pose(m)); trunk, sheets = m.meshes
     detail.SHARP, detail.RIDGE = np.cos(np.radians([95, 120])); detail.ROUND, detail.BOX = np.radians([110, 135]); detail.BULGE = .2; mesh = detail.Mesh(trunk, B, 570.); mesh.refine(); mesh.store()
     P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in sheets.v]); light = {v: B[sheets.n[n][0]][:3, :3] @ sheets.n[n][2:5] for f in sheets.f for v, n in zip(f[0], f[1])}; uv = {v: sheets.t[t] for f in sheets.f for v, t in zip(f[0], f[2])}
     import apali
@@ -95,5 +95,5 @@ def make(content):
 
 
 if __name__ == '__main__':
-    content, out = sys.argv[1:3]; m, (pic, mean) = make(content); folder = os.path.join(out, PLACE); os.makedirs(folder, exist_ok=True); bmd.save(m, os.path.join(folder, 'Object01.bmd'))
+    content, out = sys.argv[1:3]; folder = os.path.join(out, PLACE); os.makedirs(folder, exist_ok=True); m = make(content, 'Object76')[0]; bmd.save(m, os.path.join(folder, 'Object76.bmd')); rg = np.random.default_rng(21); m, (pic, mean) = make(content); bmd.save(m, os.path.join(folder, 'Object01.bmd'))
     mufiles.write(Image.fromarray(pic.round().astype(np.uint8), 'RGBA'), os.path.join(folder, 'ownsnowfir.ozt')); k = pic[..., 3] > 110; print([(q.file, len(q.v), len(q.f)) for q in m.meshes], 'mean of the old', mean.round(), 'new', pic[k][:, :3].mean(0).round(), 'cover', k[:WIDE].mean().round(2), k[WIDE:].mean().round(2))
