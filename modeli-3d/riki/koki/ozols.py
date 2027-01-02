@@ -51,7 +51,7 @@ def leaves(mask, colour, count, px, grow):
         half = lambda side: [tuple((mid(v) + p * side * u * wide * size) * OVER) for u, v in OUTLINE]
         line = [tuple(mid(v) * OVER) for v in (0, .25, .5, .75, 1.0)]
         c = colour[min(int(y), n - 1), min(int(x), n - 1)] * rg.uniform(.86, 1.14) * (.34 + .90 * near)
-        c = c * np.array([rg.uniform(.94, 1.08), 1., rg.uniform(.85, 1.1)])
+        c = c * (TINT[0] + (TINT[1] - TINT[0]) * np.clip(near + rg.normal(0, .2), 0, 1))
         if near > .12:                                       # its shadow on those below
             o = np.array([.10, .22]) * size * OVER
             box = [tuple(np.array(q) + o) for q in half(1) + half(-1)[::-1]]
@@ -63,7 +63,7 @@ def leaves(mask, colour, count, px, grow):
     return im
 
 
-POLYS, SHADOWS = [], []
+POLYS, SHADOWS, TINT = [], [], []
 
 
 def paint(mask, colour, count, px, grow=1.):
@@ -114,7 +114,11 @@ def leaf_picture(folder):
     w = o[..., 3:] / 255
     col = np.stack([blur(o[..., i] * w[..., 0], 2.2) for i in range(3)], 2) / np.maximum(blur(o[..., 3], 2.2)[..., None] / 255, .05)
     col = np.stack([np.asarray(Image.fromarray(np.clip(col[..., i], 0, 255).astype(np.uint8)).resize((SIZE, SIZE), Image.BICUBIC), float) for i in range(3)], 2)
+    lit = o[o[..., 3] > 100][:, :3]; grey = np.array([.299, .587, .114]); order = np.argsort(lit @ grey); n = len(order)
+    TINT[:] = [t / (t @ grey) * (mean @ grey) / mean for t in (lit[order[:n // 3]].mean(0), lit[order[-n // 4:]].mean(0))]     # shade is violet there, light is olive
     col = mean + (col - mean) * .8
+    own = (col @ grey)[..., None] / (mean @ grey) * mean
+    col = own + (col - own) * .3          # the purple dots of the small original picture would turn whole leaves grey
     px = LEAF * SIZE
     clump = paint(big, col, 1350, px)
     sprigs = []
