@@ -29,6 +29,7 @@ if __name__ == '__main__':
     hand = os.path.join(models, 'spele', 'Content')
     shutil.copytree(hand, os.path.join(out, 'Content'), dirs_exist_ok=True)
     done = {os.path.relpath(folder, hand) for folder, _, names in os.walk(hand) if any(n.startswith('own') for n in names)}
+    done = {d for d in done if not d.startswith('map')}         # a map keeps the rest of its models, and they need their pictures
     todo = []
     redrawn = os.path.join(models, 'teksturas')
     for folder, _, names in sorted(os.walk(redrawn)):
