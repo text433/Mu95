@@ -1089,6 +1089,18 @@ index e3572a0..d08a134 100644
                        }
                        if (f_maxdist <= f_dist) *pcVar3 = '\0';
                      }
+diff --git a/client/src/render/Winter.h b/client/src/render/Winter.h
+index d2af061..32458e9 100644
+--- a/client/src/render/Winter.h
++++ b/client/src/render/Winter.h
+@@ -22,6 +22,6 @@ inline int ObjectCover(int type, int tile) {
+     if (type == 147) return 45;                     // the Christmas tree (render/XmasLights.h)
+     if (type >= 130 || type == 95 || tile == 4) return 0;       // lights, furniture, curtains, things inside
+     if (type == 52 || type == 56 || type == 57) return 0;       // the bonfire and the pack animals
+-    return type <= 27 ? 130 : 100;                  // trees and plants hold more
++    return type <= 27 ? 170 : 100;                  // trees and plants hold more
+ }
+ }
 diff --git a/client/src/render/XmasLights.inc b/client/src/render/XmasLights.inc
 index 4f89938..0b2b087 100644
 --- a/client/src/render/XmasLights.inc
