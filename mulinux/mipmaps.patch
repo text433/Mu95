@@ -1,0 +1,38 @@
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 11131ae..2592a20 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -27,7 +27,8 @@ constexpr IntOption kBorderless{ "Window", "Borderless", 0, 1, 0 };
+ constexpr IntOption kRenderDecoupled{ "Window", "RenderDecoupled", 0, 1, 1 };
+ constexpr IntOption kVSync{ "Window", "VSync", 0, 1, 0 };
+ constexpr IntOption kGraphicsValidation{ "Window", "GraphicsValidation", 0, 1, 0 };
+-constexpr IntOption kTextureQuality{ "Window", "TextureQuality", 0, 2, 0 };
++// At least 1: the redrawn textures are larger and look grainy from afar without mipmaps.
++constexpr IntOption kTextureQuality{ "Window", "TextureQuality", 1, 2, 1 };
+ constexpr IntOption kSharpness{ "Window", "Sharpness", 0, 3, 0 };
+ constexpr IntOption kAntialiasing{ "Window", "Antialiasing", 0, 3, 0 };
+ constexpr IntOption kHDTextures{ "Window", "HDTextures", 0, 1, 0 };
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 45fe289..ddc4123 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -345,8 +345,8 @@ const OPTIONS = [
+   { label: 'Límite de FPS', section: 'Window', key: 'FpsLimit', def: 60, touchLow: 30, choices: [
+     [30, '30'], [60, '60'], [120, '120'], [144, '144'], [0, 'Sin límite']] },
+   { title: 'Gráficos' },
+-  { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 0, choices: [
+-    [0, 'Original'], [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
++  { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 1, min: 1, choices: [
++    [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+   { label: 'Antialiasing', section: 'Window', key: 'Antialiasing', def: 0, choices: [
+     [0, 'No'], [1, 'FXAA'], [2, 'MSAA 4x'], [3, 'MSAA 4x + FXAA']] },
+@@ -436,7 +436,7 @@ function buildMenu(configText) {
+     let def = option.def;
+     if (isTouchClient() && option.touch !== undefined) def = option.touch;
+     if (isLowEndTouch() && option.touchLow !== undefined) def = option.touchLow;
+-    let value = saved === null || saved === '' || isNaN(Number(saved)) ? def : Number(saved);
++    let value = saved === null || saved === '' || isNaN(Number(saved)) || Number(saved) < option.min ? def : Number(saved);
+     const row = document.createElement('label'); row.className = 'row';
+     const name = document.createElement('span'); name.textContent = option.label; row.appendChild(name);
+     let input;

@@ -1,0 +1,146 @@
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 887c7d4..120c2c2 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -111,10 +111,25 @@ EM_JS(int, mu_page_login, (int visible, char* user, char* pass), {
+     return 1;
+ });
+ 
++// The page's keyboard (shell.html).  on: a dialog with a text field opened or
++// closed; tap: the player touched the field.
++EM_JS(void, mu_page_text_field, (int on), { if (Module.muTextField) Module.muTextField(!!on); });
++EM_JS(void, mu_page_text_tap, (), { if (Module.muTextTap) Module.muTextTap(); });
+ EM_JS(void, mu_page_exited, (), { if (Module.muExited) Module.muExited(); });
+ 
+ namespace WebPage {
+ void Exited() { mu_page_exited(); }
++static bool s_fieldDrawn = false;
++void TextFieldDrawn(int x, int y) {
++    s_fieldDrawn = true;
++    static bool s_down = false;
++    const bool down = MouseLButton != 0;
++    const int mx = (int)MouseX, my = (int)MouseY;
++    const bool inside = mx >= x - 12 && mx < x + 125 && my >= y - 10 && my < y + 22;
++    if (down && !s_down && inside && IsTouch()) mu_page_text_tap();
++    // Two fields share this (user and password): remember the press only where it hit.
++    s_down = down && (s_down || inside);
++}
+ namespace {
+ // Por debajo de esto la interfaz 640x480 se achica demasiado.
+ constexpr DWORD MinWidth = 480, MinHeight = 360;
+@@ -200,6 +215,12 @@ void Tick() {
+     if ((int)touch != s_pageTouch) { s_pageTouch = touch; mu_page_set_touch(touch ? 1 : 0); }
+     gWindow.SetTouchHud(touch);
+     if (touch) PushHud();
++    // The login box is left out: the site signs the player in, and a tap on a
++    // field opens the keyboard there.
++    static bool s_fieldOpen = false;
++    const bool field = touch && s_fieldDrawn && SceneFlag != 2;
++    s_fieldDrawn = false;
++    if (field != s_fieldOpen) { s_fieldOpen = field; mu_page_text_field(field ? 1 : 0); }
+     // La pantalla completa la maneja la página (su botón, Escape, F11): el
+     // juego sólo refleja el estado, que es lo que muestra Opciones.
+     const bool windowed = mu_page_fullscreen() == 0;
+diff --git a/client/src/platform/Web/WebPage.h b/client/src/platform/Web/WebPage.h
+index 0456dcd..4014cf9 100644
+--- a/client/src/platform/Web/WebPage.h
++++ b/client/src/platform/Web/WebPage.h
+@@ -27,9 +27,13 @@ void SetFullscreen(bool on);
+ // El juego terminó (Salir del juego): la página guarda lo pendiente y vuelve
+ // al inicio del sitio.
+ void Exited();
++// A text field was drawn at x, y (640x480 space): the page opens the phone's
++// keyboard when a dialog brings one up or when the player taps it.
++void TextFieldDrawn(int x, int y);
+ #else
+ constexpr bool IsWeb() { return false; }
+ inline bool DetectedTouch() { return false; }
+ inline bool IsTouch() { return false; }
++inline void TextFieldDrawn(int, int) {}
+ #endif
+ }
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 45fe289..d06a703 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -807,6 +807,7 @@ function startTouchControls() {
+   let command = '', commandTimer = 0;
+   const toast = (text) => { document.getElementById('toast').textContent = text; document.body.classList.toggle('toasting', !!text); };
+   const cancelCommand = () => { command = ''; clearTimeout(commandTimer); toast(''); };
++  let keyboardWanted = false;
+   layer.addEventListener('touchstart', (e) => {
+     e.preventDefault();
+     if (finger !== null) return;
+@@ -838,6 +839,7 @@ function startTouchControls() {
+     // SDLInput ya demora la suelta si llega en el mismo cuadro que el apretón.
+     const button = pressed; pressed = -1;
+     mouse('mouseup', last, button);
++    if (keyboardWanted) openKeyboard();
+   };
+   layer.addEventListener('touchend', release, { passive: false });
+   layer.addEventListener('touchcancel', release, { passive: false });
+@@ -1059,9 +1061,22 @@ function startTouchControls() {
+ 
+   // Teclado: el foco al <input> lo saca (tiene que ser en el pointerup: es lo
+   // que el navegador cuenta como gesto).
+-  let sent = '';
++  let sent = '', keyboardAuto = false;
++  // The game asks for the keyboard (WebPage.cpp): a dialog with a text field
++  // opened, or the player tapped a field.  With the finger still down it waits
++  // for the release, which is the gesture the browser accepts.
++  const wantKeyboard = () => {
++    if (document.body.classList.contains('typing')) return;
++    if (finger !== null) keyboardWanted = true; else openKeyboard();
++  };
++  Module.muTextTap = wantKeyboard;
++  Module.muTextField = (on) => {
++    keyboardWanted = false;
++    if (on) { keyboardAuto = true; wantKeyboard(); }
++    else if (keyboardAuto) { keyboardAuto = false; closeKeyboard(); }
++  };
+   const clearText = () => { textin.value = sent = ''; };
+-  const openKeyboard = () => { clearText(); document.body.classList.add('typing'); textin.focus(); };
++  const openKeyboard = () => { keyboardWanted = false; clearText(); document.body.classList.add('typing'); textin.focus(); };
+   const closeKeyboard = () => { textin.blur(); document.body.classList.remove('typing'); };
+   document.getElementById('keyboard').addEventListener('pointerup', () => {
+     if (document.body.classList.contains('typing')) closeKeyboard(); else openKeyboard();
+diff --git a/client/src/render/HUD_Pass6.cpp b/client/src/render/HUD_Pass6.cpp
+index e3e3b39..10e06c3 100644
+--- a/client/src/render/HUD_Pass6.cpp
++++ b/client/src/render/HUD_Pass6.cpp
+@@ -30,6 +30,7 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
++#include "platform/Web/WebPage.h"
+ #include "ui/ChaosGuide.h"
+ #include "game/item/ItemGlow.h"
+ #include "ui/ChatListBox.h"
+@@ -1311,6 +1312,7 @@ extern "C" void __cdecl RenderGuildCreation(int iPosX, int iPosY)
+         RenderText(v4 - 38, v3, GlobalText[182], 0, 0, 0);
+         InputTextWidth = 100;
+         RenderInputText(v4 + 5, v3, 0);
++        WebPage::TextFieldDrawn(v4 + 5, v3);
+         InputTextWidth = 255;
+ 
+         // Guild mark editor grid (8×8) + palette.  The shared 97.04 source
+diff --git a/client/src/ui/Chat.cpp b/client/src/ui/Chat.cpp
+index 6cd52de..7e90818 100644
+--- a/client/src/ui/Chat.cpp
++++ b/client/src/ui/Chat.cpp
+@@ -16,6 +16,7 @@
+ // Chat scroll timer: NoticeTime (reset to 300 on new message)
+ 
+ #include "stdafx.h"
++#include "platform/Web/WebPage.h"
+ #include "game/entity/EntityName.h"
+ #include "net/NetText.h"
+ #include "ui/ChatTypes.h"
+@@ -92,6 +93,7 @@ UI_RenderText(undefined4 param_1,undefined4 param_2,LPCSTR param_3,LPSIZE param_
+ // IDA: FUN_0047F0B0
+ void __cdecl UI_RenderInputField(int x, undefined4 y, int index)
+ {
++    WebPage::TextFieldDrawn(x, (int)y);
+     // IDA 0x47F0B0: sub esp,100h; Text starts at [esp+10h] after
+     // four register pushes. This is ONE 256-byte array, not independent
+     // local_100/local_fc/local_fa/auStack_f9 variables whose order MSVC can change.

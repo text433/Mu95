@@ -1,0 +1,316 @@
+diff --git a/client/src/net/Reconnect.cpp b/client/src/net/Reconnect.cpp
+index a10c295..bb829b6 100644
+--- a/client/src/net/Reconnect.cpp
++++ b/client/src/net/Reconnect.cpp
+@@ -11,6 +11,7 @@
+ #include "app/core/Font.h"
+ #include "app/core/Window.h"
+ #include "assets/text/ClientText.h"
++#include "platform/Web/WebPage.h"
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+ bool CreateSocketNoExit(const char* ip, unsigned int port);
+@@ -91,10 +92,14 @@ void CReconnect::GiveUp()
+     extern void UIChatLogWindow_AddText(const char* strID, const char* msg, int color);
+     UIChatLogWindow_AddText((const char*)&DAT_083a7c5c, GlobalText[3], 1);
+     DbgLogPublic("Reconnect: sin éxito, se abandona");
++    WebPage::ConnectionLost();
+ }
+ 
+ void CReconnect::SendLogin()
+ {
++    const int pass = WebPage::LoginAgain(m_Password);
++    if (pass < 0) { GiveUp(); return; }
++    if (pass == 0) { SetProgress(PROGRESS_LOGIN, 200); return; }   // Tick asks again
+     gNetwork.SendLogin(m_Account, m_Password);
+     m_LoginSent = true;
+     SetProgress(PROGRESS_LOGIN, LoginWait);
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 1ea5ea8..5c55f3c 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -124,10 +124,24 @@ EM_JS(int, mu_page_login, (int visible, char* user, char* pass), {
+ // closed; tap: the player touched the field.
+ EM_JS(void, mu_page_text_field, (int on), { if (Module.muTextField) Module.muTextField(!!on); });
+ EM_JS(void, mu_page_text_tap, (), { if (Module.muTextTap) Module.muTextTap(); });
++// 1: pass is the one to send; 0: a new one is on its way; -1: the site no longer knows the player.
++EM_JS(int, mu_page_login_again, (char* pass), {
++    if (!Module.muLoginAgain) return 1;
++    const again = Module.muLoginAgain(UTF8ToString(pass));
++    if (again === null) return -1;
++    if (!again) return 0;
++    let n = 0;
++    for (; n < again.length && n < 10; n++) HEAPU8[pass + n] = again.charCodeAt(n) & 255;
++    HEAPU8[pass + n] = 0;
++    return 1;
++});
++EM_JS(void, mu_page_connection_lost, (), { if (Module.muConnectionLost) Module.muConnectionLost(); });
+ EM_JS(void, mu_page_exited, (), { if (Module.muExited) Module.muExited(); });
+ 
+ namespace WebPage {
+ void Exited() { mu_page_exited(); }
++int LoginAgain(char* pass) { return mu_page_login_again(pass); }
++void ConnectionLost() { mu_page_connection_lost(); }
+ static bool s_fieldDrawn = false;
+ void TextFieldDrawn(int x, int y) {
+     s_fieldDrawn = true;
+diff --git a/client/src/platform/Web/WebPage.h b/client/src/platform/Web/WebPage.h
+index 4014cf9..c081dbc 100644
+--- a/client/src/platform/Web/WebPage.h
++++ b/client/src/platform/Web/WebPage.h
+@@ -27,6 +27,11 @@ void SetFullscreen(bool on);
+ // El juego terminó (Salir del juego): la página guarda lo pendiente y vuelve
+ // al inicio del sitio.
+ void Exited();
++// Before the login is sent again after a lost connection. pass (11 bytes): what was sent the last time;
++// a pass of the site is replaced by a new one. 1: send it; 0: not here yet; -1: there is none to be had.
++int LoginAgain(char* pass);
++// The game could not come back after a lost connection: the page offers to start again.
++void ConnectionLost();
+ // A text field was drawn at x, y (640x480 space): the page opens the phone's
+ // keyboard when a dialog brings one up or when the player taps it.
+ void TextFieldDrawn(int x, int y);
+@@ -34,6 +39,8 @@ void TextFieldDrawn(int x, int y);
+ constexpr bool IsWeb() { return false; }
+ inline bool DetectedTouch() { return false; }
+ inline bool IsTouch() { return false; }
++inline int LoginAgain(char*) { return 1; }
++inline void ConnectionLost() {}
+ inline void TextFieldDrawn(int, int) {}
+ #endif
+ }
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 0be85c8..28a61a8 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -152,6 +152,11 @@
+   #textbar button { min-width: 44px; height: 36px; font: 600 13px sans-serif; color: #f0d890;
+                     background: rgba(40, 28, 10, .9); border: 1px solid rgba(200, 160, 80, .7); border-radius: 3px; }
+   #textbar button.on { background: rgba(180, 120, 30, .8); color: #fff; }
++  #lost { display: none; position: fixed; inset: 0; z-index: 6; align-items: center; justify-content: center;
++          background: rgba(0, 0, 0, .75); }
++  body.lost #lost { display: flex; }
++  #lost button { padding: 16px 28px; font: 600 17px sans-serif; color: #1a1206; border: 1px solid #f0d890;
++                 border-radius: 4px; background: linear-gradient(#e8c060, #a87a20); }
+   @media (orientation: portrait) {
+     body.touch:not(.menu) #rotate { display: flex; position: fixed; inset: 0; z-index: 4; align-items: center;
+                                     justify-content: center; padding: 24px; text-align: center;
+@@ -225,6 +230,7 @@
+   <button id="textenter" title="Enter">Enter</button>
+   <button id="textclose" title="Cerrar el teclado">X</button>
+ </div>
++<div id="lost"><button>Connection lost. Tap to play again.</button></div>
+ <div id="rotate">Girá el celular: el juego se ve acostado.</div>
+ <script>
+ // Táctil o no: lo decide la página una vez y se lo pasa al cliente (--mobile).
+@@ -1175,15 +1181,41 @@ document.getElementById('play').addEventListener('click', () => {
+   // de un solo uso para la cuenta de la sesión.  El juego lo manda en lugar de
+   // la contraseña, que nunca pasa por esta página.  Se intenta una sola vez:
+   // sin sesión, o si el pase falla, el jugador escribe sus datos como siempre.
+-  let ticketAsked = false;
++  let ticketAsked = false, ticketPass = '', ticketNew = null;
+   M.muLoginDialog = (visible) => {
+     if (!visible || ticketAsked) return;
+     ticketAsked = true;
+     fetch('/play/ticket', { method: 'POST', credentials: 'same-origin' })
+       .then((response) => response.ok ? response.json() : null)
+-      .then((data) => { if (data && data.account && data.ticket) M.muLogin = { user: data.account, pass: data.ticket }; })
++      .then((data) => { if (data && data.account && data.ticket) { ticketPass = data.ticket; M.muLogin = { user: data.account, pass: data.ticket }; } })
+       .catch(() => {});
+   };
++  // A pass works once, so coming back after a lost connection needs a new one (Reconnect.cpp).
++  // Returns the pass to send, '' while it is on its way, null if the site no longer knows the player.
++  M.muLoginAgain = (pass) => {
++    if (!ticketPass || pass !== ticketPass) return pass;   // a password that was typed
++    if (!ticketNew) {
++      const asked = ticketNew = { pass: '' };
++      fetch('/play/ticket', { method: 'POST', credentials: 'same-origin' })
++        .then((response) => {
++          if (response.status === 401) { asked.pass = null; return; }
++          if (!response.ok) throw new Error('HTTP ' + response.status);
++          return response.json().then((data) => { asked.pass = data.ticket; });
++        })
++        .catch(() => setTimeout(() => { if (ticketNew === asked) ticketNew = null; }, 7000));   // the site allows 10 a minute
++    }
++    const fresh = ticketNew.pass;
++    if (fresh === '') return '';
++    ticketNew = null;
++    if (fresh) ticketPass = fresh;
++    return fresh;
++  };
++  // It could not come back: the page starts again, instead of a world where nothing moves.
++  M.muConnectionLost = () => {
++    M.muLeaving = true;
++    document.body.classList.add('lost');
++    document.querySelector('#lost button').onclick = () => location.reload();
++  };
+   const configText = readMenu(M.muConfigText || '');
+   FS.writeFile(CONFIG, configText);
+   FS.writeFile(SAVED_CONFIG, configText);
+@@ -1201,6 +1233,12 @@ document.getElementById('play').addEventListener('click', () => {
+   document.body.classList.remove('menu');
+   document.getElementById('canvas').focus();
+   M.muStarted = true;
++  // The phone's screen stays on while the game is played. The browser lets go of it when the page is hidden.
++  if (touch && navigator.wakeLock) {
++    const stayOn = () => { if (!document.hidden) navigator.wakeLock.request('screen').catch(() => {}); };
++    stayOn();
++    document.addEventListener('visibilitychange', stayOn);
++  }
+   // "Salir del juego": se guarda lo pendiente (Config.ini, debug.log) y la
+   // página vuelve al inicio del sitio, en vez de quedar en negro.
+   M.muExited = () => {
+diff --git a/client/src/ui/MoveList.cpp b/client/src/ui/MoveList.cpp
+index 0cecc6d..7db36ff 100644
+--- a/client/src/ui/MoveList.cpp
++++ b/client/src/ui/MoveList.cpp
+@@ -28,6 +28,27 @@ struct MoveListLayout {
+     static constexpr int NextX = ContentX + ContentWidth - ButtonWidth;
+ };
+ using Layout = MoveListLayout;
++// On a phone: a grid of buttons for a finger, between the joystick and the right edge.
++struct TouchGrid {
++    static constexpr int CellWidth = 112, Joystick = 215, Top = 34, Footer = 40;
++    int columns, x, lines, cellHeight;
++    explicit TouchGrid(int rows)
++    {
++        // Panel coordinates begin at the left edge of the window.
++        const int free = 640 - 2 * gWindow.PanelOrigin(Ui::WindowLeft) - Joystick - 15;
++        columns = (std::min)((std::max)(free / CellWidth, 1), 5);
++        x = Joystick + (free - columns * CellWidth) / 2;
++        lines = (std::max)((rows + columns - 1) / columns, 1);
++        cellHeight = (std::min)(44, 310 / lines);
++    }
++    int Width() const { return columns * CellWidth; }
++    int FooterY() const { return Layout::Y + Top + lines * cellHeight + 4; }
++    int Height() const { return Top + lines * cellHeight + Footer; }
++    Ui::Rect Cell(int i) const
++    {
++        return {x + i % columns * CellWidth + 2, Layout::Y + Top + i / columns * cellHeight + 2, CellWidth - 4, cellHeight - 4};
++    }
++};
+ bool Inside(int x, int y, int w, int h)
+ {
+     x += gWindow.PanelOrigin(Ui::Move);
+@@ -173,6 +194,7 @@ void CMoveList::UpdateMouse()
+     if (Blocked()) { m_Open = false; return; }
+     if (!m_Open) return;
+     const int rows = VisibleRows();
++    if (gWindow.IsTouchHud()) { UpdateTouch(rows); return; }
+     if (!Inside(Layout::X, Layout::Y, Layout::Width, Layout::BaseHeight + rows * Layout::RowStep)) return;
+     UIState::CaptureMouseForUI();
+     const bool click = MouseLButtonPush != 0;
+@@ -194,15 +216,78 @@ void CMoveList::UpdateMouse()
+         if (!Inside(Layout::ContentX, Layout::RowsY + i * Layout::RowStep, Layout::ContentWidth, Layout::RowHeight)) continue;
+         const auto& map = m_Maps[m_Page * RowsPerPage + i];
+         if (!CheckMove(map)) return;
+-        char command[64];
+-        Platform::TextFormatSecure(command, "/move %s", map.MapName);
+-        // DESVIACION (DLL MoveList.cpp): el server valida saldo, PK, equipo y requisitos.
+-        SendChat(command); // C1/00 mediante gNetwork; conserva el límite de frecuencia.
+-        Toggle();
++        MoveTo(map);
+         return;
+     }
+ }
+ 
++void CMoveList::MoveTo(const Proto::MOVE_LIST_INFO& map)
++{
++    char command[64];
++    Platform::TextFormatSecure(command, "/move %s", map.MapName);
++    // DESVIACION (DLL MoveList.cpp): el server valida saldo, PK, equipo y requisitos.
++    SendChat(command); // C1/00 mediante gNetwork; conserva el límite de frecuencia.
++    Toggle();
++}
++
++void CMoveList::UpdateTouch(int rows)
++{
++    const TouchGrid grid(rows);
++    if (!Inside(grid.x - 6, Layout::Y, grid.Width() + 12, grid.Height())) return;
++    UIState::CaptureMouseForUI();
++    const bool click = MouseLButtonPush != 0;
++    MouseLButton = 0;
++    MouseLButtonPush = 0;
++    MouseLButtonPop = 0;
++    if (!click) return;
++    if (Inside(grid.x, grid.FooterY(), grid.Width(), TouchGrid::Footer)) {
++        const int third = ((int)MouseX - gWindow.PanelOrigin(Ui::Move) - grid.x) * 3 / grid.Width();
++        if (m_Count <= RowsPerPage || third == 1) Toggle();
++        else if (third == 0 && m_Page > 0) --m_Page;
++        else if (third == 2 && (m_Page + 1) * RowsPerPage < m_Count) ++m_Page;
++        return;
++    }
++    for (int i = 0; i < rows; ++i) {
++        const Ui::Rect cell = grid.Cell(i);
++        if (!Inside(cell.x, cell.y, cell.width, cell.height)) continue;
++        const auto& map = m_Maps[m_Page * RowsPerPage + i];
++        if (CheckMove(map)) MoveTo(map);
++        return;
++    }
++}
++
++void CMoveList::RenderTouch(int rows)
++{
++    const TouchGrid grid(rows);
++    Rect(grid.x - 6, Layout::Y, grid.Width() + 12, grid.Height(), 0, 0, 0, .8f);
++    m_dwTextColor = 0xFF00FFFF;
++    Text(grid.x, Layout::Y + 11, gClientText.Get(ClientTextId::MoveTitle), grid.Width());
++    m_dwTextColor = 0xFFFFFFFF;
++    if (!m_Count) Text(grid.x, Layout::Y + TouchGrid::Top + 10, gClientText.Get(m_Received ? ClientTextId::MoveEmpty : ClientTextId::MoveWaiting), grid.Width());
++    for (int i = 0; i < rows; ++i) {
++        const auto& map = m_Maps[m_Page * RowsPerPage + i];
++        const Ui::Rect cell = grid.Cell(i);
++        const bool open = CheckMove(map);
++        if (open) Rect(cell.x, cell.y, cell.width, cell.height, .32f, .25f, .12f, .9f);
++        else Rect(cell.x, cell.y, cell.width, cell.height, .12f, .12f, .12f, .9f);
++        const int middle = cell.y + cell.height / 2;
++        m_dwTextColor = open ? 0xFFFFFFFF : 0xFF7070C0;
++        Text(cell.x, middle - 12, map.MapName, cell.width);
++        char text[64];
++        const int minLevel = MinLevelFor(map);
++        Platform::TextFormatSecure(text, "%s %d  %lu%s", GlobalText[161], (std::max)(minLevel, 0), (unsigned long)map.Money, map.AccountLevel > 0 ? " *" : "");
++        m_dwTextColor = open ? 0xFF80D0F0 : 0xFF7070C0;
++        Text(cell.x, middle + 1, text, cell.width);
++    }
++    m_dwTextColor = 0xFFFFFFFF;
++    const bool pages = m_Count > RowsPerPage;
++    const int third = grid.Width() / 3, footer = grid.FooterY();
++    Rect(pages ? grid.x + third : grid.x + 2, footer, pages ? third : grid.Width() - 4, TouchGrid::Footer - 10, .7f, 0, 0, 1);
++    Text(grid.x, footer + 10, GlobalText[247], grid.Width());
++    if (pages && m_Page > 0) Text(grid.x, footer + 10, gClientText.Get(ClientTextId::PagePrevious), third);
++    if (pages && (m_Page + 1) * RowsPerPage < m_Count) Text(grid.x + 2 * third, footer + 10, gClientText.Get(ClientTextId::PageNext), third);
++}
++
+ void CMoveList::Render()
+ {
+     if (!m_Open || Blocked()) return;
+@@ -210,6 +295,14 @@ void CMoveList::Render()
+     const DWORD color = m_dwTextColor, back = m_dwBackColor;
+     HGDIOBJ font = gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+     m_dwBackColor = 0;
++    if (gWindow.IsTouchHud()) {
++        RenderTouch(rows);
++        gFont.SelectFont(gFont.GetTextDC(), font);
++        m_dwTextColor = color;
++        m_dwBackColor = back;
++        Gfx::Color4f(1, 1, 1, 1);
++        return;
++    }
+     Rect(Layout::X, Layout::Y, Layout::Width, Layout::BaseHeight + rows * Layout::RowStep, 0, 0, 0, .8f);
+     m_dwTextColor = 0xFF00FFFF;
+     Text(Layout::ContentX, Layout::TitleY, gClientText.Get(ClientTextId::MoveTitle), Layout::ContentWidth);
+diff --git a/client/src/ui/MoveList.h b/client/src/ui/MoveList.h
+index 75ac9ca..1ba81a2 100644
+--- a/client/src/ui/MoveList.h
++++ b/client/src/ui/MoveList.h
+@@ -24,6 +24,10 @@ public:
+ private:
+     bool Blocked() const;
+     int VisibleRows() const;
++    void MoveTo(const Proto::MOVE_LIST_INFO& map);
++    // The same list on a phone.
++    void UpdateTouch(int rows);
++    void RenderTouch(int rows);
+     bool CheckMove(const Proto::MOVE_LIST_INFO& map) const;
+     int  MinLevelFor(const Proto::MOVE_LIST_INFO& map) const;
+     Proto::MOVE_LIST_INFO m_Maps[255] = {};

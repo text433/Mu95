@@ -1,0 +1,54 @@
+diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
+index e57f9db..fafdcd9 100644
+--- a/client/CMakeLists.txt
++++ b/client/CMakeLists.txt
+@@ -904,7 +904,8 @@ elseif(EMSCRIPTEN)
+         -Wno-pthreads-mem-growth
+         -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
+         -sSTACK_SIZE=8388608
+-        -sPTHREAD_POOL_SIZE=8
++        # 9 at most: 3 for HD textures, 3 for models, 2 for sound, 1 that reads ahead.
++        -sPTHREAD_POOL_SIZE=10
+         -sMAX_WEBGL_VERSION=2
+         -sFORCE_FILESYSTEM=1 -lidbfs.js
+         -sEXIT_RUNTIME=0
+diff --git a/client/src/render/TransformWorkers.h b/client/src/render/TransformWorkers.h
+index 8ce6281..97caff6 100644
+--- a/client/src/render/TransformWorkers.h
++++ b/client/src/render/TransformWorkers.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cfenv>
+ #include <condition_variable>
+ #include <cstddef>
+@@ -32,7 +33,10 @@ public:
+     Team& operator=(const Team&) = delete;
+     unsigned Workers() const { return count_; }
+     void Run(std::size_t size, void* context, Work work) {
+-        if (!count_) { work(context, 0, size); return; }
++        // A thread that has not begun yet can't be waited for: in the browser it only begins
++        // once the main thread is back in the page, so the game stood still for good at the
++        // first crowd on phones with many cores (more threads than -sPTHREAD_POOL_SIZE).
++        if (!count_ || begun_.load(std::memory_order_acquire) < count_) { work(context, 0, size); return; }
+         {
+             std::lock_guard<std::mutex> lock(mutex_);
+             size_ = size; context_ = context; work_ = work;
+@@ -49,6 +53,7 @@ public:
+     }
+ private:
+     void Worker(unsigned id) {
++        begun_.fetch_add(1, std::memory_order_release);
+         std::size_t seen = 0;
+         std::unique_lock<std::mutex> lock(mutex_);
+         for (;;) {
+@@ -78,6 +83,7 @@ private:
+     std::fenv_t environment_{};
+     void* context_ = nullptr;
+     Work work_ = nullptr;
++    std::atomic<unsigned> begun_{0};
+     std::mutex mutex_;
+     std::condition_variable ready_, done_;
+     bool stop_ = false;

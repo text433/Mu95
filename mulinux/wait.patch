@@ -1,0 +1,301 @@
+diff --git a/client/src/functions.h b/client/src/functions.h
+index e0acc6a..633c2a5 100644
+--- a/client/src/functions.h
++++ b/client/src/functions.h
+@@ -588,6 +588,9 @@ void  __cdecl OpenTerrainLight(const char *path);                      // Terrai
+ void  __cdecl CreateTerrain(const char *path);                      // Terrain_LoadHeight
+ void  __cdecl ClearItems(void);                                  // Map_InitEntities
+ void  __cdecl DeleteNpcs(void);                                  // Terrain_InitLayers
++// Models whose files are still on the way (browser).
++void  ModelsLater_Tick();
++void  ModelsLater_Forget();
+ void  __cdecl DeleteMonsters(void);                                  // Terrain_InitWater
+ void  __cdecl OpenWorldModels(void);                                  // Map_InitLighting
+ void  __cdecl ClearCharacters(int map_id);                            // Map_SetupEntities
+diff --git a/client/src/game/entity/Entity_Spawn.cpp b/client/src/game/entity/Entity_Spawn.cpp
+index 625bcc3..cea579d 100644
+--- a/client/src/game/entity/Entity_Spawn.cpp
++++ b/client/src/game/entity/Entity_Spawn.cpp
+@@ -201,6 +201,9 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     {
+         short etype     = o->Type;
+         short boneCount = *(short *)(Models + etype * BMD_STRIDE + 0x22);
++        // Without its model yet: room for any (Skinning takes up to 200), or the bones of
++        // the model that comes later would be written past the end.
++        if (boneCount == 0) boneCount = 200;
+         if (boneCount < 0) boneCount = 0;   // defense: short garbage → signed neg
+         void *boneBuf = operator_new((unsigned int)boneCount * 0x30);
+         // DESVIACION: IDA 0045ADC0 L710 hace `operator_new` sin inicializar y el buffer
+diff --git a/client/src/game/monster/Monster.cpp b/client/src/game/monster/Monster.cpp
+index 18f453a..c16bfe8 100644
+--- a/client/src/game/monster/Monster.cpp
++++ b/client/src/game/monster/Monster.cpp
+@@ -481,6 +481,8 @@
+ //   Particle_StopLoop       @ 0x00460d20
+ 
+ #include "stdafx.h"
++#include "platform/Web/WebFiles.h"
++#include "assets/model/NpcModelTable.h"
+ #include "game/entity/EntityName.h"
+ #include "platform/Text.h"
+ #include <array>
+@@ -543,6 +545,7 @@ static inline CHARACTER* CreateChar5(int Key, int Type, int PosX, int PosY)
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+ 
++extern "C++" void __cdecl OpenNpc(int Type);
+ namespace {
+ // IDA: CreateMonster (0x0045CCF0). Los datos de cada tipo están en
+ // Content/monster/spawn.toml (game/monster/MonsterSpawnTable.h); acá quedan
+@@ -743,6 +746,37 @@ struct NamedInitializer {
+     SpawnInitializer function;
+ };
+ 
++// The model of a monster or an NPC that comes in sight.  In a browser its files may have
++// to be downloaded, and the game stood still until they were here: for good, when the
++// network dropped out.  Now he is there without a body until they are.
++struct LaterModel { int resource; bool npc; std::vector<std::string> files; };
++std::vector<LaterModel> s_later;
++
++bool ModelsLater_Try(LaterModel& later)
++{
++    BMD* const models = AsModel(Models);
++    const int slot = later.npc ? later.resource : later.resource + 270;
++    if (!later.npc && (models[slot].NumActions >= 1 || models[slot].NumMeshs >= 1)) return true;
++    const bool before = models[slot].NumMeshs > 0;
++    Platform::WebFiles::BeginProbe();
++    if (later.npc) OpenNpc(later.resource); else OpenMonsterModel(later.resource);
++    later.files = Platform::WebFiles::EndProbe();
++    if (later.files.empty() || before) return true;
++    // Some of it is missing: all of it again, once the rest is here.
++    BMD__Release(models + slot);
++    if (later.npc)
++        if (const NpcModel* npc = NpcModel_Get(later.resource))
++            for (int i = 1; i <= npc->PartCount; ++i)
++                for (const auto& part : npc->Parts) BMD__Release(models + part.second + i);
++    return false;
++}
++void ModelsLater_Open(int resource, bool npc)
++{
++    for (const LaterModel& later : s_later) if (later.resource == resource && later.npc == npc) return;
++    LaterModel later{ resource, npc, {} };
++    if (!ModelsLater_Try(later)) s_later.push_back(std::move(later));
++}
++
+ constexpr NamedInitializer kInitializers[] = {
+     { "MonsterJoints", InitializeMonsterJoints },
+     { "Monster8", InitializeMonster8 },
+@@ -781,9 +815,9 @@ SpawnInitializer FindInitializer(const std::string& name)
+ // IDA: CreateMonster (0x0045CCF0), escrituras comunes después de CreateCharacter.
+ CHARACTER* CreateMonsterFromDefinition(const MonsterSpawn& def, int key, int x, int y)
+ {
+-    if (def.Loader == SpawnLoader::Monster) OpenMonsterModel(def.Resource);
+-    else if (def.Loader == SpawnLoader::Npc) OpenNpc(def.Resource);
+-    if (def.ExtraResource >= 0) OpenMonsterModel(def.ExtraResource);
++    if (def.Loader == SpawnLoader::Monster) ModelsLater_Open(def.Resource, false);
++    else if (def.Loader == SpawnLoader::Npc) ModelsLater_Open(def.Resource, true);
++    if (def.ExtraResource >= 0) ModelsLater_Open(def.ExtraResource, false);
+     CHARACTER* const c = CreateChar5(key, def.Model, x, y);
+     if (def.Scale > 0.0f) AsCharacter(c)->Object.Scale = def.Scale;
+     if (def.Right >= 0) *(unsigned short *)&AsCharacter(c)->Weapon[0].Type = (unsigned short)def.Right;
+@@ -813,6 +847,24 @@ CHARACTER* CreateMonsterFromDefinition(const MonsterSpawn& def, int key, int x,
+ }
+ } // namespace
+ 
++void ModelsLater_Forget() { s_later.clear(); }
++void ModelsLater_Tick()
++{
++    for (std::size_t i = 0; i < s_later.size(); ++i) {
++        bool here = true;
++        for (const std::string& file : s_later[i].files) here &= Platform::WebFiles::Ready(file);
++        if (!here || !ModelsLater_Try(s_later[i])) continue;
++        // The one initializer that changes the model itself, and found none.
++        for (int n = 0; n < 400; ++n) {
++            CHARACTER* c = AsCharacter(CharactersClient + n * CHARACTER_STRIDE);
++            if (c->Object.Live && !s_later[i].npc && c->Object.Type == s_later[i].resource + 270 &&
++                FindInitializer(MonsterSpawn_Get((unsigned char)c->MonsterIndex).Init) == InitializeMonster73) InitializeMonster73(c);
++        }
++        s_later.erase(s_later.begin() + (std::ptrdiff_t)i);
++        return;   // one at a time: reading a model takes a moment
++    }
++}
++
+ // Creación por definición vanilla o por modelo del catálogo.
+ // Se conserva el quinto parámetro por compatibilidad ABI con los callers existentes.
+ // IDA: CreateMonster (0x0045CCF0)
+diff --git a/client/src/game/terrain/Terrain_LegacyLoad.cpp b/client/src/game/terrain/Terrain_LegacyLoad.cpp
+index 526cc9a..0178430 100644
+--- a/client/src/game/terrain/Terrain_LegacyLoad.cpp
++++ b/client/src/game/terrain/Terrain_LegacyLoad.cpp
+@@ -215,6 +215,7 @@ void __cdecl DeleteNpcs(void) {
+ // DeleteMonsters @ 0x00509880 — Terrain_InitWater
+ // Frees water model slots (0xc648..0xf604), then frees sound channels 0xaa..0x1a3.
+ void __cdecl DeleteMonsters(void) {
++    ModelsLater_Forget();
+     for (int slot = 0x10e; slot < 0x14f; ++slot)
+         BMD__Release(AsModel(Models) + slot);
+     for (int i = 0xaa; i < 0x1a4; i++) Sound_ReleaseBuffer(i); // IDA: FUN_00404AD0
+diff --git a/client/src/platform/Web/WebFiles.cpp b/client/src/platform/Web/WebFiles.cpp
+index 8167038..94478e9 100644
+--- a/client/src/platform/Web/WebFiles.cpp
++++ b/client/src/platform/Web/WebFiles.cpp
+@@ -45,15 +45,24 @@ EM_JS(int, mu_web_ready, (const char* rawPath), {
+     const asked = Module.muAsked || (Module.muAsked = new Set());
+     if (asked.has(path)) return 0;
+     asked.add(path);
+-    Module.muFetch(path, true).then((ok) => setTimeout(() => asked.delete(path), ok ? 0 : 30000));   // not again at once after a failure
++    Module.muFetch(path, true).then((ok) => setTimeout(() => asked.delete(path), ok ? 0 : 5000));   // not again at once after a failure
+     return 0;
+ });
+ 
+ namespace Platform::WebFiles {
++namespace { bool s_probing = false; std::vector<std::string> s_missing; }
++void BeginProbe() { s_probing = true; s_missing.clear(); }
++std::vector<std::string> EndProbe() { s_probing = false; return std::move(s_missing); }
++std::size_t Missing() { return s_missing.size(); }
+ bool Ready(const std::string& path) { return path.empty() || mu_web_ready(path.c_str()) != 0; }
+ bool Ensure(const std::string& path) {
+     if (path.empty()) return true;
+     // What is here needs no wait: an event of the page (a key, a tap) can't wait at all.
++    if (emscripten_is_main_runtime_thread() && s_probing) {
++        if (Ready(path)) return true;
++        s_missing.push_back(path);
++        return false;
++    }
+     if (emscripten_is_main_runtime_thread()) return mu_web_here(path.c_str()) || mu_web_fetch(path.c_str()) != 0;
+     // Un hilo (las texturas HD se leen en hilos) no puede esperar una promesa:
+     // le pide la bajada al hilo principal, que la atiende entre cuadros, y
+diff --git a/client/src/platform/Web/WebFiles.h b/client/src/platform/Web/WebFiles.h
+index 575c65f..070f6f8 100644
+--- a/client/src/platform/Web/WebFiles.h
++++ b/client/src/platform/Web/WebFiles.h
+@@ -1,5 +1,7 @@
+ #pragma once
++#include <cstddef>
+ #include <string>
++#include <vector>
+ 
+ // Archivos del juego en el navegador.  La página crea Content/ y System/ como
+ // archivos vacíos (así las búsquedas sin mayúsculas y los listados funcionan
+@@ -14,8 +16,16 @@ bool Ensure(const std::string& path);
+ // Without waiting, from the main thread: true when the file is here (or will never be, and opening it says so).
+ // If not, its download starts.
+ bool Ready(const std::string& path);
++// Between these two Ensure doesn't wait on the main thread: a file that is not here yet
++// counts as missing, and its download starts.  EndProbe gives what was missing.
++void BeginProbe();
++std::vector<std::string> EndProbe();
++std::size_t Missing();
+ #else
+ inline bool Ensure(const std::string&) { return true; }
+ inline bool Ready(const std::string&) { return true; }
++inline void BeginProbe() {}
++inline std::vector<std::string> EndProbe() { return {}; }
++inline std::size_t Missing() { return 0; }
+ #endif
+ }
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 566eeeb..61ae627 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -326,6 +326,7 @@ void Tick() {
+     const DWORD now = Platform::GetTimer().Ticks();
+     if (now - s_lastCheck < 100) return;
+     s_lastCheck = now;
++    ModelsLater_Tick();
+     LoginAssist();
+     // La página arranca con la interfaz de la opción de controles (shell.html,
+     // al tocar Jugar); se le confirma una vez y después sólo si el jugador la
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 15fa833..b2a1fab 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -890,6 +890,30 @@ var Module = {
+     M.muTouch = (path) => { const entry = loaded.get(path); if (entry) entry.used = performance.now(); };
+     M.muRequested = [];   // lo que pidió el juego, en orden (para boot-files.txt)
+ 
++    // A connection that has died says nothing: without news for 5 s it is given up and asked for again.
++    const download = async (url) => {
++      const control = new AbortController();
++      let timer = 0;
++      const alive = () => { clearTimeout(timer); timer = setTimeout(() => control.abort(), 5000); };
++      try {
++        alive();
++        const r = await fetch(url, { signal: control.signal });
++        if (!r.ok) throw new Error('HTTP ' + r.status);
++        if (!r.body) return await r.arrayBuffer();
++        const reader = r.body.getReader(), parts = [];
++        let size = 0;
++        for (;;) {
++          alive();
++          const { done, value } = await reader.read();
++          if (done) break;
++          parts.push(value); size += value.length;
++        }
++        const all = new Uint8Array(size);
++        let at = 0;
++        for (const part of parts) { all.set(part, at); at += part.length; }
++        return all.buffer;
++      } finally { clearTimeout(timer); }
++    };
+     // Bytes de un archivo: de la caché o de la red (y quedan en la caché).
+     const loadBytes = (path) => {
+       if (inflight.has(path)) return inflight.get(path);
+@@ -897,17 +921,15 @@ var Module = {
+       const job = (async () => {
+         const cache = await cacheReady;
+         if (cache) {
+-          const hit = await cache.match(url).catch(() => null);
++          const hit = await Promise.race([cache.match(url).catch(() => null), new Promise((resolve) => setTimeout(resolve, 4000))]);
+           if (hit) { inCache.add(path); return new Uint8Array(await hit.arrayBuffer()); }
+         }
+         // Un corte de red no tiene que dejar al juego sin el archivo.
+         let data, error;
+-        for (let attempt = 0; attempt < 3 && !data; ++attempt) {
++        for (let attempt = 0; attempt < 4 && !data; ++attempt) {
+           if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+           try {
+-            const r = await fetch(url);
+-            if (!r.ok) throw new Error('HTTP ' + r.status);
+-            data = await r.arrayBuffer();
++            data = await download(url);
+           } catch (e) { error = e; }
+         }
+         if (!data) throw error;
+@@ -1034,7 +1056,7 @@ var Module = {
+           // están activadas.
+           const hdOption = OPTIONS.find((o) => o.key === 'HDTextures');
+           const hd = hdOption && hdOption.input ? hdOption.input.checked : false;
+-          const rank = (p) => /\/audio\/music\//i.test(p) ? 3 : /\/audio\//i.test(p) ? 2 : /\/monster\/unused/i.test(p) ? 4 : 1;
++          const rank = (p) => /\/(monster|npc)\/(?!unused)|\/(effect|skin|player)\//i.test(p) ? 0 : /\/audio\/music\//i.test(p) ? 3 : /\/audio\//i.test(p) ? 2 : /\/monster\/unused/i.test(p) ? 4 : 1;
+           const rest = [...pending.keys()].filter((p) => hd || !/-hd\.[^.\/]+$/i.test(p))
+             .sort((a, b) => rank(a) - rank(b)).filter((p) => rank(p) < 4);
+           // The sounds come first: a game that is already running plays them as they arrive.
+diff --git a/client/src/render/BMD_LegacyLoading.cpp b/client/src/render/BMD_LegacyLoading.cpp
+index 38ab4bd..6704c9e 100644
+--- a/client/src/render/BMD_LegacyLoading.cpp
++++ b/client/src/render/BMD_LegacyLoading.cpp
+@@ -3,6 +3,7 @@
+ // data parsers (TextParser_GetToken).
+ 
+ #include "stdafx.h"
++#include "platform/Web/WebFiles.h"
+ #include "assets/model/ModelTypes.h"
+ #include "assets/model/SmdImport.h"
+ #include "render/ResourceTables.h"
+@@ -326,11 +327,15 @@ void __cdecl OpenTexture(int Model, const char* SubFolder, int Type, char Check)
+             // repitiendo, traía el lado brillante: una línea de 1 px alrededor
+             // de cada cuadrado.
+             const int wrap = Platform::TextCompareIgnoreCaseN(Name, "magic_a01.", 10) == 0 ? 0x2900 : 0x2901;
++            const std::size_t missing = Platform::WebFiles::Missing();
+             if (extChar == 't')
+                 OpenTGA(local_40, slot, 0x2600, wrap, 0, Check);   // OpenTGA
+             else
+                 OpenJPG(local_40, slot, Type,   wrap, 0, Check);   // OpenJPG/OZJ
+ 
++            // Not here yet (see ModelsLater): the name must not stay taken by an empty image.
++            if (Platform::WebFiles::Missing() != missing) { indexTexture[i] = 0x12d; continue; }
++
+             // Store filename into the Bitmaps slot (first 32 bytes)
+             char* slotBase = &g_BitmapsRaw[slot * TEXTURE_STRIDE];
+             size_t fnLen = strnlen(Name, 32);

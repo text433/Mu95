@@ -1,0 +1,62 @@
+diff --git a/client/src/render/Texture/Texture.cpp b/client/src/render/Texture/Texture.cpp
+index e34e47b..c926320 100644
+--- a/client/src/render/Texture/Texture.cpp
++++ b/client/src/render/Texture/Texture.cpp
+@@ -679,17 +679,21 @@ void UploadHD(int id, unsigned handle, const char* fullPath, int width, int heig
+     if (id < 0) return;
+     if (s_hdGeneration.size() <= size_t(id)) s_hdGeneration.resize(size_t(id) + 1, 0);
+     ++s_hdGeneration[size_t(id)];
+-    if (!Gfx::HDTextures()) return;
+     HDJob job;
+     // El archivo lo abre y lo lee el hilo de carga (ReadHD), que lo cierra
+     // enseguida: los trabajos en cola no tienen archivos abiertos (el CRT tiene
+     // un tope de ~512 y al agotarse fallaba la apertura de Item.bmd).
+-    if (IsVariant(fullPath) || !VariantPath(fullPath, "-hd", job.path, sizeof(job.path))) return;
++    if (IsVariant(fullPath)) return;
++    job.maxLayer = Platform::GetFileSystem().FindLayer(fullPath, INT_MAX);
++    if (job.maxLayer < 0) return;
++    // Dragon interface: name-ui.ozj replaces name.ozj even with HD textures off.
++    if (!VariantPath(fullPath, "-ui", job.path, sizeof(job.path)) ||
++        Platform::GetFileSystem().FindLayer(job.path, job.maxLayer) < 0) {
++        if (!Gfx::HDTextures() || !VariantPath(fullPath, "-hd", job.path, sizeof(job.path))) return;
++    }
+     job.id = id; job.handle = handle; job.generation = s_hdGeneration[size_t(id)];
+     job.width = width; job.height = height; job.paddedWidth = paddedWidth; job.paddedHeight = paddedHeight;
+     job.channels = channels; job.maxSize = tex_max_size();
+-    job.maxLayer = Platform::GetFileSystem().FindLayer(fullPath, INT_MAX);
+-    if (job.maxLayer < 0) return;
+     Loader().Push(std::move(job));
+ }
+ }
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index d06a703..aff690c 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -89,12 +89,14 @@
+                                transform: translateX(-50%); pointer-events: none;
+                                background: url(touch/hud-main.png) center / 100% 100% no-repeat; }
+   body.touch.chatting #hud { opacity: .25; }
+-  #hud .gem { position: absolute; top: 12.9%; width: 12.27%; height: 61.3%; }
+-  #hud .gem i { position: absolute; inset: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
++  /* Mirrored sockets on the 1456 x 277 dragon plate. Only the coloured layer is clipped. */
++  #hud .gem { position: absolute; top: 11.1913%; width: 12.294%; height: 61.0108%; }
++  #hud .gem::before { content: ''; filter: grayscale(1) brightness(.53); }
++  #hud .gem::before, #hud .gem i { position: absolute; inset: 0; background: var(--crystal) center / 100% 100% no-repeat; }
+   #hud .gem b { position: absolute; left: -30%; right: -30%; top: 34%; text-align: center;
+                 font: 700 2.5vh sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+-  #hudhp { left: 24.4%; } #hudhp i { background-image: url(touch/hud-hp.png); }
+-  #hudmp { left: 63.3%; } #hudmp i { background-image: url(touch/hud-mp.png); }
++  #hudhp { left: 23.35165%; --crystal: url(touch/hud-hp.png); }
++  #hudmp { right: 23.35165%; --crystal: url(touch/hud-mp.png); }
+   #hud button { position: absolute; top: 19.4%; width: 7.4%; height: 43.5%; padding: 0; border: 0;
+                 background: transparent; pointer-events: auto; touch-action: none;
+                 font: 700 2.6vh sans-serif; color: #e8cf96; text-shadow: 0 0 3px #000; }
+@@ -653,7 +655,7 @@ var Module = {
+             const full = ROOT + '/' + path;
+             FS.writeFile(full, new Uint8Array(0));
+             pending.set(full, BASE + path.split('/').map(encodeURIComponent).join('/') + '?v=' + (version || size));
+-            if (/(^|\/)interface\/skill\.ozj$/i.test(path)) M.muSkillAtlasUrl = pending.get(full);
++            if (/(^|\/)interface\/skill-ui\.ozj$/i.test(path)) M.muSkillAtlasUrl = pending.get(full);
+             const folder = full.substring(0, full.lastIndexOf('/'));
+             if (!folders.has(folder)) folders.set(folder, []);
+             folders.get(folder).push(full);

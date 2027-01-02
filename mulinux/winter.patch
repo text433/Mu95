@@ -1,0 +1,457 @@
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 63c03d4..df969be 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -46,6 +46,8 @@ constexpr IntOption kDrawDistance{ "Window", "DrawDistance", 0, 3, 0 };
+ constexpr IntOption kItemShine{ "Window", "ItemShine", 0, 2, 1 };
+ // Relief of models, lit from their pictures: 0 off, 1 normal, 2 strong.
+ constexpr IntOption kModelRelief{ "Window", "ModelRelief", 0, 2, 1 };
++// Snow in Lorencia (render/Winter.h).
++constexpr IntOption kLorenciaWinter{ "Window", "LorenciaWinter", 0, 1, 0 };
+ // Field of view of the fixed camera in degrees: 35 is the 0.97k game's own, 50 shows more from farther away.
+ constexpr IntOption kCameraFov{ "Window", "CameraFov", 25, 60, 35 };
+ // 0: sin límite.
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index e61cf68..8b07bb9 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -124,6 +124,7 @@ void CUserSettings::Load(const char* iniPath)
+     m_CameraFov = ReadOption(Opt::kCameraFov, iniPath);
+     m_ItemShine = ReadOption(Opt::kItemShine, iniPath);
+     m_ModelRelief = ReadOption(Opt::kModelRelief, iniPath);
++    m_LorenciaWinter = ReadOption(Opt::kLorenciaWinter, iniPath) != 0;
+     if (m_Resolution < -1 || m_Resolution >= MAX_USER_RESOLUTION) {
+         char line[96];
+         Platform::TextFormat(line, "Config.ini: Resolution=%d IGNORADO (fuera de 0..%d)",
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index b2cebc9..b867f8b 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -191,6 +191,7 @@ public:
+     int GetDrawDistance() const { return m_DrawDistance; }
+     float ItemShineScale() const { static const float scale[3] = { 0.0f, 1.3f, 1.9f }; return scale[m_ItemShine]; }
+     float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return scale[m_ModelRelief]; }
++    bool GetLorenciaWinter() const { return m_LorenciaWinter; }
+     float CameraFov() const { return static_cast<float>(m_CameraFov); }
+     float DrawDistanceScale() const { static const float scale[4] = { 1.0f, 1.5f, 2.0f, 3.0f }; return scale[m_DrawDistance]; }
+     void SetDrawDistance(int level);
+@@ -272,6 +273,7 @@ private:
+     int m_CameraFov = 35;
+     int m_ItemShine = 1;
+     int m_ModelRelief = 1;
++    bool m_LorenciaWinter = false;
+     int  m_EnableSound = -1;
+     int  m_EnableMusic = -1;
+     int  m_SoundLevel  = -1;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index ff08657..28957bb 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -351,6 +351,7 @@ const OPTIONS = [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
+   { label: 'Relief on models', section: 'Window', key: 'ModelRelief', def: 1, touchLow: 0, choices: [
+     [0, 'Off'], [1, 'Normal'], [2, 'Strong']] },
++  { label: 'Winter in Lorencia', section: 'Window', key: 'LorenciaWinter', def: 0, check: true },
+   { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 2, min: 1, touchLow: 1, look: true, choices: [
+     [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 4e4425c..1025e53 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -489,6 +489,12 @@ void SetShadowCasting(bool enabled) {
+     BufferedDraw::Flush();
+     GfxDevice::ShadowCasting(enabled);
+ }
++void SetSnowCover(int percent) {
++    static int current = 0;
++    if (percent == current) return;
++    BufferedDraw::Flush();
++    GfxDevice::SnowCover(current = percent);
++}
+ void SetMapObjects(bool active) {
+     BufferedDraw::Flush();
+     GfxDevice::MapObjects(active);
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 3af9e49..68f32b3 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -121,6 +121,8 @@ void EndShadowScene();
+ // Dentro de la escena, lo dibujado con casting en false recibe sombra pero no
+ // la proyecta (p. ej. el pasto). Cada escena empieza con casting en true.
+ void SetShadowCasting(bool enabled);
++// Snow on what is drawn from here on (render/Winter.h): 0 none, 100 where it faces up, 200 all over.
++void SetSnowCover(int percent);
+ // Marca los objetos del mapa: donde el agua se redibuja (Noria, Devias) los
+ // aditivos, que no escriben profundidad, se dibujan encima de ella.
+ void SetMapObjects(bool active);
+diff --git a/client/src/render/LightingProfiles.cpp b/client/src/render/LightingProfiles.cpp
+index f850a10..a52426e 100644
+--- a/client/src/render/LightingProfiles.cpp
++++ b/client/src/render/LightingProfiles.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "render/LightingProfiles.h"
+ #include "assets/data/TomlLines.h"
+ #include "game/core/MapInfoTable.h"
+@@ -43,6 +44,7 @@ Look Sky(const float horizon[3], const float zenith[3], const float sun[3], floa
+ 
+ Look Default(int map)
+ {
++    if (Winter::Active(map)) map = MAP_DEVIAS;
+     switch (map) {
+     case MAP_LORENCIA: {   // atardecer cálido
+         const float h[3] = {0.86f, 0.62f, 0.44f}, z[3] = {0.24f, 0.34f, 0.55f}, s[3] = {1.0f, 0.74f, 0.45f};
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index ee231fe..0b42109 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -206,6 +206,7 @@
+ //   TestFrustrum2D  → Frustum_IsVisible(x, y, z)   — world→screen cull check
+ 
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "ui/ChatListBox.h"
+ #include "render/Gfx.h"
+ #include "render/WaterProfiles.h"
+@@ -574,7 +575,7 @@ void Render_Scene3D(void)
+     const int lightMode = dynamicLights == 2 ? 1 : 0;
+     const bool underwater = gUserSettings.GetUnderwater() > 0 && lightLook.underwater > 0.5f;
+     const bool sky = gUserSettings.GetSky() && gCamera3D.IsEnabled() && lightLook.sky > 0.5f;
+-    Gfx::SetSceneEffects(dynamicLights > 0 || underwater || sky);
++    Gfx::SetSceneEffects(dynamicLights > 0 || underwater || sky || Winter::Active(worldId));
+     // DESVIACION: sombras proyectadas (opción). Lo que se dibuja hasta
+     // EndShadowScene proyecta y recibe sombra; centradas en el héroe.
+     Gfx::BeginShadowScene(camPos);
+@@ -686,7 +687,7 @@ void Render_Scene3D(void)
+     Gfx::EndShadowScene();                       // los sprites no usan la vista de la cámara
+ 
+     GL_BeginSprite();                              // BeginSprite (push + identity)
+-    if (worldId == MAP_DEVIAS && !gMapManager.Info(worldId).IsIndoor(HeroTile)) {
++    if (Winter::Snowfall(worldId) && !gMapManager.Info(worldId).IsIndoor(HeroTile)) {
+         SkillEffects_RenderAll();
+     }
+     Render_DrawSpritePool();                              // RenderSprites
+diff --git a/client/src/render/SkillEffect_Render.cpp b/client/src/render/SkillEffect_Render.cpp
+index c5d5ee2..8dc3275 100644
+--- a/client/src/render/SkillEffect_Render.cpp
++++ b/client/src/render/SkillEffect_Render.cpp
+@@ -79,6 +79,7 @@
+ //   GL_DrawBillboard  → SkillEffect_DrawBillboard(width, height, rot_mat)
+ 
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "render/Gfx.h"
+ #include "render/SkillEffect_Render.h"
+ #include "globals.h"
+@@ -100,7 +101,7 @@
+ void SkillEffect_Render(void)
+ {
+     // IDA: World 2/7/10 → EnableAlphaBlend(); resto → EnableAlphaTest(1).
+-    if ((gMapManager.GetCurrentMap() == MAP_DEVIAS) || (gMapManager.GetCurrentMap() == MAP_ATLANS) || (gMapManager.GetCurrentMap() == MAP_ICARUS))
++    if (Winter::Snowfall(gMapManager.GetCurrentMap()) || (gMapManager.GetCurrentMap() == MAP_ATLANS) || (gMapManager.GetCurrentMap() == MAP_ICARUS))
+         GL_SetBlendAdditive();       // EnableAlphaBlend (0x511710) — NO es un timer
+     else
+         // IDA llama `EnableAlphaTest(1)` = **0x00511680** (GL_SetBlendSrcOver). No
+@@ -126,7 +127,7 @@ void SkillEffect_Render(void)
+         const int texId = *(int*)(pfVar1 - 2);
+         GL_BindTextureSlot(texId);             // BindTexture
+ 
+-        if (gMapManager.GetCurrentMap() == MAP_DEVIAS) {
++        if (Winter::Snowfall(gMapManager.GetCurrentMap())) {
+             // In-world: flat 2D billboard
+             RenderSprite_0(texId, pfVar1 + 1, *pfVar1, *pfVar1,
+                          pfVar1 + 7, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f);
+diff --git a/client/src/render/Terrain_Render.cpp b/client/src/render/Terrain_Render.cpp
+index 18b31f0..0a0cec7 100644
+--- a/client/src/render/Terrain_Render.cpp
++++ b/client/src/render/Terrain_Render.cpp
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "render/ResourceTables.h"
+ #include "scenes/ObjectRegistry.h"
+ #include "platform/GuardedOperation.h"
+@@ -40,6 +41,7 @@ static void Terrain_ProcessObjects(bool simulation)
+         z_offset = -10.0f;
+     }
+ 
++    const bool winter = !simulation && SceneFlag == 5 && Winter::Active(gMapManager.GetCurrentMap());
+     SceneObjectCell* chunk_ptr = g_ObjectBucketGrid;
+ 
+     int chunk_y = 8;
+@@ -97,6 +99,10 @@ static void Terrain_ProcessObjects(bool simulation)
+                                 WorldEffects_Tick((intptr_t)entity);
+                             } else {
+                                 RenderDerivedState_SaveObject(entity);
++                                if (winter) {
++                                    const int x = (int)ex & 255, y = (int)ey & 255;
++                                    Gfx::SetSnowCover(Winter::ObjectCover(*(short*)(entity + 2), (unsigned char)TerrainMappingLayer1[y * 256 + x]));
++                                }
+                                 Entity_PrepareRender((unsigned char*)entity, 0, 0, '\0');
+                                 WorldEffects_Draw(AsObject(entity));
+                             }
+@@ -115,6 +121,7 @@ static void Terrain_ProcessObjects(bool simulation)
+         chunk_y += 0x10;
+     }
+     while (chunk_y < 0x108);
++    if (winter) Gfx::SetSnowCover(0);
+ 
+     // Login/char-select fallback: only seed the frustum-visible flag and let
+     // Entity_RenderAll_3D drive the actual draw path.
+diff --git a/client/src/render/Terrain_RenderFace.cpp b/client/src/render/Terrain_RenderFace.cpp
+index c70909f..3efbf75 100644
+--- a/client/src/render/Terrain_RenderFace.cpp
++++ b/client/src/render/Terrain_RenderFace.cpp
+@@ -29,6 +29,7 @@
+ #include "render/TerrainDraw.h"
+ #include "render/Materials.h"
+ #include "render/DrawDistance.h"
++#include "render/Winter.h"
+ #include <map>
+ #include <optional>
+ #include <vector>
+@@ -93,13 +94,16 @@ void Terrain_BeginBatch() {
+ void Terrain_EndBatch() {
+     if(!batch.active)return;
+     batch.active=false;
++    const bool winter=Winter::Active(gMapManager.GetCurrentMap());
+     for(auto& [key,quads]:batch.buckets) {
+         if(quads.empty())continue;
+         const int mode=key.first,slot=key.second;
++        if(winter)Gfx::SetSnowCover(mode==2?0:Winter::GroundCover(slot));
+         if(mode==3)GL_BindTextureSlot(slot);
+         else SelectTerrainMaterial(mode==0?Materials::Preset::Opaque:mode==1?Materials::Preset::Alpha:Materials::Preset::Add,slot);
+         for(std::size_t i=0;i+3<quads.size();i+=4)BufferedDraw::Quad(&quads[i],mode!=3);
+     }
++    Gfx::SetSnowCover(0);
+ }
+ static void ReplayTerrain(const TerrainDraw::Tile& tile,const TerrainDraw::FrameData& f,bool draw) {
+     const auto pass=[&](int mode) {
+diff --git a/client/src/render/Weather_Particles.cpp b/client/src/render/Weather_Particles.cpp
+index 0662247..55bdd46 100644
+--- a/client/src/render/Weather_Particles.cpp
++++ b/client/src/render/Weather_Particles.cpp
+@@ -42,6 +42,7 @@
+ //          RainCurrent = current intensity (interpolated toward ae0 each frame)
+ 
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "game/core/RenderFxSnapshots.h"
+ #pragma warning(disable: 4244 4101)
+ #include "globals.h"
+@@ -55,7 +56,9 @@
+ 
+ void WeatherParticles_Update(void)
+ {
+-    int iVar7 = gMapManager.GetCurrentMap();   // World
++    // Snow falls in the winter of Lorencia as in Devias.
++    const auto weatherMap = [] { const int map = gMapManager.GetCurrentMap(); return Winter::Snowfall(map) ? int(MAP_DEVIAS) : map; };
++    int iVar7 = weatherMap();   // World
+ 
+     // ── Intensity ramp for sub-state 10 (dense rain) ─────────────────────────
+     if (iVar7 == 10)
+@@ -311,6 +314,6 @@ void WeatherParticles_Update(void)
+ 
+         pfVar10 += 0x1c;
+         local_d4++;
+-        iVar7 = gMapManager.GetCurrentMap();
++        iVar7 = weatherMap();
+     } while (local_d4 < iVar9);
+ }
+diff --git a/client/src/render/Winter.h b/client/src/render/Winter.h
+new file mode 100644
+index 0000000..85bbd37
+--- /dev/null
++++ b/client/src/render/Winter.h
+@@ -0,0 +1,25 @@
++#pragma once
++#include "app/config/UserSettings.h"
++#include "game/core/MapNumber.h"
++
++// Winter in Lorencia (option LorenciaWinter): snow lies on the ground, the roofs, the
++// trees and the stones, and falls as in Devias. The map itself and its files stay the same.
++namespace Winter {
++inline bool Active(int map) { return map == MAP_LORENCIA && gUserSettings.GetLorenciaWinter(); }
++inline bool Snowfall(int map) { return map == MAP_DEVIAS || Active(map); }
++// How much snow a ground texture takes, in percent (slots of Scene_OpenWorld).
++inline int GroundCover(int slot) {
++    if (slot == 35 || slot == 36) return 100;       // grass
++    if (slot >= 50 && slot <= 52) return 200;       // blades of grass: all over, whatever way they face
++    if (slot == 39) return 0;                       // floors inside
++    if (slot == 40) return 0;                       // water
++    return 70;                                      // paving, earth, rock: patches
++}
++// How much a thing on the map takes.
++inline int ObjectCover(int type, int tile) {
++    if (type >= 115 && type <= 126) return 100;     // houses, tents
++    if (type >= 130 || type == 95 || tile == 4) return 0;       // lights, furniture, curtains, things inside
++    if (type == 52 || type == 56 || type == 57) return 0;       // the bonfire and the pack animals
++    return type <= 27 ? 130 : 100;                  // trees and plants hold more
++}
++}
+diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
+index 44d6798..3f84bb7 100644
+--- a/client/src/rhi/GL/ShadowMap.cpp
++++ b/client/src/rhi/GL/ShadowMap.cpp
+@@ -409,6 +409,7 @@ void ShadowScene(bool begin, const float* focus, float shadowStrength) {
+     Render();
+ }
+ void ShadowCasting(bool enabled) { ShadowMapGL::casting = enabled; }
++void SnowCover(int) {}
+ void Atmosphere(int mode, const float* color, float density, float start) {
+     using namespace ShadowMapGL;
+     if (!scene) return;
+diff --git a/client/src/rhi/GfxDevice.h b/client/src/rhi/GfxDevice.h
+index 6103d69..bd7e752 100644
+--- a/client/src/rhi/GfxDevice.h
++++ b/client/src/rhi/GfxDevice.h
+@@ -18,6 +18,7 @@
+     X(void, ClearErrors, (), ()) \
+     X(void, PostProcess, (bool antialias, float sharpen), (antialias, sharpen))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
+     X(void, ShadowCasting, (bool enabled), (enabled)) \
++    X(void, SnowCover, (int percent), (percent)) \
+     X(void, MapObjects, (bool active), (active)) \
+     X(void, Atmosphere, (int mode, const float* color, float density, float start), (mode, color, density, start)) \
+     X(void, Water, (const float* params), (params))     X(void, WaterMask, (const unsigned char* mask), (mask))     X(void, Lighting, (const float* params), (params))     X(void, Sky, (const float* params), (params))     X(void, PostEffects, (const float* params), (params)) \
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index e64cee1..5387e42 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -41,7 +41,7 @@ struct Uniforms {
+     flags: vec4i,     // textured, texEnv, alphaFunction, fog
+     params: vec4f,    // alphaReference, fogStart, fogEnd, fogDensity
+     fogColor: vec4f,
+-    extra: vec4i,     // bicúbico, recibe sombra, recibe luz (iluminación mejorada)
++    extra: vec4i,     // bicúbico, recibe sombra, recibe luz (iluminación mejorada), snow in percent
+ };
+ // Datos por dibujo en tablas: cada dibujo lleva su índice en instance_index
+ // (firstInstance) a drawTable, que da su fila de uniforms y de skin. El grupo 0
+@@ -283,6 +283,23 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+     }
+     return result;
+ }
++// Snow over the original colors, where the surface faces up; it lies in patches on what takes less of it.
++fn snowHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
++fn snowNoise(p: vec2f) -> f32 {
++    let i = floor(p);
++    let f = fract(p) * fract(p) * (3.0 - 2.0 * fract(p));
++    return mix(mix(snowHash(i), snowHash(i + vec2f(1.0, 0.0)), f.x), mix(snowHash(i + vec2f(0.0, 1.0)), snowHash(i + vec2f(1.0, 1.0)), f.x), f.y);
++}
++fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover: f32) -> vec3f {
++    let patches = snowNoise(world.xy / 170.0) * 0.6 + snowNoise(world.xy / 47.0) * 0.28 + snowNoise(world.xy / 11.0) * 0.12;
++    let level = dot(albedo, vec3f(0.299, 0.587, 0.114));
++    // The snow lies in the hollows of the picture first, so that stones and boards still show.
++    let lies = smoothstep(0.0, 0.3, min(cover, 1.0) * 1.35 - patches - level * 0.35);
++    let faces = max(smoothstep(0.3, 0.7, up + (patches - 0.5) * 0.5), clamp(cover - 1.0, 0.0, 1.0) * 0.8);
++    let shine = 0.12 + 0.92 * dot(light, vec3f(0.299, 0.587, 0.114));
++    let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2);
++    return mix(c, snow, lies * faces * 0.94);
++}
+ // Shine of metal and jewels, added over the original colors.
+ fn textureLevel(uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+     return dot(textureSampleGrad(tex, smp, uv, dx, dy).rgb, vec3f(0.299, 0.587, 0.114));
+@@ -380,6 +397,11 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+         c = vec4f(c.rgb * select(k, 1.0 + (k - 1.0) * (1.0 - bright), k > 1.0), c.a);
+     }
+     if (in.viewPosition.w != 0.0) { c = vec4f(c.rgb + itemShine(t.rgb, in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
++    if (u.extra.w != 0) {
++        var up = in.normal.z * inverseSqrt(max(dot(in.normal, in.normal), 1e-12));
++        if (dot(in.normal, in.normal) < 1e-6) { up = abs(faceNormal.z) * inverseSqrt(max(dot(faceNormal, faceNormal), 1e-12)); }
++        c = vec4f(snowCover(c.rgb, t.rgb, in.color.rgb, in.world, up, f32(u.extra.w) * 0.01), c.a);
++    }
+     // DESVIACION: sombras proyectadas (opción), antes de la niebla.
+     if (u.extra.y != 0 && shadow.params.x > 0.5) {
+         c = vec4f(c.rgb * shadowFactor(in.world), c.a);
+@@ -552,7 +574,7 @@ struct State {
+     int32_t paletteBase = 0;
+     uint64_t matrixRevision = ~0ull, materialRevision = ~0ull;
+     uint32_t lastUniform = 0;
+-    int lastReceiver = 0;   // bit 0: recibe sombra, bit 1: recibe luz
++    int lastReceiver = 0;   // bit 0: recibe sombra, bit 1: recibe luz, then the snow
+     uint64_t frame = 1;
+     // Recursos que siguen en uso por el cuadro grabado y se liberan al enviarlo.
+     std::vector<WGPUTexture> retiredTextures;
+@@ -591,6 +613,7 @@ struct State {
+     // Sombras proyectadas: escena en grabación y recursos.
+     bool shadowScene = false, shadowFrame = false, shadowCasting = true;
+     bool mapObjects = false;   // ver Gfx::SetMapObjects
++    int snowCover = 0;         // see Gfx::SetSnowCover
+     float shadowStrength = 0.5f;
+     ShadowUniform shadow{};
+     WGPUTexture shadowMap = nullptr;
+@@ -998,7 +1021,8 @@ uint32_t UniformOffset() {
+     // aditivo). Los efectos semitransparentes no: son quads que ya brillan
+     // solos, y con luz encima se les ve el borde del quad.
+     const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
+-    const int receives = (receiver ? 1 : 0) | (lit ? 2 : 0);
++    const int snow = g.shadowScene ? g.snowCover : 0;
++    const int receives = (receiver ? 1 : 0) | (lit ? 2 : 0) | snow << 2;
+     if (!g.uniforms.empty() && matrices == g.matrixRevision && material == g.materialRevision &&
+         receives == g.lastReceiver) return g.lastUniform;
+     Uniforms u{};
+@@ -1017,6 +1041,7 @@ uint32_t UniformOffset() {
+     u.extra[0] = bicubic ? 1 | (s.textureRepeat[0] ? 2 : 0) | (s.textureRepeat[1] ? 4 : 0) : 0;
+     u.extra[1] = receiver ? 1 : 0;
+     u.extra[2] = lit ? 1 : 0;
++    u.extra[3] = snow;
+     const uint32_t offset = uint32_t(g.uniforms.size());
+     g.uniforms.resize(g.uniforms.size() + UniformStride);
+     std::memcpy(&g.uniforms[offset], &u, sizeof(u));
+@@ -3451,6 +3476,7 @@ void PostEffects(const float* params) {
+ }
+ void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
+ void MapObjects(bool active) { g.mapObjects = active; }
++void SnowCover(int percent) { g.snowCover = percent; }
+ // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
+ void PostProcess(bool antialias, float sharpen) {
+     if (!g.ready) return;
+diff --git a/client/src/scenes/Scene_CharSelect_Nav.cpp b/client/src/scenes/Scene_CharSelect_Nav.cpp
+index fa9a7ee..94c4369 100644
+--- a/client/src/scenes/Scene_CharSelect_Nav.cpp
++++ b/client/src/scenes/Scene_CharSelect_Nav.cpp
+@@ -12,6 +12,7 @@
+ // Manejan el scroll del panel de char-select / lista de clases y la elección de slot.
+ 
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "game/item/Skins.h"
+ #include "render/Gfx.h"
+ #include "assets/model/ModelTypes.h"
+@@ -479,7 +480,7 @@ char Sound_PlayFootstep()
+   result = *(BYTE *)&((OBJECT*)(uintptr_t)(Hero))->CurrentAction;
+   if ( result != 30 && result != 31 )
+   {
+-    if ( gMapManager.GetCurrentMap() == MAP_DEVIAS )
++    if ( Winter::Snowfall(gMapManager.GetCurrentMap()) )
+     {
+       if ( !gMapManager.Current().IsIndoor(HeroTile) )
+       {
+diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
+index 86f5570..eda79ff 100644
+--- a/client/src/scenes/Scene_OpenWorld.cpp
++++ b/client/src/scenes/Scene_OpenWorld.cpp
+@@ -1,6 +1,7 @@
+ // Scene_OpenWorld.cpp
+ 
+ #include "stdafx.h"
++#include "render/Winter.h"
+ #include "game/core/RenderFxSnapshots.h"
+ #include "net/ContentSync.h"
+ #include "globals.h"
+@@ -97,9 +98,11 @@ void __cdecl OpenWorld(void) {
+     crt_sprintf(local_40, "%s/TileRock05.OZJ",   world_name); OpenJPG(local_40, 0x2e, 0x2600, 0x2901, 0, '\0');
+     crt_sprintf(local_40, "%s/TileRock06.OZJ",   world_name); OpenJPG(local_40, 0x2f, 0x2600, 0x2901, 0, '\0');
+     crt_sprintf(local_40, "%s/TileRock07.OZJ",   world_name); OpenJPG(local_40, 0x30, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf01.OZT",  world_name); OpenTGA(local_40, 100,  0x2600, 0x2900, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf01.OZJ",  world_name); OpenJPG(local_40, 100,  0x2600, 0x2900, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf02.OZJ",  world_name); OpenJPG(local_40, 0x65, 0x2600, 0x2900, 0, '\0');
++    // The snowflakes of Devias instead of the leaves.
++    const char* const leaves = Winter::Active(gMapManager.GetCurrentMap()) ? "World3" : world_name;
++    crt_sprintf(local_40, "%s/leaf01.OZT",  leaves); OpenTGA(local_40, 100,  0x2600, 0x2900, 0, '\0');
++    crt_sprintf(local_40, "%s/leaf01.OZJ",  leaves); OpenJPG(local_40, 100,  0x2600, 0x2900, 0, '\0');
++    crt_sprintf(local_40, "%s/leaf02.OZJ",  leaves); OpenJPG(local_40, 0x65, 0x2600, 0x2900, 0, '\0');
+     // rain01/02 always loaded from World1; rain03 always from World10 (per IDA).
+     crt_sprintf(local_40, "World1/rain01.OZT"); OpenTGA(local_40, 0x66, 0x2600, 0x2900, 0, '\0');
+     crt_sprintf(local_40, "World1/rain02.OZT"); OpenTGA(local_40, 0x67, 0x2600, 0x2900, 0, '\0');

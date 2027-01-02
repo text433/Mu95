@@ -1,0 +1,1209 @@
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index d9a07a0..c483938 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -279,12 +279,25 @@ void CUserSettings::SetHDTextures(bool enabled)
+     SaveInt(Opt::kHDTextures.section, Opt::kHDTextures.key, enabled ? 1 : 0);
+ }
+ 
++void CUserSettings::SetEconomy(int level)
++{
++    m_Economy = level;
++    Gfx::SetShadowMaps(GetShadows() > 0, ShadowStrength());
++    Gfx::SetWater(GetWorldWater());
++}
++
++void CUserSettings::ChooseGraphics()
++{
++    m_GraphicsChosen = true;
++    SetEconomy(0);
++}
++
+ void CUserSettings::SetShadows(int level)
+ {
+     if (!Opt::InRange(Opt::kShadows, level)) return;
+     m_Shadows = level;
+     SaveInt(Opt::kShadows.section, Opt::kShadows.key, level);
+-    Gfx::SetShadowMaps(level > 0, ShadowStrength());
++    ChooseGraphics();
+ }
+ 
+ void CUserSettings::SetDepthFog(bool enabled)
+@@ -299,6 +312,7 @@ void CUserSettings::SetDynamicLights(int level)
+     if (!Opt::InRange(Opt::kDynamicLights, level)) return;
+     m_DynamicLights = level;
+     SaveInt(Opt::kDynamicLights.section, Opt::kDynamicLights.key, level);
++    ChooseGraphics();
+ }
+ 
+ void CUserSettings::SetBloom(int level)
+@@ -306,6 +320,7 @@ void CUserSettings::SetBloom(int level)
+     if (!Opt::InRange(Opt::kBloom, level)) return;
+     m_Bloom = level;
+     SaveInt(Opt::kBloom.section, Opt::kBloom.key, level);
++    ChooseGraphics();
+ }
+ 
+ void CUserSettings::SetSky(bool enabled)
+@@ -341,13 +356,14 @@ void CUserSettings::SetUnderwater(int level)
+     if (!Opt::InRange(Opt::kUnderwater, level)) return;
+     m_Underwater = level;
+     SaveInt(Opt::kUnderwater.section, Opt::kUnderwater.key, level);
++    ChooseGraphics();
+ }
+ 
+ void CUserSettings::SetWorldWater(bool enabled)
+ {
+     m_WorldWater = enabled;
+-    Gfx::SetWater(enabled);
+     SaveInt(Opt::kWorldWater.section, Opt::kWorldWater.key, enabled ? 1 : 0);
++    ChooseGraphics();
+ }
+ 
+ void CUserSettings::SetDrawDistance(int level)
+@@ -398,6 +414,7 @@ void CUserSettings::SetWindow(bool windowMode, bool borderless, int resolution)
+ {
+     m_WindowMode = windowMode ? 1 : 0;
+     m_Borderless = borderless ? 1 : 0;
++    if (resolution != m_Resolution) ChooseGraphics();
+     m_Resolution = resolution;
+     SaveInt("Window", "WindowMode", m_WindowMode);
+     SaveInt("Window", "Borderless", m_Borderless);
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index 8d49e13..683b609 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -147,8 +147,8 @@ public:
+     void SetHDTextures(bool enabled);
+     // DESVIACION: sombras proyectadas ([Window] Shadows): 0 apagadas (sombra
+     // plana del original), 1 suaves, 2 fuertes. Se aplica en caliente.
+-    int GetShadows() const { return m_Shadows; }
+-    float ShadowStrength() const { static const float strength[3] = { 0.0f, 0.35f, 0.55f }; return strength[m_Shadows]; }
++    int GetShadows() const { return m_Economy >= 2 ? 0 : m_Shadows; }
++    float ShadowStrength() const { static const float strength[3] = { 0.0f, 0.35f, 0.55f }; return strength[GetShadows()]; }
+     void SetShadows(int level);
+     // DESVIACION: niebla por profundidad ([Window] DepthFog); en caliente.
+     bool GetDepthFog() const { return m_DepthFog; }
+@@ -156,11 +156,11 @@ public:
+     // DESVIACION: iluminación mejorada (sólo WebGPU, en caliente; ver
+     // render/LightingProfiles.h). [Window] DynamicLights: 0 apagadas, 1
+     // conservadoras (la luz del 0.97k sigue mandando), 2 contrastadas.
+-    int GetDynamicLights() const { return m_DynamicLights; }
++    int GetDynamicLights() const { return m_Economy >= 3 ? 0 : m_DynamicLights; }
+     void SetDynamicLights(int level);
+     // [Window] Bloom: 0 apagado, 1 suave, 2 fuerte.
+-    int GetBloom() const { return m_Bloom; }
+-    float BloomAmount() const { static const float amount[3] = { 0.0f, 0.35f, 0.65f }; return amount[m_Bloom]; }
++    int GetBloom() const { return m_Economy >= 2 ? 0 : m_Bloom; }
++    float BloomAmount() const { static const float amount[3] = { 0.0f, 0.35f, 0.65f }; return amount[GetBloom()]; }
+     void SetBloom(int level);
+     // [Window] Sky: cielo en los mapas abiertos, con la cámara 3D (F10).
+     bool GetSky() const { return m_Sky; }
+@@ -179,23 +179,31 @@ public:
+     int GetEffectiveControlMode() const;
+     // [Window] Underwater: efectos bajo el agua en Atlans. 0 apagados, 1 sin
+     // ondulación de la imagen (a algunos marea), 2 completos.
+-    int GetUnderwater() const { return m_Underwater; }
++    int GetUnderwater() const { return m_Economy >= 5 ? 0 : m_Underwater; }
+     void SetUnderwater(int level);
+     // [Window] WorldWater: agua mejorada de los mapas y del login (WebGPU). 0 =
+     // el mar original del 0.97k.
+-    bool GetWorldWater() const { return m_WorldWater; }
++    bool GetWorldWater() const { return m_WorldWater && m_Economy < 5; }
+     void SetWorldWater(bool enabled);
+     // DESVIACION: distancia de dibujado ([Window] DrawDistance): con la cámara
+     // 3D (F10) multiplica su alcance (y con él el terreno que se dibuja); con
+     // la cámara normal no se aplica.
+     int GetDrawDistance() const { return m_DrawDistance; }
+-    float ItemShineScale() const { static const float scale[3] = { 0.0f, 1.3f, 1.9f }; return scale[m_ItemShine]; }
++    float ItemShineScale() const { static const float scale[3] = { 0.0f, 1.3f, 1.9f }; return m_Economy >= 5 ? 0.0f : scale[m_ItemShine]; }
+     float BrightnessAmount() const { static const float amount[4] = { 0.0f, 0.6f, 1.3f, 2.0f }; return amount[m_Brightness]; }
+-    float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return scale[m_ModelRelief]; }
++    float ModelReliefScale() const { static const float scale[3] = { 0.0f, 1.25f, 2.0f }; return m_Economy >= 5 ? 0.0f : scale[m_ModelRelief]; }
+     bool GetLorenciaWinter() const { return m_LorenciaWinter; }
+     float CameraFov() const { return static_cast<float>(m_CameraFov); }
+     float DrawDistanceScale() const { static const float scale[4] = { 1.0f, 1.5f, 2.0f, 3.0f }; return scale[m_DrawDistance]; }
+     void SetDrawDistance(int level);
++    // Automatic graphics (WebPage.cpp, Govern), over what the player chose and never saved here:
++    // 1 fewer lines, 2 no shadows nor bloom, 3 no dynamic lights, 4 fewer lines still,
++    // 5 no water, shine nor relief.
++    static constexpr int MaxEconomy = 5;
++    int GetEconomy() const { return m_Economy; }
++    void SetEconomy(int level);
++    // The player changed the graphics in the game: automatic graphics leave them alone.
++    bool GraphicsChosen() const { return m_GraphicsChosen; }
+     // true si alguna opción guardada se aplica recién al reiniciar.
+     bool RestartPending() const;
+     int GetEnableSound() const { return m_EnableSound; }
+@@ -272,6 +280,9 @@ private:
+     bool m_WorldWater = true;
+     int m_DrawDistance = 0;
+     int m_CameraFov = 35;
++    int m_Economy = 0;
++    bool m_GraphicsChosen = false;
++    void ChooseGraphics();
+     int m_ItemShine = 1;
+     int m_Brightness = 0;
+     int m_ModelRelief = 1;
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index 120c2c2..cf33709 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -7,6 +7,7 @@
+ #include "platform/ITimer.h"
+ #include "game/core/FrameLimiter.h"
+ #include "game/core/HeroVitals.h"
++#include "game/core/MapManager.h"
+ #include "ui/MoveList.h"
+ #include "ui/PanelAnchor.h"
+ #include "globals.h"
+@@ -65,6 +66,13 @@ EM_ASYNC_JS(void, mu_wait_frame, (double minMs), {
+ EM_JS(int, mu_page_touch, (), {
+     return (Module.arguments || []).indexOf('--mobile') >= 0 ? 1 : 0;
+ });
++// Automatic graphics (shell.html): -1 off, or the level to start from; what is saved comes back the next time.
++EM_JS(int, mu_page_auto_level, (), { return Module.muAutoLevel === undefined ? -1 : Module.muAutoLevel; });
++EM_JS(void, mu_page_save_auto_level, (int level, double fps), {
++    console.log('Automatic graphics: level ' + level + ' at ' + fps.toFixed(1) + ' FPS');
++    try { localStorage.setItem('mu-auto-level', level > 0 ? level + ':' + Date.now() : ""); } catch (e) {}
++});
++EM_JS(int, mu_page_hidden, (), { return document.hidden ? 1 : 0; });
+ EM_JS(int, mu_page_fullscreen, (), { return document.fullscreenElement ? 1 : 0; });
+ // Estado del héroe para la interfaz táctil de la página (#hud): la página lo
+ // lee de Module.muHud y se entera por muHudChanged.
+@@ -199,10 +207,70 @@ void Size(DWORD& width, DWORD& height) {
+         width = (DWORD)((unsigned long long)width * chosenHeight / height);
+         height = chosenHeight;
+     }
++    const int economy = gUserSettings.GetEconomy();
++    const DWORD most = economy >= 4 ? 480 : economy >= 1 ? 600 : height;
++    if (height > most) {
++        width = (DWORD)((unsigned long long)width * most / height);
++        height = most;
++    }
++}
++
++// Automatic graphics: a phone that can't keep up loses one effect at a time (CUserSettings::SetEconomy) until it does.
++// Called once per frame.
++void Govern() {
++    static int s_state = -2;   // -2 not read yet, -1 off, 0 on
++    static double s_last = 0.0, s_time = 0.0, s_settleUntil = 0.0, s_before = 0.0;
++    static int s_frames = 0, s_slow = 0, s_useless = 0, s_long = 0, s_map = -1;
++    const double now = emscripten_get_now(), elapsed = now - s_last;
++    s_last = now;
++    if (s_state == -2) {
++        const int level = mu_page_auto_level();
++        s_state = level < 0 ? -1 : 0;
++        if (level > 0) gUserSettings.SetEconomy(level < CUserSettings::MaxEconomy ? level : CUserSettings::MaxEconomy);
++    }
++    if (s_state < 0) return;
++    if (gUserSettings.GraphicsChosen()) { s_state = -1; mu_page_save_auto_level(0, 0.0); return; }
++    const int map = SceneFlag == 5 && LoadingWorld <= 30 ? gMapManager.GetCurrentMap() : -1;
++    // A map that has just loaded still brings its files and builds its pipelines.
++    if (map != s_map) { s_map = map; s_settleUntil = now + 12000.0; }
++    if (map < 0 || now < s_settleUntil || mu_page_hidden()) { s_frames = 0; s_time = 0.0; return; }
++    // One or two long frames are a file that was waited for, not the drawing.
++    s_long = elapsed > 400.0 ? s_long + 1 : 0;
++    if (s_long == 1 || s_long == 2) return;
++    ++s_frames;
++    s_time += elapsed;
++    if (s_time < 4000.0) return;
++    const double fps = s_frames * 1000.0 / s_time;
++    s_frames = 0;
++    s_time = 0.0;
++    int limit = gFrameLimiter.IsRenderDecoupled() ? gFrameLimiter.FpsLimit() : 25;
++    if (limit <= 0) limit = 60;
++    const double enough = limit * 0.8 < 42.0 ? limit * 0.8 : 42.0;
++    int level = gUserSettings.GetEconomy();
++    if (s_before > 0.0) {
++        // Two steps in a row without a gain: the drawing is not what is slow, so they are given back.
++        s_useless = fps < s_before * 1.05 ? s_useless + 1 : 0;
++        s_before = 0.0;
++        if (s_useless >= 2) {
++            level = level > 2 ? level - 2 : 0;
++            gUserSettings.SetEconomy(level);
++            mu_page_save_auto_level(level, fps);
++            s_state = -1;
++            return;
++        }
++    }
++    s_slow = fps < enough ? s_slow + 1 : 0;
++    if (s_slow < 2 || level >= CUserSettings::MaxEconomy) return;
++    s_slow = 0;
++    s_before = fps;
++    s_settleUntil = now + 3000.0;
++    gUserSettings.SetEconomy(level + 1);
++    mu_page_save_auto_level(level + 1, fps);
+ }
+ 
+ void Tick() {
+     if (!Platform::GetWindow().IsCreated()) return;
++    Govern();
+     const DWORD now = Platform::GetTimer().Ticks();
+     if (now - s_lastCheck < 100) return;
+     s_lastCheck = now;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index ce483d6..3950c10 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -345,6 +345,7 @@ const OPTIONS = [
+   { label: 'Límite de FPS', section: 'Window', key: 'FpsLimit', def: 60, touchLow: 30, choices: [
+     [30, '30'], [60, '60'], [120, '120'], [144, '144'], [0, 'Sin límite']] },
+   { title: 'Gráficos' },
++  { label: 'Automatic graphics (lowers effects when the game stutters)', local: 'mu-auto-graphics', def: 0, touch: 1, check: true },
+   { label: 'Camera', section: 'Window', key: 'CameraFov', def: 35, choices: [
+     [30, 'Closest'], [35, 'Close (as in MU 0.97)'], [42, 'Medium'], [50, 'Far']] },
+   { label: 'Shine on metal and jewels', section: 'Window', key: 'ItemShine', def: 1, touchLow: 0, choices: [
+@@ -357,7 +358,7 @@ const OPTIONS = [
+   { label: 'Calidad de texturas', section: 'Window', key: 'TextureQuality', def: 2, min: 1, touchLow: 1, look: true, choices: [
+     [1, 'Mipmaps'], [2, 'Mipmaps + bicúbico']] },
+   { label: 'Texturas HD', section: 'Window', key: 'HDTextures', def: 0, check: true },
+-  { label: 'Antialiasing', section: 'Window', key: 'Antialiasing', def: 2, touchLow: 1, look: true, choices: [
++  { label: 'Antialiasing', section: 'Window', key: 'Antialiasing', def: 2, touch: 1, touchLow: 1, look: true, touchLook: true, choices: [
+     [0, 'No'], [1, 'FXAA'], [2, 'MSAA 4x'], [3, 'MSAA 4x + FXAA']] },
+   { label: 'Sombras', section: 'Window', key: 'Shadows', def: 2, touchLow: 0, look: true, choices: [
+     [0, 'No'], [1, '1'], [2, '2']] },
+@@ -425,9 +426,12 @@ function storageSet(key, value) { try { localStorage.setItem(key, value); } catc
+ // Options marked "look" take our new defaults once, over what an earlier version
+ // saved; after that the player's own choice stays.
+ const LOOK = '13';
++// The same for phones alone ("touchLook"): MSAA was their default, and it is what a phone's GPU pays most for.
++const TOUCH_LOOK = '1';
+ 
+ function buildMenu(configText) {
+   const newLook = storageGet('mu-look') !== LOOK;
++  const newTouchLook = isTouchClient() && storageGet('mu-touch-look') !== TOUCH_LOOK;
+   const box = document.getElementById('options');
+   box.textContent = '';
+   for (const option of OPTIONS) {
+@@ -450,7 +454,7 @@ function buildMenu(configText) {
+     let def = option.def;
+     if (isTouchClient() && option.touch !== undefined) def = option.touch;
+     if (isLowEndTouch() && option.touchLow !== undefined) def = option.touchLow;
+-    let value = saved === null || saved === '' || isNaN(Number(saved)) || Number(saved) < option.min || (option.look && newLook) ? def : Number(saved);
++    let value = saved === null || saved === '' || isNaN(Number(saved)) || Number(saved) < option.min || (option.look && newLook) || (option.touchLook && newTouchLook) ? def : Number(saved);
+     const row = document.createElement('label'); row.className = 'row';
+     const name = document.createElement('span'); name.textContent = option.label; row.appendChild(name);
+     let input;
+@@ -473,13 +477,22 @@ function buildMenu(configText) {
+ 
+ function readMenu(configText) {
+   storageSet('mu-look', LOOK);
++  if (isTouchClient()) storageSet('mu-touch-look', TOUCH_LOOK);
++  let changed = false;
+   for (const option of OPTIONS) {
+     if (!option.input) continue;
+     const value = option.text ? option.input.value.trim()
+                 : option.check ? (option.input.checked ? 1 : 0) : Number(option.input.value);
++    if (option.local ? option.local === 'mu-auto-graphics' && storageGet(option.local) !== String(value)
++                     : option.section === 'Window' && iniGet(configText, option.section, option.key) !== String(value)) changed = true;
+     if (option.local) storageSet(option.local, String(value));
+     else configText = iniSet(configText, option.section, option.key, value);
+   }
++  // Automatic graphics (WebPage.cpp, Govern): how far it went is kept for three days, or until the player changes something.
++  const [level, since] = (storageGet('mu-auto-level') || '').split(':').map(Number);
++  Module.muAutoLevel = storageGet('mu-auto-graphics') !== '1' ? -1
++                     : !changed && level > 0 && Date.now() - since < 3 * 86400000 ? level : 0;
++  if (changed) storageSet('mu-auto-level', '');
+   return configText;
+ }
+ 
+diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
+index 3279637..6f5fb0a 100644
+--- a/client/src/render/Gfx.cpp
++++ b/client/src/render/Gfx.cpp
+@@ -268,7 +268,7 @@ void Water(float level, float time, const float sun[3], float backdropY) {
+     BufferedDraw::Flush();
+     // [0..7] parámetros, [8] cantidad de luces, [12..] las luces.
+     // [9] cantidad de barcos, [12 + 64..] los barcos.
+-    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 12] = {level, time, sun[0], sun[1], sun[2], backdropY, 0.0f, 0.0f, (float)count, (float)ships};
++    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 16] = {level, time, sun[0], sun[1], sun[2], backdropY, 0.0f, 0.0f, (float)count, (float)ships};
+     for (int i = 0; i < count * 8; ++i) params[12 + i] = waterLights[i];
+     for (int i = 0; i < ships * 4; ++i) params[12 + MaxWaterLights * 8 + i] = waterShips[i];
+     GfxDevice::Water(params);
+@@ -325,7 +325,7 @@ void WorldWater(const unsigned char* mask, float time, const WaterLook& look, co
+         if (age >= 0.0f && age < 0.3f) worldLights[lights++] = worldLights[i];
+     }
+     worldLightCount = lights;
+-    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 12] = {0.0f, time, look.sun[0], look.sun[1], look.sun[2], 0.0f, 1.0f, 0.0f, (float)lights};
++    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 16] = {0.0f, time, look.sun[0], look.sun[1], look.sun[2], 0.0f, 1.0f, 0.0f, (float)lights};
+     for (int i = 0; i < lights; ++i) {
+         float* l = params + 12 + i * 8;
+         const WorldLight& w = worldLights[i];
+@@ -337,6 +337,7 @@ void WorldWater(const unsigned char* mask, float time, const WaterLook& look, co
+     tail[4] = look.sky[0]; tail[5] = look.sky[1]; tail[6] = look.sky[2]; tail[7] = look.waves;
+     // Centro de la simulación de ondas (el héroe).
+     tail[8] = focus[0]; tail[9] = focus[1];
++    std::memcpy(tail + 12, look.area, sizeof(look.area));
+     GfxDevice::Water(params);
+ }
+ namespace {
+diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
+index 47124af..550a8c0 100644
+--- a/client/src/render/Gfx.h
++++ b/client/src/render/Gfx.h
+@@ -168,6 +168,7 @@ struct WaterLook {
+     // vieja) con la orilla suave de B. WaterRedrawZones: sólo los tiles con el
+     // bit 8 de R. 0: va sobre el agua que pinta el mapa.
+     float redraw = 0.0f;
++    float area[4] = {-1.0f, -1.0f, 1.0f, 1.0f};   // part of the picture with water
+ };
+ // focus: el centro del área donde el agua simula ondas (el héroe).
+ void WorldWater(const unsigned char* mask, float time, const WaterLook& look, const float focus[2]);
+diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
+index f974149..ed7c65a 100644
+--- a/client/src/render/Render_Frame.cpp
++++ b/client/src/render/Render_Frame.cpp
+@@ -212,9 +212,11 @@
+ #include "render/WaterProfiles.h"
+ #include "render/LightingProfiles.h"
+ #include "render/Entity_RenderAll_3D.h"
++#include <algorithm>
+ #include <cmath>
+ #include <cstring>
+ #include "render/RenderProfile.h"
++#include "render/RenderState.h"
+ #include "render/BufferedDraw.h"
+ #include "platform/ITimer.h"
+ #include "assets/data/ContentCatalog.h"
+@@ -247,6 +249,54 @@ void Render_HotbarItems3D(void);
+ void Render_HudPass_4F6050(void);
+ void Render_HudPass_4EB070(void);
+ 
++// The water of the maps copies the frame and visits its pixels: only where the picture has water tiles.
++// look.area is that part of the picture (-1 to 1); false without any.
++static bool WaterInSight(const unsigned char* mask, Gfx::WaterLook& look)
++{
++    // The quad of the terrain is larger than the picture, so what is in it is projected too.
++    const float* m = RenderState::ModelViewProjection();
++    const auto [left, right] = std::minmax_element(FrustrumX, FrustrumX + 4);
++    const auto [top, bottom] = std::minmax_element(FrustrumY, FrustrumY + 4);
++    const int x0 = (std::max)((int)*left - 3, 0), x1 = (std::min)((int)*right + 3, 255);
++    const int y0 = (std::max)((int)*top - 3, 0), y1 = (std::min)((int)*bottom + 3, 255);
++    float area[4] = {1.0f, 1.0f, -1.0f, -1.0f};
++    for (int y = y0; y <= y1; ++y)
++        for (int x = x0; x <= x1; ++x) {
++            const unsigned char* tile = mask + (size_t)(y * 256 + x) * 4;
++            const bool blended = look.redraw > 0.5f && tile[2];
++            if (!tile[0] && !blended) continue;
++            // The tile, or the four around the vertex it is blended from; from the bed (carved up to 120) to the surface.
++            float level = -1.0e9f, bed = 1.0e9f;
++            for (int ty = (std::max)(y - (blended ? 1 : 0), 0); ty <= (std::min)(y + 1, 255); ++ty)
++                for (int tx = (std::max)(x - (blended ? 1 : 0), 0); tx <= (std::min)(x + 1, 255); ++tx) {
++                    level = (std::max)(level, (mask[(size_t)(ty * 256 + tx) * 4 + 1] - 20) * 2.0f);
++                    bed = (std::min)(bed, BackTerrainHeight[ty * 256 + tx]);
++                }
++            float box[4] = {1.0e9f, 1.0e9f, -1.0e9f, -1.0e9f};
++            int outside[4] = {};
++            bool behind = false;
++            for (int corner = 0; corner < 8; ++corner) {
++                const float px = (x + ((corner & 1) ? 1 : blended ? -1 : 0)) * 100.0f;
++                const float py = (y + ((corner & 2) ? 1 : blended ? -1 : 0)) * 100.0f;
++                const float pz = (corner & 4) ? level + 10.0f : bed - 130.0f;
++                const float cw = m[3] * px + m[7] * py + m[11] * pz + m[15];
++                const float cx = m[0] * px + m[4] * py + m[8] * pz + m[12];
++                const float cy = m[1] * px + m[5] * py + m[9] * pz + m[13];
++                outside[0] += cx < -cw; outside[1] += cx > cw; outside[2] += cy < -cw; outside[3] += cy > cw;
++                if (cw < 10.0f) { behind = true; continue; }
++                box[0] = (std::min)(box[0], cx / cw); box[1] = (std::min)(box[1], cy / cw);
++                box[2] = (std::max)(box[2], cx / cw); box[3] = (std::max)(box[3], cy / cw);
++            }
++            if (outside[0] == 8 || outside[1] == 8 || outside[2] == 8 || outside[3] == 8) continue;
++            if (behind) { box[0] = box[1] = -1.0f; box[2] = box[3] = 1.0f; }
++            area[0] = (std::min)(area[0], box[0]); area[1] = (std::min)(area[1], box[1]);
++            area[2] = (std::max)(area[2], box[2]); area[3] = (std::max)(area[3], box[3]);
++        }
++    if (area[0] >= area[2] || area[1] >= area[3]) return false;
++    for (int i = 0; i < 4; ++i) look.area[i] = std::clamp(area[i], -1.0f, 1.0f);
++    return true;
++}
++
+ unsigned int Game_RenderTick(void)
+ {
+     // IDA 0x525A00: if (!EnableMainRender) return 0; sin swap se mantiene el
+@@ -616,7 +666,7 @@ void Render_Scene3D(void)
+         if (WaterProfiles::Current(worldId, waterMask, look))
+         {
+             const float focus[2] = {Hero ? AsObject(Hero)->Position[0] : 0.0f, Hero ? AsObject(Hero)->Position[1] : 0.0f};
+-            Gfx::WorldWater(waterMask, (float)(std::fmod((double)WorldTime, 3600000.0) / 1000.0), look, focus);
++            Gfx::WorldWater(WaterInSight(waterMask, look) ? waterMask : nullptr, (float)(std::fmod((double)WorldTime, 3600000.0) / 1000.0), look, focus);
+         }
+     } else {
+         WaterProfiles::DisableCarve();
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index e99ca41..ade8886 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -41,21 +41,24 @@ struct Uniforms {
+     flags: vec4i,     // textured, texEnv, alphaFunction, fog
+     params: vec4f,    // alphaReference, fogStart, fogEnd, fogDensity
+     fogColor: vec4f,
+-    extra: vec4i,     // bicúbico, recibe sombra, recibe luz (iluminación mejorada), snow in percent
++    extra: vec4i,     // [3] = snow in percent
+ };
+ // Datos por dibujo en tablas: cada dibujo lleva su índice en instance_index
+ // (firstInstance) a drawTable, que da su fila de uniforms y de skin. El grupo 0
+ // se asocia una vez por pasada en lugar de una vez por dibujo.
+ @group(0) @binding(0) var<storage, read> uniformTable: array<Uniforms>;
+ @group(0) @binding(3) var<storage, read> drawTable: array<vec2u>;
+-var<private> u: Uniforms;
++var<private> row: u32;      // the row of this draw: only the fields in use are read, not all 256 bytes
+ @group(1) @binding(0) var tex: texture_2d<f32>;
+ @group(1) @binding(1) var smp: sampler;
+ // Sombras proyectadas: params = activa, intensidad, tamaño del texel, sesgo.
+ // Iluminación mejorada: lighting = luces, intensidad, luz base; fx =
+ // cáusticas, tiempo; lights = por luz posición + alcance, color.
+ struct Shadow { lightViewProj: mat4x4f, inverseView: mat4x4f, params: vec4f,
+-                lighting: vec4f, fx: vec4f, lights: array<vec4f, 128> };
++                lighting: vec4f, fx: vec4f, lights: array<vec4f, 128>,
++                // Which lights reach each cell of a 16x16 grid over the ground, a bit per light:
++                // x, y of its corner and cells per unit; two cells to a vector.
++                lightGrid: vec4f, lightCells: array<vec4u, 128> };
+ @group(2) @binding(0) var<uniform> shadow: Shadow;
+ @group(2) @binding(1) var shadowMap: texture_depth_2d;
+ @group(2) @binding(2) var shadowSampler: sampler_comparison;
+@@ -74,19 +77,19 @@ struct VertexOut {
+ };
+ // Posición en el mundo: la cámara de la escena deshace la vista del dibujo.
+ fn worldOf(position: vec4f) -> vec3f {
+-    return (shadow.inverseView * (u.modelView * position)).xyz;
++    return (shadow.inverseView * (uniformTable[row].modelView * position)).xyz;
+ }
+ @vertex fn vs(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv: vec4f, @builtin(instance_index) id: u32) -> VertexOut {
+     var out: VertexOut;
+-    let ids = drawTable[id]; u = uniformTable[ids.x]; out.slot = ids.x;
++    let ids = drawTable[id]; row = ids.x; out.slot = ids.x;
+     let position = vec4f(p, 1.0);
+-    var clip = u.mvp * position;
++    var clip = uniformTable[row].mvp * position;
+     // Las matrices son de OpenGL (z de -1 a 1); WebGPU usa z de 0 a 1.
+     clip.z = (clip.z + clip.w) * 0.5;
+     out.position = clip;
+     out.color = clamp(color, vec4f(0.0), vec4f(1.0));
+-    out.uv = u.textureMatrix * uv;
+-    out.fogDistance = abs((u.modelView * position).z);
++    out.uv = uniformTable[row].textureMatrix * uv;
++    out.fogDistance = abs((uniformTable[row].modelView * position).z);
+     out.world = worldOf(position);
+     out.normal = vec3f(0.0);
+     out.viewPosition = vec4f(0.0); out.viewNormal = vec3f(0.0); out.viewLight = vec4f(0.0);
+@@ -102,56 +105,56 @@ struct Skin {
+     pad2: vec4f, pad3: vec4f, pad4: vec4f, pad5: vec4f,   // fila de 256 bytes
+ };
+ @group(0) @binding(1) var<storage, read> skinTable: array<Skin>;
+-var<private> skin: Skin;
++var<private> skinRow: u32;
+ @group(0) @binding(2) var<storage, read> palette: array<vec4f>;
+ fn rotateBone(p: vec3f, b: i32) -> vec3f {
+-    let r = skin.paletteBase + b * 3;
++    let r = skinTable[skinRow].paletteBase + b * 3;
+     return vec3f(dot(palette[r].xyz, p), dot(palette[r + 1].xyz, p), dot(palette[r + 2].xyz, p));
+ }
+ // UV de las pasadas chrome/oil/obj (BMD__RenderMesh): lineal en la normal
+ // rotada por el hueso, la misma que usa la ruta CPU.
+ fn chromeUV(normal: vec4f) -> vec4f {
+     let n = rotateBone(normal.xyz, i32(normal.w));
+-    return vec4f(dot(skin.chromeU.xyz, n) + skin.chromeU.w, dot(skin.chromeV.xyz, n) + skin.chromeV.w, 0.0, 1.0);
++    return vec4f(dot(skinTable[skinRow].chromeU.xyz, n) + skinTable[skinRow].chromeU.w, dot(skinTable[skinRow].chromeV.xyz, n) + skinTable[skinRow].chromeV.w, 0.0, 1.0);
+ }
+ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
+-    let r = skin.paletteBase + b * 3;
+-    var p = rotateBone(p0, b) * skin.scales.x;
++    let r = skinTable[skinRow].paletteBase + b * 3;
++    var p = rotateBone(p0, b) * skinTable[skinRow].scales.x;
+     p = p + vec3f(palette[r].w, palette[r + 1].w, palette[r + 2].w);
+-    return p * skin.scales.y + skin.origin.xyz;
++    return p * skinTable[skinRow].scales.y + skinTable[skinRow].origin.xyz;
+ }
+ @vertex fn vs_skin(@location(0) p0: vec3f, @location(1) bone: f32, @location(2) normal: vec4f, @location(3) uv2: vec2f, @builtin(instance_index) id: u32) -> VertexOut {
+     var out: VertexOut;
+-    let ids = drawTable[id]; u = uniformTable[ids.x]; skin = skinTable[ids.y]; out.slot = ids.x;
++    let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
+     var p = skinPosition(p0, i32(bone));
+-    if ((skin.flags & 2u) != 0u) {
++    if ((skinTable[skinRow].flags & 2u) != 0u) {
+         // Sombra proyectada de BMD__RenderBodyShadow.
+-        let l = p - skin.shadowOrigin.xyz;
+-        p = vec3f(l.x + (l.x + 2000.0) * l.z / (l.z - 4000.0) + skin.shadowOrigin.x, l.y + skin.shadowOrigin.y, skin.shadowOrigin.z + 5.0);
++        let l = p - skinTable[skinRow].shadowOrigin.xyz;
++        p = vec3f(l.x + (l.x + 2000.0) * l.z / (l.z - 4000.0) + skinTable[skinRow].shadowOrigin.x, l.y + skinTable[skinRow].shadowOrigin.y, skinTable[skinRow].shadowOrigin.z + 5.0);
+     }
+     let position = vec4f(p, 1.0);
+-    var clip = u.mvp * position;
++    var clip = uniformTable[row].mvp * position;
+     clip.z = (clip.z + clip.w) * 0.5;
+     out.position = clip;
+-    var color = skin.color;
+-    if ((skin.flags & 1u) != 0u) {
++    var color = skinTable[skinRow].color;
++    if ((skinTable[skinRow].flags & 1u) != 0u) {
+         let n = rotateBone(normal.xyz, i32(normal.w));
+-        let light = max((skin.direction.y * n.y + skin.direction.x * n.x + skin.direction.z * n.z) * skin.coefficients.x + skin.coefficients.y, skin.coefficients.z);
+-        color = vec4f(light * skin.bodyLight.xyz, color.a);
++        let light = max((skinTable[skinRow].direction.y * n.y + skinTable[skinRow].direction.x * n.x + skinTable[skinRow].direction.z * n.z) * skinTable[skinRow].coefficients.x + skinTable[skinRow].coefficients.y, skinTable[skinRow].coefficients.z);
++        color = vec4f(light * skinTable[skinRow].bodyLight.xyz, color.a);
+     }
+-    var uv = skin.uv;
+-    if ((skin.flags & 4u) != 0u) { uv = vec4f(uv2, 0.0, 1.0); }
+-    if ((skin.flags & 8u) != 0u) { uv = chromeUV(normal); }
++    var uv = skinTable[skinRow].uv;
++    if ((skinTable[skinRow].flags & 4u) != 0u) { uv = vec4f(uv2, 0.0, 1.0); }
++    if ((skinTable[skinRow].flags & 8u) != 0u) { uv = chromeUV(normal); }
+     out.color = clamp(color, vec4f(0.0), vec4f(1.0));
+-    out.uv = u.textureMatrix * (uv + vec4f(skin.uvOffset.xy, 0.0, 0.0));
+-    out.fogDistance = abs((u.modelView * position).z);
++    out.uv = uniformTable[row].textureMatrix * (uv + vec4f(skinTable[skinRow].uvOffset.xy, 0.0, 0.0));
++    out.fogDistance = abs((uniformTable[row].modelView * position).z);
+     out.world = worldOf(position);
+-    let viewNormal = u.modelView * vec4f(rotateBone(normal.xyz, i32(normal.w)), 0.0);
++    let viewNormal = uniformTable[row].modelView * vec4f(rotateBone(normal.xyz, i32(normal.w)), 0.0);
+     out.normal = (shadow.inverseView * viewNormal).xyz;
+-    let glow = max(skin.bodyLight.x, max(skin.bodyLight.y, skin.bodyLight.z));
+-    out.viewPosition = vec4f((u.modelView * position).xyz, skin.shine * clamp(glow, 0.0, 1.0));
++    let glow = max(skinTable[skinRow].bodyLight.x, max(skinTable[skinRow].bodyLight.y, skinTable[skinRow].bodyLight.z));
++    out.viewPosition = vec4f((uniformTable[row].modelView * position).xyz, skinTable[skinRow].shine * clamp(glow, 0.0, 1.0));
+     out.viewNormal = viewNormal.xyz;
+-    out.viewLight = vec4f((u.modelView * vec4f(skin.direction.xyz, 0.0)).xyz, skin.relief);
++    out.viewLight = vec4f((uniformTable[row].modelView * vec4f(skinTable[skinRow].direction.xyz, 0.0)).xyz, skinTable[skinRow].relief);
+     return out;
+ }
+ // Pase de sombras: los mismos dibujos vistos desde la luz, sólo profundidad.
+@@ -163,77 +166,74 @@ struct CasterOut {
+ };
+ @vertex fn vs_caster(@location(0) p: vec3f, @location(1) color: vec4f, @location(2) uv: vec4f, @builtin(instance_index) id: u32) -> CasterOut {
+     var out: CasterOut;
+-    let ids = drawTable[id]; u = uniformTable[ids.x]; out.slot = ids.x;
++    let ids = drawTable[id]; row = ids.x; out.slot = ids.x;
+     out.position = shadow.lightViewProj * vec4f(worldOf(vec4f(p, 1.0)), 1.0);
+     out.color = clamp(color, vec4f(0.0), vec4f(1.0));
+-    out.uv = u.textureMatrix * uv;
++    out.uv = uniformTable[row].textureMatrix * uv;
+     return out;
+ }
+ @vertex fn vs_skin_caster(@location(0) p0: vec3f, @location(1) bone: f32, @location(2) normal: vec4f, @location(3) uv2: vec2f, @builtin(instance_index) id: u32) -> CasterOut {
+     var out: CasterOut;
+-    let ids = drawTable[id]; u = uniformTable[ids.x]; skin = skinTable[ids.y]; out.slot = ids.x;
++    let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
+     let p = skinPosition(p0, i32(bone));
+     out.position = shadow.lightViewProj * vec4f(worldOf(vec4f(p, 1.0)), 1.0);
+-    out.color = clamp(skin.color, vec4f(0.0), vec4f(1.0));
+-    var uvs = skin.uv;
+-    if ((skin.flags & 4u) != 0u) { uvs = vec4f(uv2, 0.0, 1.0); }
+-    if ((skin.flags & 8u) != 0u) { uvs = chromeUV(normal); }
+-    out.uv = u.textureMatrix * (uvs + vec4f(skin.uvOffset.xy, 0.0, 0.0));
++    out.color = clamp(skinTable[skinRow].color, vec4f(0.0), vec4f(1.0));
++    var uvs = skinTable[skinRow].uv;
++    if ((skinTable[skinRow].flags & 4u) != 0u) { uvs = vec4f(uv2, 0.0, 1.0); }
++    if ((skinTable[skinRow].flags & 8u) != 0u) { uvs = chromeUV(normal); }
++    out.uv = uniformTable[row].textureMatrix * (uvs + vec4f(skinTable[skinRow].uvOffset.xy, 0.0, 0.0));
+     return out;
+ }
+ // No proyecta lo que se dibuja semitransparente por su color (un techo que
+ // se desvanece al entrar a un edificio, un objeto que aparece) ni lo
+ // transparente de la textura (hojas, rejas).
+ @fragment fn fs_caster(in: CasterOut) {
+-    u = uniformTable[in.slot];
++    row = in.slot;
+     let t = textureSample(tex, smp, in.uv.xy / in.uv.w);
+     if (in.color.a < 0.99) { discard; }
+-    if (u.flags.x != 0 && t.a < 0.25) { discard; }
++    if (uniformTable[row].flags.x != 0 && t.a < 0.25) { discard; }
+ }
+ // Fracción iluminada (PCF 3x3), con borde suave al final del mapa.
+ fn shadowFactor(world: vec3f) -> f32 {
+     let lp = shadow.lightViewProj * vec4f(world, 1.0);
+     let uv = vec2f(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+     if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || lp.z > 1.0) { return 1.0; }
+-    var lit = 0.0;
+-    for (var y = -1; y <= 1; y++) {
+-        for (var x = -1; x <= 1; x++) {
+-            lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * shadow.params.z, lp.z - shadow.params.w);
+-        }
+-    }
+-    lit = lit / 9.0;
++    // The 3x3 taps, each between 4 texels, weigh a row of texels as (1-f, 1, 1, f):
++    // 4 taps placed between the right texels give the same sum.
++    let st = uv / shadow.params.z - 0.5;
++    let f = fract(st);
++    let wa = 2.0 - f;
++    let wb = 1.0 + f;
++    let pa = (floor(st) - 0.5 + 1.0 / wa) * shadow.params.z;
++    let pb = (floor(st) + 1.5 + f / wb) * shadow.params.z;
++    let depth = lp.z - shadow.params.w;
++    let lit = (textureSampleCompareLevel(shadowMap, shadowSampler, pa, depth) * wa.x * wa.y +
++               textureSampleCompareLevel(shadowMap, shadowSampler, vec2f(pb.x, pa.y), depth) * wb.x * wa.y +
++               textureSampleCompareLevel(shadowMap, shadowSampler, vec2f(pa.x, pb.y), depth) * wa.x * wb.y +
++               textureSampleCompareLevel(shadowMap, shadowSampler, pb, depth) * wb.x * wb.y) / 9.0;
+     let edge = smoothstep(0.0, 0.1, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
+     return mix(1.0, mix(1.0 - shadow.params.y, 1.0, lit), edge);
+ }
+-// Catmull-Rom con los 16 texels del nivel 0 (textureLoad: el 0.97k usa casi
+-// siempre filtro nearest, así que el sampler no sirve para interpolar).
+-fn wrapTexel(c: i32, size: i32, repeat: bool) -> i32 {
+-    if (repeat) { return ((c % size) + size) % size; }
+-    return clamp(c, 0, size - 1);
+-}
+-fn cubicWeights(f: f32) -> vec4f {
+-    return vec4f(f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f),
+-                 f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
+-}
++// Catmull-Rom over 16 texels of level 0 in 9 taps: the sampler of what is drawn in
++// 3D is always linear and wraps by itself (TextureGroup).
+ fn catmullRom(uv: vec2f, size: vec2f) -> vec4f {
+-    let isize = vec2i(size);
+     let p = uv * size - 0.5;
+     let i = floor(p);
+     let f = p - i;
+-    let wx = cubicWeights(f.x);
+-    let wy = cubicWeights(f.y);
+-    let repeatS = (u.extra.x & 2) != 0;
+-    let repeatT = (u.extra.x & 4) != 0;
+-    var r = vec4f(0.0);
+-    for (var y = 0; y < 4; y++) {
+-        let ty = wrapTexel(i32(i.y) + y - 1, isize.y, repeatT);
+-        var row = vec4f(0.0);
+-        for (var x = 0; x < 4; x++) {
+-            let tx = wrapTexel(i32(i.x) + x - 1, isize.x, repeatS);
+-            row += textureLoad(tex, vec2i(tx, ty), 0) * wx[x];
+-        }
+-        r += row * wy[y];
+-    }
++    let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
++    let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
++    let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
++    let w3 = f * f * (-0.5 + 0.5 * f);
++    let w = w1 + w2;
++    let a = (i - 0.5) / size;
++    let b = (i + 0.5 + w2 / w) / size;
++    let c = (i + 2.5) / size;
++    var r = (textureSampleLevel(tex, smp, vec2f(a.x, a.y), 0.0) * w0.x + textureSampleLevel(tex, smp, vec2f(b.x, a.y), 0.0) * w.x +
++             textureSampleLevel(tex, smp, vec2f(c.x, a.y), 0.0) * w3.x) * w0.y;
++    r += (textureSampleLevel(tex, smp, vec2f(a.x, b.y), 0.0) * w0.x + textureSampleLevel(tex, smp, vec2f(b.x, b.y), 0.0) * w.x +
++          textureSampleLevel(tex, smp, vec2f(c.x, b.y), 0.0) * w3.x) * w.y;
++    r += (textureSampleLevel(tex, smp, vec2f(a.x, c.y), 0.0) * w0.x + textureSampleLevel(tex, smp, vec2f(b.x, c.y), 0.0) * w.x +
++          textureSampleLevel(tex, smp, vec2f(c.x, c.y), 0.0) * w3.x) * w3.y;
+     return clamp(r, vec4f(0.0), vec4f(1.0));
+ }
+ // Cáusticas: el reflejo de la luz que pasa por las olas, sobre el fondo. El
+@@ -258,9 +258,18 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+     var n = normal;
+     if (dot(n, camera - world) < 0.0) { n = -n; }
+     var add = vec3f(0.0);
+-    let count = i32(shadow.lighting.x);
+-    for (var i = 0; i < count; i++) {
+-        let l = shadow.lights[i * 2];
++    let at = (world.xy - shadow.lightGrid.xy) * shadow.lightGrid.zw;
++    var near = vec2u(0u);
++    if (shadow.lighting.x > 0.5 && all(at >= vec2f(0.0)) && all(at < vec2f(16.0))) {
++        let cell = u32(at.y) * 16u + u32(at.x);
++        let pair = shadow.lightCells[cell >> 1u];
++        near = select(pair.xy, pair.zw, (cell & 1u) != 0u);
++    }
++    while ((near.x | near.y) != 0u) {
++        var i = firstTrailingBit(near.x);
++        if (near.x != 0u) { near.x &= near.x - 1u; }
++        else { i = 32u + firstTrailingBit(near.y); near.y &= near.y - 1u; }
++        let l = shadow.lights[i * 2u];
+         let d = l.xyz - world;
+         let r = l.w;
+         let dist2 = dot(d, d);
+@@ -269,7 +278,7 @@ fn sceneLight(c: vec3f, albedo: vec3f, world: vec3f, normal: vec3f) -> vec3f {
+         let falloff = (1.0 - x) * (1.0 - x);
+         // Luz envolvente: los lados que no miran a la luz no quedan negros.
+         let facing = dot(n, d * inverseSqrt(max(dist2, 1.0))) * 0.6 + 0.4;
+-        add += shadow.lights[i * 2 + 1].rgb * falloff * max(facing, 0.0);
++        add += shadow.lights[i * 2u + 1u].rgb * falloff * max(facing, 0.0);
+     }
+     // Tope suave: muchas luces juntas (una lluvia de flechas, un skill) no
+     // queman la imagen a blanco.
+@@ -301,31 +310,34 @@ fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover
+     return mix(c, snow, lies * faces * 0.94);
+ }
+ // Shine of metal and jewels, added over the original colors.
+-fn textureLevel(uv: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+-    return dot(textureSampleGrad(tex, smp, uv, dx, dy).rgb, vec3f(0.299, 0.587, 0.114));
++fn textureLevel(uv: vec2f, lod: f32) -> f32 {
++    return dot(textureSampleLevel(tex, smp, uv, lod).rgb, vec3f(0.299, 0.587, 0.114));
++}
++// How the brightness of the picture changes across this point, step texels to each side.
++fn pictureSlope(uv: vec2f, step: vec2f, lod: f32) -> vec2f {
++    return vec2f(textureLevel(uv + vec2f(step.x, 0.0), lod) - textureLevel(uv - vec2f(step.x, 0.0), lod),
++                 textureLevel(uv + vec2f(0.0, step.y), lod) - textureLevel(uv - vec2f(0.0, step.y), lod));
+ }
+ // The normal of the surface as its picture paints it: the light parts stand out, the dark lines are cut in.
+-fn carvedNormal(n: vec3f, depth: f32, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, step: vec2f) -> vec3f {
+-    let along = textureLevel(uv + vec2f(step.x, 0.0), uvDx, uvDy) - textureLevel(uv - vec2f(step.x, 0.0), uvDx, uvDy);
+-    let across = textureLevel(uv + vec2f(0.0, step.y), uvDx, uvDy) - textureLevel(uv - vec2f(0.0, step.y), uvDx, uvDy);
++fn carvedNormal(n: vec3f, depth: f32, dx: vec3f, dy: vec3f, uvDx: vec2f, uvDy: vec2f, slope: vec2f) -> vec3f {
+     let turn = sign(uvDx.x * uvDy.y - uvDx.y * uvDy.x);
+     let tu = (dx * uvDy.y - dy * uvDx.y) * turn;
+     let tv = (dy * uvDx.x - dx * uvDy.x) * turn;
+-    return normalize(n - depth * (along * tu * inverseSqrt(max(dot(tu, tu), 1e-20)) + across * tv * inverseSqrt(max(dot(tv, tv), 1e-20))));
++    return normalize(n - depth * (slope.x * tu * inverseSqrt(max(dot(tu, tu), 1e-20)) + slope.y * tv * inverseSqrt(max(dot(tv, tv), 1e-20))));
+ }
+ // How much lighter or darker the relief makes the surface; a flat place keeps its light.
+-fn modelRelief(in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, texel: vec2f) -> f32 {
++fn modelRelief(in: VertexOut, dx: vec3f, dy: vec3f, uvDx: vec2f, uvDy: vec2f, near: vec2f, wide: vec2f) -> f32 {
+     let v = normalize(-in.viewPosition.xyz);
+     var n = normalize(in.viewNormal);
+     if (dot(n, v) < 0.0) { n = -n; }
+     let side = select(vec3f(-0.4, 0.7, 0.6), in.viewLight.xyz, dot(in.viewLight.xyz, in.viewLight.xyz) > 0.01);
+     let l = normalize(normalize(side) + vec3f(0.0, 0.5, 0.0));
+-    let fine = carvedNormal(n, 1.6, dx, dy, uv, uvDx, uvDy, texel);
+-    let broad = carvedNormal(n, 1.2, dx, dy, uv, uvDx, uvDy, texel * 3.0);
++    let fine = carvedNormal(n, 1.6, dx, dy, uvDx, uvDy, near);
++    let broad = carvedNormal(n, 1.2, dx, dy, uvDx, uvDy, wide);
+     let bend = dot(fine + broad - 2.0 * n, l);
+     return clamp(1.0 + in.viewLight.w * bend, 0.6, 1.5);
+ }
+-fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, texel: vec2f) -> vec3f {
++fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uvDx: vec2f, uvDy: vec2f, near: vec2f) -> vec3f {
+     let v = normalize(-in.viewPosition.xyz);
+     // Items in the hand and in the inventory have no light of their own: from above, left.
+     let l = normalize(select(vec3f(-0.4, 0.7, 0.6), in.viewLight.xyz, dot(in.viewLight.xyz, in.viewLight.xyz) > 0.01));
+@@ -342,7 +354,7 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+     }
+     var n = normalize(in.viewNormal);
+     if (dot(n, v) < 0.0) { n = -n; }
+-    n = carvedNormal(n, 0.9, dx, dy, uv, uvDx, uvDy, texel);     // the painted edges and scales catch the light
++    n = carvedNormal(n, 0.9, dx, dy, uvDx, uvDy, near);     // the painted edges and scales catch the light
+     let glint = max(dot(n, normalize(l + v)), 0.0);
+     let r = reflect(-v, n);
+     let sky = smoothstep(0.0, 0.4, r.y) * (1.0 - 0.6 * smoothstep(0.5, 0.95, r.y));
+@@ -351,8 +363,16 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+     let tint = mix(albedo * 1.7, vec3f(1.0), 0.2 * metal);
+     return in.viewPosition.w * (metal * tint * (pow(glint, 10.0) * 0.5 + pow(glint, 60.0) * 1.3 + sky * 0.6 + rim * 0.4) - albedo * 0.1);
+ }
+-@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
+-    u = uniformTable[in.slot];
++// What this pipeline can need (Feature in the code below). The rest is left out when
++// the pipeline is made, so a pixel pays only for what its draw uses.
++override BICUBIC = true;
++override SHADOWS = true;
++override LIT = true;
++override SNOW = true;
++override SURFACE = true;   // relief or shine
++override FOG = true;
++struct Texel { t: vec4f, c: vec4f, faceNormal: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, viewDx: vec3f, viewDy: vec3f, step: vec2f, lod: f32 };
++fn texel(in: VertexOut) -> Texel {
+     // Normal de la superficie desde las derivadas (control uniforme: va antes de todo).
+     let faceNormal = cross(dpdx(in.world), dpdy(in.world));
+     // textureProj: divide por q. Se muestrea siempre (control uniforme).
+@@ -363,71 +383,89 @@ fn itemShine(albedo: vec3f, in: VertexOut, dx: vec3f, dy: vec3f, uv: vec2f, uvDx
+     // Texels por píxel en el eje mayor (como el LOD del hardware, no fwidth).
+     let st = uv * size;
+     let footprint = max(length(dpdx(st)), length(dpdy(st)));
+-    if (u.extra.x != 0 && footprint < 1.0) { t = catmullRom(uv, size); }
++    if (BICUBIC && footprint < 1.0) { t = catmullRom(uv, size); }
+     let uvDx = dpdx(uv);
+     let uvDy = dpdy(uv);
+     let viewDx = dpdx(in.viewPosition.xyz);
+     let viewDy = dpdy(in.viewPosition.xyz);
+     var c = in.color;
+-    if (u.flags.x != 0) {
+-        let env = u.flags.y;
++    if (uniformTable[row].flags.x != 0) {
++        let env = uniformTable[row].flags.y;
+         if (env == 1) { c = t; }
+         else if (env == 2) { c = vec4f(mix(in.color.rgb, t.rgb, t.a), in.color.a); }
+         else if (env == 4) { c = vec4f(in.color.rgb + t.rgb, in.color.a * t.a); }
+         else { c = t * in.color; }
+     }
+-    let f = u.flags.z;
+-    if (f != 0) {
+-        let a = c.a;
+-        let r = u.params.x;
+-        var passed = true;
+-        if (f == 1) { passed = false; }
+-        else if (f == 2) { passed = a < r; }
+-        else if (f == 3) { passed = a == r; }
+-        else if (f == 4) { passed = a <= r; }
+-        else if (f == 5) { passed = a > r; }
+-        else if (f == 6) { passed = a != r; }
+-        else if (f == 7) { passed = a >= r; }
+-        if (!passed) { discard; }
+-    }
+-    if (in.viewLight.w > 0.0) {
+-        let k = modelRelief(in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size);
++    return Texel(t, c, faceNormal, uv, uvDx, uvDy, viewDx, viewDy, max(footprint, 1.0) / size, log2(max(footprint, 1.0)));
++}
++fn shade(in: VertexOut, s: Texel) -> vec4f {
++    let t = s.t;
++    var c = s.c;
++    var near = vec2f(0.0);
++    if (SURFACE && (in.viewLight.w > 0.0 || in.viewPosition.w > 0.0)) { near = pictureSlope(s.uv, s.step, s.lod); }
++    if (SURFACE && in.viewLight.w > 0.0) {
++        let k = modelRelief(in, s.viewDx, s.viewDy, s.uvDx, s.uvDy, near, pictureSlope(s.uv, s.step * 3.0, s.lod));
+         // What is already light gets less of it: steel stays steel and does not turn white.
+         let bright = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
+         c = vec4f(c.rgb * select(k, 1.0 + (k - 1.0) * (1.0 - bright), k > 1.0), c.a);
+     }
+-    if (in.viewPosition.w != 0.0) { c = vec4f(c.rgb + itemShine(t.rgb, in, viewDx, viewDy, uv, uvDx, uvDy, max(footprint, 1.0) / size), c.a); }
+-    if (u.extra.w != 0) {
++    if (SURFACE && in.viewPosition.w != 0.0) { c = vec4f(c.rgb + itemShine(t.rgb, in, s.viewDx, s.viewDy, s.uvDx, s.uvDy, near), c.a); }
++    if (SNOW) {
+         var up = in.normal.z * inverseSqrt(max(dot(in.normal, in.normal), 1e-12));
+-        if (dot(in.normal, in.normal) < 1e-6) { up = abs(faceNormal.z) * inverseSqrt(max(dot(faceNormal, faceNormal), 1e-12)); }
+-        c = vec4f(snowCover(c.rgb, t.rgb, in.color.rgb, in.world, up, f32(u.extra.w) * 0.01), c.a);
++        if (dot(in.normal, in.normal) < 1e-6) { up = abs(s.faceNormal.z) * inverseSqrt(max(dot(s.faceNormal, s.faceNormal), 1e-12)); }
++        c = vec4f(snowCover(c.rgb, t.rgb, in.color.rgb, in.world, up, f32(uniformTable[row].extra.w) * 0.01), c.a);
+     }
+     // DESVIACION: sombras proyectadas (opción), antes de la niebla.
+-    if (u.extra.y != 0 && shadow.params.x > 0.5) {
++    if (SHADOWS && shadow.params.x > 0.5) {
+         c = vec4f(c.rgb * shadowFactor(in.world), c.a);
+     }
+     // DESVIACION: iluminación mejorada (luces por píxel, cáusticas).
+-    if (u.extra.z != 0 && (shadow.lighting.x > 0.5 || shadow.fx.x > 0.0 || shadow.lighting.z != 1.0)) {
++    if (LIT && (shadow.lighting.x > 0.5 || shadow.fx.x > 0.0 || shadow.lighting.z != 1.0)) {
+         var n = in.normal;
+-        if (dot(n, n) < 1e-6) { n = faceNormal; }
++        if (dot(n, n) < 1e-6) { n = s.faceNormal; }
+         n = n * inverseSqrt(max(dot(n, n), 1e-12));
+-        let albedo = select(c.rgb, t.rgb, u.flags.x != 0);
++        let albedo = select(c.rgb, t.rgb, uniformTable[row].flags.x != 0);
+         c = vec4f(sceneLight(c.rgb, albedo, in.world, n), c.a);
+     }
+-    let fog = u.flags.w;
+-    if (fog != 0) {
++    if (FOG) {
++        let fog = uniformTable[row].flags.w;
+         let d = in.fogDistance;
+         var k = 1.0;
+         if (fog == 1) {
+-            if (u.params.z == u.params.y) { k = select(0.0, 1.0, d <= u.params.z); }
+-            else { k = (u.params.z - d) / (u.params.z - u.params.y); }
++            if (uniformTable[row].params.z == uniformTable[row].params.y) { k = select(0.0, 1.0, d <= uniformTable[row].params.z); }
++            else { k = (uniformTable[row].params.z - d) / (uniformTable[row].params.z - uniformTable[row].params.y); }
+         }
+-        if (fog == 2) { k = exp(-u.params.w * d); }
+-        if (fog == 3) { let v = u.params.w * d; k = exp(-v * v); }
+-        c = vec4f(mix(u.fogColor.rgb, c.rgb, clamp(k, 0.0, 1.0)), c.a);
++        if (fog == 2) { k = exp(-uniformTable[row].params.w * d); }
++        if (fog == 3) { let v = uniformTable[row].params.w * d; k = exp(-v * v); }
++        c = vec4f(mix(uniformTable[row].fogColor.rgb, c.rgb, clamp(k, 0.0, 1.0)), c.a);
+     }
+     return c;
+ }
++// Without the alpha test there is no discard: the GPU drops hidden pixels before it draws them.
++@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
++    row = in.slot;
++    return shade(in, texel(in));
++}
++@fragment fn fs_alpha(in: VertexOut) -> @location(0) vec4f {
++    row = in.slot;
++    let s = texel(in);
++    let c = s.c;
++    let f = uniformTable[row].flags.z;
++    if (f != 0) {
++        let a = c.a;
++        let r = uniformTable[row].params.x;
++        var passed = true;
++        if (f == 1) { passed = false; }
++        else if (f == 2) { passed = a < r; }
++        else if (f == 3) { passed = a == r; }
++        else if (f == 4) { passed = a <= r; }
++        else if (f == 5) { passed = a > r; }
++        else if (f == 6) { passed = a != r; }
++        else if (f == 7) { passed = a >= r; }
++        if (!passed) { discard; }
++    }
++    return shade(in, s);
++}
+ )WGSL";
+ 
+ struct Uniforms {
+@@ -435,7 +473,7 @@ struct Uniforms {
+     int32_t flags[4];
+     float params[4];
+     float fogColor[4];
+-    int32_t extra[4];
++    int32_t extra[4];   // [3]: snow in percent; the rest are features of the pipeline
+ };
+ struct Skin {
+     int32_t paletteBase; uint32_t flags; float shine, relief;
+@@ -448,6 +486,8 @@ struct ShadowUniform {
+     float lighting[4]; // iluminación mejorada: luces, intensidad, luz base
+     float fx[4];       // cáusticas, tiempo
+     float lights[128][4];   // por luz: posición + alcance, color
++    float lightGrid[4];
++    uint32_t lightCells[256][2];
+ };
+ constexpr uint32_t ShadowSize = ShadowLight::Size;
+ constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
+@@ -479,15 +519,15 @@ struct TextureSlot {
+ // ── Grabación del cuadro ────────────────────────────────────────────────────
+ // Clase de vértice del pipeline, en los bits altos de PipelineKey::topology.
+ enum Kind : uint8_t { Immediate = 0, Resident = 1 };
++// What the fragment shader of a pipeline contains (the override constants of the shader).
++enum Feature : uint8_t { AlphaTest = 1, Bicubic = 2, Shadows = 4, Lit = 8, Snow = 16, Relief = 32, Fog = 64 };
+ struct PipelineKey {
+-    uint8_t topology = 0, blend = 0, src = 0, dst = 0, depthTest = 0, depthFunc = 0, depthWrite = 0, cull = 0;
++    uint8_t topology = 0, blend = 0, src = 0, dst = 0, depthTest = 0, depthFunc = 0, depthWrite = 0, cull = 0, features = 0;
+     uint64_t Value() const {
+-        uint64_t v = 0;
+-        std::memcpy(&v, this, sizeof(*this));
+-        return v;
++        return uint64_t(topology) | uint64_t(blend != 0) << 8 | uint64_t(depthTest != 0) << 9 | uint64_t(depthWrite != 0) << 10 |
++               uint64_t(cull != 0) << 11 | uint64_t(src) << 16 | uint64_t(dst) << 24 | uint64_t(depthFunc) << 32 | uint64_t(features) << 40;
+     }
+ };
+-static_assert(sizeof(PipelineKey) == 8, "PipelineKey ocupa 8 bytes");
+ struct Draw {
+     WGPURenderPipeline pipeline;
+     WGPUBindGroup textureGroup;
+@@ -678,10 +718,12 @@ struct State {
+     int simSourceCount = 0;
+     float simApplied[8][4] = {};   // lo que ya está desplazando agua
+     int simAppliedCount = 0;
++    float simCalm = -1.0f;         // since when nothing moves the water; -1 = never moved
+     // Máscara de agua del mapa: 256x256, un texel por vértice del terreno.
+     WGPUTexture waterMask = nullptr;
+     WGPUTextureView waterMaskView = nullptr;
+     int waterViewport[4]{};
++    float waterArea[4]{};          // part of the viewport with water, -1 to 1
+     WGPUShaderModule waterModule = nullptr;
+     WGPUBindGroupLayout waterLayout = nullptr;
+     WGPUPipelineLayout waterPipelineLayout = nullptr;
+@@ -768,7 +810,7 @@ WGPUSampler Sampler(const Sampling& s) {
+         // anisotropía, también para la nítida (la UI se dibuja a su tamaño).
+         d.minFilter = WGPUFilterMode_Linear;
+         d.mipmapFilter = WGPUMipmapFilterMode_Linear;
+-        if (Linear(s.magFilter)) d.maxAnisotropy = 16;
++        if (Linear(s.magFilter)) d.maxAnisotropy = 4;   // the camera looks down on the ground: more is not seen, but every pixel pays for it
+     } else {
+         // El cliente sube sólo el nivel 0: un filtro nítido no usa mipmaps.
+         d.lodMaxClamp = 0.0f;
+@@ -936,9 +978,19 @@ WGPURenderPipeline Pipeline(const PipelineKey& key) {
+     target.writeMask = WGPUColorWriteMask_All;
+     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+     fragment.module = g.module;
+-    fragment.entryPoint = View("fs");
++    fragment.entryPoint = View(key.features & AlphaTest ? "fs_alpha" : "fs");
+     fragment.targetCount = 1;
+     fragment.targets = &target;
++    static const struct { const char* name; uint8_t feature; } switches[] = {
++        {"BICUBIC", Bicubic}, {"SHADOWS", Shadows}, {"LIT", Lit}, {"SNOW", Snow}, {"SURFACE", Relief}, {"FOG", Fog}};
++    WGPUConstantEntry constants[6];
++    for (int i = 0; i < 6; ++i) {
++        constants[i] = WGPU_CONSTANT_ENTRY_INIT;
++        constants[i].key = View(switches[i].name);
++        constants[i].value = key.features & switches[i].feature ? 1.0 : 0.0;
++    }
++    fragment.constantCount = 6;
++    fragment.constants = constants;
+ 
+     // Sin depth test, OpenGL tampoco escribe profundidad.
+     WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+@@ -1011,9 +1063,8 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+     return pipeline;
+ }
+ 
+-// Uniforms del lote: se reutiliza el tramo anterior si no cambió nada.
+-uint32_t UniformOffset() {
+-    const uint64_t matrices = RenderState::MatrixRevision(), material = RenderState::MaterialRevision();
++// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent.
++int Receives() {
+     const auto& state = RenderState::Get();
+     const bool additive = state.caps[RenderState::CapIndex(Cap::Blend)] && state.blendDestination == Gfx::Factor::One;
+     const bool receiver = g.shadowScene && g.shadowFrame && state.caps[RenderState::CapIndex(Cap::DepthTest)] && !additive;
+@@ -1021,8 +1072,15 @@ uint32_t UniformOffset() {
+     // aditivo). Los efectos semitransparentes no: son quads que ya brillan
+     // solos, y con luz encima se les ve el borde del quad.
+     const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
+-    const int snow = g.shadowScene ? g.snowCover : 0;
+-    const int receives = (receiver ? 1 : 0) | (lit ? 2 : 0) | snow << 2;
++    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2;
++}
++// Bicúbico sólo en lo 3D (depth test).
++bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
++
++// Uniforms del lote: se reutiliza el tramo anterior si no cambió nada.
++uint32_t UniformOffset() {
++    const uint64_t matrices = RenderState::MatrixRevision(), material = RenderState::MaterialRevision();
++    const int receives = Receives();
+     if (!g.uniforms.empty() && matrices == g.matrixRevision && material == g.materialRevision &&
+         receives == g.lastReceiver) return g.lastUniform;
+     Uniforms u{};
+@@ -1036,12 +1094,7 @@ uint32_t UniformOffset() {
+     u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
+     u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
+     std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
+-    // Bicúbico sólo en lo 3D (depth test); bits 1 y 2: repetir en S y en T.
+-    const bool bicubic = Gfx::TextureBicubic() && s.caps[RenderState::CapIndex(Cap::DepthTest)];
+-    u.extra[0] = bicubic ? 1 | (s.textureRepeat[0] ? 2 : 0) | (s.textureRepeat[1] ? 4 : 0) : 0;
+-    u.extra[1] = receiver ? 1 : 0;
+-    u.extra[2] = lit ? 1 : 0;
+-    u.extra[3] = snow;
++    u.extra[3] = receives >> 2;
+     const uint32_t offset = uint32_t(g.uniforms.size());
+     g.uniforms.resize(g.uniforms.size() + UniformStride);
+     std::memcpy(&g.uniforms[offset], &u, sizeof(u));
+@@ -1059,6 +1112,10 @@ PipelineKey StateKey(uint8_t topology) {
+     key.depthFunc = uint8_t(s.depthFunction);
+     key.depthWrite = s.depthWrite;
+     key.cull = s.caps[RenderState::CapIndex(Cap::CullFace)];
++    const int receives = Receives();
++    key.features = uint8_t((s.caps[RenderState::CapIndex(Cap::AlphaTest)] && AlphaCode(s.alphaFunction) ? AlphaTest : 0) |
++                           (BicubicState() ? Bicubic : 0) | (receives & 1 ? Shadows : 0) | (receives & 2 ? Lit : 0) |
++                           (receives >> 2 ? Snow : 0) | (s.caps[RenderState::CapIndex(Cap::Fog)] ? Fog : 0));
+     return key;
+ }
+ // Proyecta sombra: dentro de la escena, opaco o con alpha test (escribe
+@@ -1414,7 +1471,8 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+ 
+     TextureSlot& slot = BoundSlot();
+     Draw draw{};
+-    const PipelineKey residentKey = StateKey(uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4)));
++    PipelineKey residentKey = StateKey(uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4)));
++    if (d.shine != 0.0f || d.relief > 0.0f) residentKey.features |= Relief;
+     draw.pipeline = Pipeline(residentKey);
+     draw.caster = Caster(residentKey) && !d.shadow;   // la sombra plana no proyecta
+     draw.overWater = OverWater(residentKey);
+@@ -2299,7 +2357,7 @@ fn q2c(xy: vec2f, t: f32) -> f32 {
+ R"WGSL(
+ fn worldWater(position: vec4f) -> vec4f {
+     let d = textureLoad(depth, vec2i(position.xy), 0);
+-    if (d >= 1.0) { discard; }
++    if (d >= 1.0) { discard; return vec4f(0.0); }
+     let ground = worldAt(position, d);
+     let cam = u.camera.xyz;
+     let t = u.params.y;
+@@ -2312,6 +2370,9 @@ fn worldWater(position: vec4f) -> vec4f {
+     // Redibujada: se compara en la vertical del píxel. La superficie sigue la
+     // pendiente y el ajuste por el rayo la pasaba por debajo del suelo.
+     let bits = tileBits(ground.xy);
++    // Most of the picture is dry land: the coverage below would be 0 there.
++    if (bits == 0u && (u.tint.w <= 0.5 ||
++        textureSampleLevel(waterMask, linearSampler, (ground.xy / 100.0 + 0.5) / 256.0, 0.0).b <= 0.12)) { discard; return vec4f(0.0); }
+     let smallZone = (bits & 8u) != 0u;
+     let redrawn = u.tint.w > 0.5 || smallZone;
+     var level = levelAt(ground.xy);
+@@ -2372,7 +2433,7 @@ fn worldWater(position: vec4f) -> vec4f {
+     // lo que queda por encima del agua (barrancas, murallas, el puente) es lo
+     // que es. Los tiles de agua que el mapa pinta en seco los cambia de
+     // textura el terreno (WaterProfiles::WallTexture).
+-    if (coverage < 0.01) { discard; }
++    if (coverage < 0.01) { discard; return vec4f(0.0); }
+     let dir = ray;
+     let dist = length(p - cam);
+     // Las ondas largas son ocho sumas de senos: de lejos, cuando se apagan las
+@@ -2796,6 +2857,15 @@ void EncodeWaves(WGPUCommandEncoder encoder, float time) {
+     bool clear = ox != g.simOrigin[0] || oy != g.simOrigin[1];
+     g.simOrigin[0] = ox; g.simOrigin[1] = oy;
+     int steps = 0;
++    // Nothing in the water, and what was there has had time to fade: still water needs no simulation.
++    constexpr float Fade = 20.0f;
++    if (g.simSourceCount > 0 || g.simAppliedCount > 0) g.simCalm = time;
++    if (clear && !g.simSourceCount) g.simCalm = -1.0f;
++    if (g.simCalm < 0.0f || time < g.simCalm || time - g.simCalm > Fade) {
++        g.simCalm = -1.0f;
++        g.simTime = -1.0f;   // starts still the next time
++        return;
++    }
+     if (g.simTime < 0.0f || time < g.simTime || clear) { g.simTime = time; steps = 1; clear = true; }
+     else { steps = int((time - g.simTime) * 60.0f); g.simTime += steps / 60.0f; }
+     if (steps > 4) { steps = 4; g.simTime = time; }
+@@ -3011,6 +3081,14 @@ void EncodeWater(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
+     rp.colorAttachments = &color;
+     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+     wgpuRenderPassEncoderSetViewport(pass, x, y, w, h, 0, 1);
++    if (g.water.params[3] > 0.5f) {
++        const float left = std::max(x, v[0] + (g.waterArea[0] * 0.5f + 0.5f) * v[2] - 2.0f);
++        const float right = std::min(x + w, v[0] + (g.waterArea[2] * 0.5f + 0.5f) * v[2] + 2.0f);
++        const float upper = std::max(y, top + (0.5f - g.waterArea[3] * 0.5f) * v[3] - 2.0f);
++        const float lower = std::min(y + h, top + (0.5f - g.waterArea[1] * 0.5f) * v[3] + 2.0f);
++        wgpuRenderPassEncoderSetScissorRect(pass, uint32_t(left), uint32_t(upper), uint32_t(std::max(0.0f, right - left)),
++                                            uint32_t(std::max(0.0f, lower - upper)));
++    }
+     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
+     wgpuRenderPassEncoderSetPipeline(pass, g.waterPipeline);
+     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+@@ -3111,7 +3189,7 @@ void RemapStaging(Staging& staging) {
+ 
+ // Codifica y envía lo grabado hasta ahora sobre la textura del cuadro. La
+ // grabación sigue después sobre la misma textura (lo usa la captura).
+-void EncodePasses() {
++void EncodePasses(bool last) {
+     if (g.passes.empty() || !BeginFrame()) { ResetFrame(); ReleaseRetired(); return; }
+     const unsigned width = Width(), height = Height();
+     EnsureDepth(width, height);
+@@ -3181,18 +3259,20 @@ void EncodePasses() {
+     if (staging) { staging->mapped = nullptr; wgpuBufferUnmap(staging->buffer); }
+     if (g.shadowFrame && g.uniformGroup) EncodeShadows(encoder);
+     for (const auto& pass : g.passes) {
++        // The end of the frame: a phone then need not write the depth and the samples to memory.
++        const bool final = last && &pass == &g.passes.back();
+         if (pass.atmosphere) EncodeAtmosphere(encoder, width, height);
+         if (pass.water) EncodeWater(encoder, width, height);
+         if (pass.Post()) EncodePost(encoder, pass, width, height);
+         WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+         ColorTarget(color);
+         color.loadOp = pass.clearColor ? WGPULoadOp_Clear : WGPULoadOp_Load;
+-        color.storeOp = WGPUStoreOp_Store;
++        color.storeOp = final && color.resolveTarget ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
+         color.clearValue = {pass.color[0], pass.color[1], pass.color[2], pass.color[3]};
+         WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+         depth.view = g.depthView;
+         depth.depthLoadOp = pass.clearDepth ? WGPULoadOp_Clear : WGPULoadOp_Load;
+-        depth.depthStoreOp = WGPUStoreOp_Store;
++        depth.depthStoreOp = final ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
+         depth.depthClearValue = 1.0f;
+         WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+         rp.colorAttachmentCount = 1;
+@@ -3266,7 +3346,7 @@ void EncodePasses() {
+ // Envía el cuadro grabado y presenta. Lo llama CWindow::Present.
+ void SubmitFrame() {
+     if (!g.ready) return;
+-    EncodePasses();
++    EncodePasses(true);
+     if (FrameView()) Present();
+ }
+ 
+@@ -3276,7 +3356,7 @@ void ReadPixels(int x, int y, int width, int height, void* out) {
+     auto* dst = static_cast<uint8_t*>(out);
+     std::memset(dst, 0, size_t(width) * size_t(height) * 3);
+     if (!g.ready) return;
+-    EncodePasses();
++    EncodePasses(false);
+     if (!BeginFrame()) return;
+     const int surfaceW = int(Width()), surfaceH = int(Height());
+     const int x0 = std::max(0, x), x1 = std::min(surfaceW, x + width);
+@@ -3435,6 +3515,7 @@ void Water(const float* params) {
+     std::memcpy(g.water.tint, params + 12 + 128 + 16, 8 * sizeof(float));
+     g.simFocus[0] = params[12 + 128 + 16 + 8];
+     g.simFocus[1] = params[12 + 128 + 16 + 9];
++    std::memcpy(g.waterArea, params + 12 + 128 + 16 + 12, sizeof(g.waterArea));
+     // Lo que está en el agua (luces con w = 2): hondura en color.r, radio en color.g.
+     g.simSourceCount = 0;
+     for (int i = 0; i < 16 && i < int(params[8]) && g.simSourceCount < 8; ++i) {
+@@ -3471,6 +3552,29 @@ void Lighting(const float* params) {
+     g.shadow.fx[0] = params[4];
+     g.shadow.fx[1] = params[5];
+     std::memcpy(g.shadow.lights, params + 12, size_t(count) * 8 * sizeof(float));
++    // The grid spans what the lights reach; a cell lists the lights whose circle touches it.
++    float low[2] = {1.0e9f, 1.0e9f}, high[2] = {-1.0e9f, -1.0e9f};
++    for (int i = 0; i < count; ++i)
++        for (int a = 0; a < 2; ++a) {
++            const float* l = g.shadow.lights[i * 2];
++            low[a] = std::min(low[a], l[a] - l[3]); high[a] = std::max(high[a], l[a] + l[3]);
++        }
++    std::memset(g.shadow.lightCells, 0, sizeof(g.shadow.lightCells));
++    float cell[2] = {1.0f, 1.0f};
++    for (int a = 0; a < 2 && count > 0; ++a) {
++        cell[a] = std::max(high[a] - low[a], 1.0f) / 15.99f;
++        g.shadow.lightGrid[a] = low[a]; g.shadow.lightGrid[2 + a] = 1.0f / cell[a];
++    }
++    for (int i = 0; i < count; ++i) {
++        const float* l = g.shadow.lights[i * 2];
++        const float reach = l[3] + 1.0f;   // rounding at the edge of a cell
++        for (int y = 0; y < 16; ++y)
++            for (int x = 0; x < 16; ++x) {
++                const float x0 = low[0] + float(x) * cell[0], y0 = low[1] + float(y) * cell[1];
++                const float dx = l[0] - std::clamp(l[0], x0, x0 + cell[0]), dy = l[1] - std::clamp(l[1], y0, y0 + cell[1]);
++                if (dx * dx + dy * dy <= reach * reach) g.shadow.lightCells[y * 16 + x][i >> 5] |= 1u << (i & 31);
++            }
++    }
+     if (g.shadowFrame) {
+         g.shadow.params[1] *= params[8];
+         g.shadow.params[2] *= params[9];

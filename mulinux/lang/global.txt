@@ -1,0 +1,677 @@
+3|Tevi atvienoja no servera.|Соединение с сервером разорвано.
+11|Datu kļūda|Ошибка данных
+20|Tumšais burvis|Тёмный маг
+21|Tumšais bruņinieks|Тёмный рыцарь
+22|Elfa|Эльфийка
+23|Burvju gladiators|Маг-гладиатор
+24|Dvēseļu meistars|Мастер душ
+25|Asmens bruņinieks|Рыцарь клинка
+26|Mūza elfa|Эльфийка-муза
+36|Stadions|Стадион
+39|Velna laukums|Площадь Дьявола
+56|Asins pils|Кровавый замок
+40|Vienrocīga bojājums|Урон одной рукой
+41|Divroku bojājums|Урон двумя руками
+42|Maģijas bojājums|Магический урон
+43|Ļoti lēni|Очень медленно
+44|Lēni|Медленно
+45|Normāli|Нормально
+46|Ātri|Быстро
+47|Ļoti ātri|Очень быстро
+48|Ledus|Лёд
+49|Inde|Яд
+50|Zibens|Молния
+51|Uguns|Огонь
+60|Nevar valkāt: %s|Не для класса: %s
+61|Klase: %s|Класс: %s
+62|Pirkšanas cena: %s|Цена покупки: %s
+63|Pārdošanas cena: %s|Цена продажи: %s
+64|Uzbrukuma ātrums: %d|Скорость атаки: %d
+65|Aizsardzība: %d|Защита: %d
+66|Maģijas pretestība: %d|Сопротивление магии: %d
+67|Bloķēšana: %d|Шанс защиты: %d
+68|Kustības ātrums: %d|Скорость движения: %d
+69|Skaits: %d|Количество: %d
+70|Dzīvība: %d|Жизнь: %d
+71|Izturība: [%d/%d]|Прочность: [%d/%d]
+72|%s: pretestība %d|%s: сопротивление %d
+73|Vajag spēku: %d|Нужна сила: %d
+74|(trūkst %d)|(не хватает %d)
+75|Vajag veiklību: %d|Нужна ловкость: %d
+76|Vajag līmeni: %d|Нужен уровень: %d
+77|Vajag enerģiju: %d|Нужна энергия: %d
+78|Palielina kustības ātrumu|Увеличивает скорость движения
+79|Maģijas bojājums +%d%%|Магический урон +%d%%
+80|Aizsardzības prasme (mana: %d)|Навык «Защита» (мана: %d)
+81|Krītošā cirtiena prasme (mana: %d)|Навык «Рубящий удар» (мана: %d)
+82|Dūriena prasme (mana: %d)|Навык «Выпад» (мана: %d)
+83|Augšupcirtiena prasme (mana: %d)|Навык «Апперкот» (мана: %d)
+84|Ciklona prasme (mana: %d)|Навык «Циклон» (мана: %d)
+85|Cirtiena prasme (mana: %d)|Навык «Рассечение» (мана: %d)
+86|Trīskāršā šāviena prasme (mana: %d)|Навык «Тройной выстрел» (мана: %d)
+87|Veiksme (Jewel of Soul izdošanās +25%%)|Удача (успех Jewel of Soul +25%%)
+88|Papildu bojājums +%d|Доп. урон +%d
+89|Papildu maģijas bojājums +%d|Доп. магический урон +%d
+90|Papildu bloķēšana +%d|Доп. шанс защиты +%d
+91|Papildu aizsardzība +%d|Доп. защита +%d
+92|Automātiska dzīvības atjaunošana %d%%|Автовосстановление жизни %d%%
+93|Palielina peldēšanas ātrumu|Увеличивает скорость плавания
+94|Veiksme (kritiskais sitiens +%d%%)|Удача (критический удар +%d%%)
+95|Izturība: [%d]|Прочность: [%d]
+96|Lietojams tikai jājot|Только верхом
+98|Spēka cirtiena prasme (mana: %d)|Навык «Мощный удар» (мана: %d)
+101|Sirds|Сердце
+102|Dārgakmens|Камень
+103|Pārvēršanās gredzens|Кольцо превращения
+104|Haosa notikuma dāvanu karte|Подарок события Хаоса
+105|Svētās dzimšanas zvaigzne|Звезда Рождества
+106|Petarde|Петарда
+107|Mīlestības sirds|Сердце любви
+108|Mīlestības olīva|Олива любви
+109|Sudraba medaļa|Серебряная медаль
+110|Zelta medaļa|Золотая медаль
+111|Debesu lāde|Ларец небес
+112|Nomet to zemē,|Бросьте на землю,
+113|[Rena/Zen/Dārgakmens/Manta]|[Рена/Zen/Камень/Предмет]
+114|un dabūsi kaut ko no šī.|и получите что-то из этого.
+115|Kunduna lāde|Ларец Кундуна
+119|Atdod NPC, lai reģistrētu|Отдайте NPC для регистрации
+120|Taustiņi|Клавиши
+121|F1: palīdzība|F1: справка
+122|F2: čata logs|F2: окно чата
+123|F3: privātās ziņas|F3: личные сообщения
+124|F4: čata loga izmērs|F4: размер окна чата
+125|Enter: rakstīt čatā|Enter: писать в чат
+126|C: varonis|C: персонаж
+127|I,V: soma|I,V: инвентарь
+128|P: komanda|P: группа
+129|G: ģilde|G: гильдия
+130|Q: dzīvības dzira|Q: зелье жизни
+131|W: manas dzira|W: зелье маны
+132|E: pretinde|E: противоядие
+133|Shift: nekustēties no vietas|Shift: стоять на месте
+134|Ctrl+cipars: piešķirt prasmi|Ctrl+цифра: назначить навык
+135|Cipars: izvēlēties prasmi|Цифра: выбрать навык
+136|Alt: mantas uz zemes|Alt: предметы на земле
+137|Alt+manta: vispirms manta|Alt+предмет: сначала предмет
+138|Ctrl+varonis: PvP|Ctrl+персонаж: PvP
+139|Print: ekrānattēls|Print: снимок экрана
+140|Kā lietot čatu|Как пользоваться чатом
+141|Tab: privātās ziņas vārds|Tab: имя для личного сообщения
+142|Labais klikšķis uz ziņas: privāti|Правый клик по сообщению: лично
+143|Augšup/lejup: čata vēsture|Вверх/вниз: история чата
+144|PageUp/PageDown: ritināt|PageUp/PageDown: прокрутка
+145|~ <ziņa>: komandai|~ <текст>: группе
+146|@ <ziņa>: ģildei|@ <текст>: гильдии
+147|@> <ziņa>: ģildes paziņojums|@> <текст>: объявление гильдии
+148|# <ziņa>: ziņa redzama ilgāk|# <текст>: дольше на экране
+149|/trade (norādi uz spēlētāju): maiņa|/trade (на игрока): обмен
+150|/party (norādi uz spēlētāju): komanda|/party (на игрока): группа
+151|/guild (norādi uz spēlētāju): ģilde|/guild (на игрока): гильдия
+152|/war <ģilde>: pieteikt ģilžu karu|/war <гильдия>: объявить войну
+153|/<manta>: mantas apraksts|/<предмет>: описание предмета
+154|/move <karte>: pāriet uz citu karti|/move <карта>: перейти на карту
+155|/Filter Vārds1 Vārds2: tikai šie vārdi|/Filter Слово1 Слово2: только эти слова
+156|Kursors lejā -> čata loga pogas|Курсор вниз -> кнопки чата
+160|Mantas informācija|О предмете
+161|Līmenis|Уровень
+162|Boj.|Урон
+163|Maģija|Магия
+164|Aizs.|Защ.
+165|Blok.|Блок
+166|Spē|Сил
+167|Vei|Лов
+168|Ene|Эне
+169|Izt|Вын
+170|Maģijas bojājums: %d ~ %d|Магический урон: %d ~ %d
+171|Dziedēšana: %d|Лечение: %d
+172|Aizsardzība +%d|Защита +%d
+173|Uzbrukums +%d|Атака +%d
+174|Attālums: %d|Дальность: %d
+175|Mana: %d|Мана: %d
+176| +Prasme| +Навык
+177| +Opcija| +Опция
+178| +Veiksme| +Удача
+179|Tikai bruņinieku prasme|Навык только для рыцарей
+180|Ģilde|Гильдия
+181|Vai gribi kļūt par ģildes vadītāju?|Стать главой гильдии?
+182|Vārds|Имя
+183|Izvēlies krāsu|Выберите цвет
+184|un uzzīmē zīmi.|и нарисуйте знак.
+185|Raksti /guild tā|Напишите /guild перед
+186|ģildes vadītāja priekšā,|главой гильдии,
+187|kuram gribi pievienoties|в которую хотите вступить
+188|Izformēt|Распустить
+189|Iziet|Выйти
+190|Komanda|Группа
+191|Raksti /party to|Напишите /party перед
+192|spēlētāju priekšā,|игроками,
+193|ar kuriem gribi|с которыми хотите
+194|izveidot|создать
+195|komandu.|группу.
+196|Komandā jūs dalāt vairāk|В группе вы делите больше
+197|pieredzes pēc līmeņa.|опыта по уровню.
+198|Cena|Цена
+199|Brīvie punkti: %d / %d|Свободные очки: %d / %d
+200|Līmenis: %d / %d|Уровень: %d / %d
+201|Pieredze: %u / %u|Опыт: %u / %u
+202|Spēks: %d|Сила: %d
+203|Bojājums: %d ~ %d (%d)|Урон: %d ~ %d (%d)
+204|Bojājums: %d ~ %d|Урон: %d ~ %d
+205|Veiklība: %d|Ловкость: %d
+206|Aizsardzība (blok.): %d (%d +%d)|Защита (блок): %d (%d +%d)
+207|Aizsardzība: %d (+%d)|Защита: %d (+%d)
+208|Aizsardzība (blok.): %d (%d)|Защита (блок): %d (%d)
+209|Aizsardzība: %d|Защита: %d
+210|Izturība: %d|Стойкость: %d
+211|Dzīvība: %d / %d|Жизнь: %d / %d
+212|Enerģija: %d|Энергия: %d
+213|Mana: %d / %d|Мана: %d / %d
+214|Spars: %d / %d|Запас сил: %d / %d
+215|Maģijas bojājums: %d ~ %d (+%d)|Магический урон: %d ~ %d (+%d)
+216|Maģijas bojājums: %d ~ %d|Магический урон: %d ~ %d
+217|Punkti: %u|Очки: %u
+218|Paskaidrojums|Пояснение
+219|[Zen, ko var iemainīt pret Rena]|[Zen для обмена на Рену]
+220|Aizvērt ģildi (G)|Закрыть гильдию (G)
+221|Aizvērt komandu (P)|Закрыть группу (P)
+222|Aizvērt varoni (C)|Закрыть персонажа (C)
+223|Soma|Инвентарь
+225|Aizvērt (I,V)|Закрыть (I,V)
+226|Maiņa|Обмен
+227|Zen maiņa|Обмен Zen
+228|Labi|ОК
+229|Atcelt|Отмена
+230|Tirgotājs|Торговец
+231|Pirkt (B)|Купить (B)
+232|Pārdot (S)|Продать (S)
+233|Labot (R)|Починить (R)
+234|Noliktava|Хранилище
+235|Ielikt|Внести
+236|Izņemt|Забрать
+237|Salabot visu (A)|Починить всё (A)
+238|Remonta cena: %s|Цена ремонта: %s
+239|Salabot visu|Починить всё
+240|Atvērt|Открыть
+241|Aizvērt|Закрыть
+242|Noliktavas slēdzene|Замок хранилища
+243|Rena vācējs|Сборщик Рены
+244|Akmeņu vācējs|Сборщик камней
+245|Laimīgo skaitļu maiņa|Обмен счастливых чисел
+246|Laimīgie skaitļi|Счастливые числа
+247|Aizvērt|Закрыть
+250|Bultas papildinātas|Стрелы пополнены
+251|Bultas beigušās|Стрелы кончились
+252|Vispirms aizver noliktavu|Сначала закройте хранилище
+253|Lai tur pārietu, vajag vairāk par %d. līmeni|Нужен уровень выше %d
+255|Tu jau esi ģildē|Вы уже в гильдии
+257|Tu jau esi komandā|Вы уже в группе
+261|Uz Atlans nevar jāt ar Unicorn|В Atlans нельзя верхом на единороге
+262|Uz Atlans var iet tikai ar komandu.|В Atlans можно только в группе.
+263|Uz Icarus var tikai ar spārniem vai Dinorant|В Icarus только с крыльями или Dinorant
+266|Noliktavas maksa|Плата за хранилище
+267|Privātās ziņas ir izslēgtas.|Личные сообщения выключены.
+268|Privātās ziņas ir ieslēgtas.|Личные сообщения включены.
+269|Tik dārgu mantu nedrīkst izmest|Такой дорогой предмет бросать нельзя
+350|Tikai no %d. līmeņa.|Только с уровня %d.
+351|Bultas: %d (%d)|Стрелы: %d (%d)
+352|Arbaleta bultas: %d (%d)|Болты: %d (%d)
+353|Sargeņģelis|Ангел-хранитель
+356|Izsauktā monstra dzīvība|Жизнь призванного монстра
+357|Pieredze: %u / %u|Опыт: %u / %u
+358|Dzīvība: %d / %d|Жизнь: %d / %d
+359|Mana: %d / %d|Мана: %d / %d
+360|Spars: %d|Запас сил: %d
+361|Komanda (P)|Группа (P)
+362|Varonis (C)|Персонаж (C)
+363|Soma (I,V)|Инвентарь (I,V)
+364|Ģilde (G)|Гильдия (G)
+365|Uzmanību! Pirms maiņas|Внимание! Перед обменом
+366|pārbaudi spēlētāja līmeni|проверьте уровень игрока
+367|un mantas.|и предметы.
+368|Līmenis|Уровень
+369|Ap %d|Около %d
+370|Brīdinājums!|Внимание!
+371|Dažām mantām maiņas laikā|У некоторых предметов
+372|mainīts līmenis vai opcijas.|изменились уровень или опции.
+373|Pārbaudi, vai tā ir|Проверьте, тот ли это
+374|manta, ko gribi mainīt.|предмет, который вам нужен.
+375|Soma ir pilna.|Инвентарь полон.
+376|Vai izmantot augli?|Использовать фрукт?
+377|(%s) pievienoti %d punkti.|(%s) добавлено очков: %d.
+378|Punkti netika pievienoti.|Очки не добавлены.
+379|(%s) atņemti %d punkti.|(%s) отнято очков: %d.
+380|Spēle aizvērsies pēc %d sekundēm.|Игра закроется через %d сек.
+381|Iziet no spēles|Выйти из игры
+382|Izvēlēties serveri|Выбрать сервер
+383|Mainīt varoni|Сменить персонажа
+384|Atcelt|Отмена
+385|Iestatījumi|Настройки
+386|Automātisks uzbrukums|Автоматическая атака
+387|Skaņa privātai ziņai|Звук личного сообщения
+388|Aizvērt|Закрыть
+390|Vajag vairāk par 4 burtiem|Нужно больше 4 букв
+391|Simbolus lietot nevar.|Символы нельзя.
+392|Ir aizliegti|Есть запрещённые
+393|vārdi.|слова.
+394|Nederīgs vārds|Имя неверное
+395|vai tāds jau ir.|или уже занято.
+396|Vairāk varoņu izveidot nevar.|Больше персонажей создать нельзя.
+397|Lai dzēstu %s,|Чтобы удалить %s,
+398|ievadi savu personīgo kodu.|введите личный код.
+399|Tik augsta līmeņa varoni|Персонажа такого уровня
+400|dzēst nevar.|удалить нельзя.
+401|Nepareizs personīgais kods.|Неверный личный код.
+402|Savienojums ar serveri pārtraukts.|Соединение с сервером потеряно.
+403|Ievadi kontu.|Введите аккаунт.
+404|Ievadi paroli.|Введите пароль.
+405|Versijas nesakrīt.|Версии не совпадают.
+406|Lejupielādē jauno versiju.|Скачайте новую версию.
+407|Nepareiza parole.|Неверный пароль.
+408|Savienojuma kļūda.|Ошибка соединения.
+409|Savienojums aizvērts pēc 3 neveiksmīgiem mēģinājumiem.|Соединение закрыто после 3 неудачных попыток.
+410|Tavs abonements ir beidzies.|Ваша подписка закончилась.
+411|Tavs abonementa laiks ir beidzies.|Время подписки закончилось.
+412|Abonements šai IP ir beidzies.|Подписка для этого IP закончилась.
+413|Abonementa laiks šai IP ir beidzies.|Время для этого IP закончилось.
+414|Konts nav pareizs.|Неверный аккаунт.
+415|Konts jau ir pieslēgts|Аккаунт уже в игре
+416|Serveris ir pilns|Сервер переполнен
+417|Konts ir bloķēts.|Аккаунт заблокирован.
+419|grib ar tevi mainīties.|хочет обменяться с вами.
+420|Ievadi, cik ielikt.|Введите сумму для вклада.
+421|Ievadi, cik izņemt.|Введите сумму для снятия.
+422|Ievadi, cik mainīt.|Введите сумму для обмена.
+423|Nepietiek zen.|Не хватает zen.
+424|Tik daudz zen uzreiz nevar|Столько zen за раз нельзя
+425|Tevi aicina komandā.|Вас приглашают в группу.
+426|Uzzīmē ģildes zīmi.|Нарисуйте знак гильдии.
+427|Ja gribi iziet no ģildes,|Чтобы выйти из гильдии,
+428|ievadi personīgo kodu.|введите личный код.
+429|Kāds grib pievienoties tavai ģildei.|Кто-то хочет вступить в вашу гильдию.
+430|Ģilde %s izaicina tevi|Гильдия %s вызывает вас
+431|uz ģilžu karu.|на войну гильдий.
+432|uz kaujas futbolu.|на боевой футбол.
+433|Nav maksājumu datu.|Нет данных об оплате.
+434|Šis varonis ir bloķēts.|Персонаж заблокирован.
+435|Serveris ir no 15 gadu vecuma.|Сервер для лиц от 15 лет.
+436|Kontam mantas ir bloķētas.|Предметы аккаунта заблокированы.
+437|Pārbaudi mājaslapā.|Проверьте на сайте.
+438|Varoni, kas ir ģildē, dzēst nevar.|Персонажа в гильдии удалить нельзя.
+439|Šī varoņa mantas ir bloķētas.|Предметы персонажа заблокированы.
+440|Nepareiza parole|Неверный пароль
+441|Noliktava jau ir aizslēgta.|Хранилище уже закрыто на замок.
+442|Četri vienādi cipari neder,|Нельзя 4 одинаковые цифры.
+443|lai aizslēgtu noliktavu,|Чтобы закрыть хранилище,
+444|ievadi personīgo kodu.|введите личный код.
+445|Parole nav pareiza|Пароль неверный
+446|Šajā līmenī vairāk punktu pielikt nevar.|На этом уровне больше очков нельзя.
+447|: Piekrītu noteikumiem.|: Я согласен с условиями.
+448|Pāriet uz citu serveri?|Перейти на другой сервер?
+449|Vispirms izej no ģildes vai izformē to.|Сначала выйдите из гильдии или распустите её.
+450|Konts|Аккаунт
+451|Parole|Пароль
+452|Pieslēgties|Войти
+453|Iziet|Выход
+457|Pārvaldība|Управление
+459|%s: ekrānattēls saglabāts|%s: снимок сохранён
+460|[Serveris - %s]|[Сервер - %s]
+461|[Serveris - %s]|[Сервер - %s]
+470|Savienojas ar serveri.|Подключение к серверу.
+471|Lūdzu, uzgaidi.|Пожалуйста, подождите.
+472|Pārbauda kontu|Проверка аккаунта
+473|Lūdzu, uzgaidi.|Пожалуйста, подождите.
+474|Mantas nevar lietot, kamēr atvērta noliktava vai maiņa.|Нельзя использовать предметы при хранилище или обмене.
+475|Tu piedāvāji maiņu: %s.|Вы предложили обмен: %s.
+476|Tu uzaicināji komandā: %s.|Вы пригласили в группу: %s.
+477|Tu lūdzi uzņemt ģildē: %s.|Вы попросились в гильдию: %s.
+478|Maiņa pieejama no 6. līmeņa|Обмен доступен с 6 уровня
+479|Privātās ziņas pieejamas no 6. līmeņa|Личные сообщения с 6 уровня
+480|Neizšķirts!!!|Ничья!!!
+481|Tu esi pieslēdzies serverim.|Вы вошли на сервер.
+482|Tāda spēlētāja nav.|Такого игрока нет.
+483|[Ģildes paziņojums] %s|[Объявление гильдии] %s
+484|, sveicināts.|, добро пожаловать.
+485|no|из
+486|Iegūta pieredze: %u|Получено опыта: %u
+487|Varonis|Герой
+488|Parasts iedzīvotājs|Мирный житель
+489|Brīdinājums slepkavam|Предупреждение убийце
+490|1. pakāpes slepkava|Убийца 1 степени
+491|2. pakāpes slepkava|Убийца 2 степени
+492|Maiņa atcelta.|Обмен отменён.
+493|Pašlaik mainīties nevar.|Сейчас обмен невозможен.
+494|Šīs mantas mainīt nevar.|Эти предметы нельзя обменять.
+495|Maiņa atcelta, jo soma ir pilna.|Обмен отменён: инвентарь полон.
+496|Maiņas piedāvājums atcelts|Предложение обмена отменено
+497|Komandu izveidot neizdevās.|Группу создать не удалось.
+498|Tavs lūgums noraidīts.|Ваш запрос отклонён.
+499|Komanda ir pilna.|Группа заполнена.
+500|Spēlētājs ir izgājis no spēles.|Игрок вышел из игры.
+501|Spēlētājs jau ir citā komandā.|Игрок уже в другой группе.
+502|Tu izgāji no komandas.|Вы вышли из группы.
+503|Ģildes vadītājs tevi neuzņēma.|Глава гильдии отказал вам.
+504|Tu iestājies ģildē.|Вы вступили в гильдию.
+505|Ģilde ir pilna.|Гильдия заполнена.
+506|Spēlētājs ir izgājis no spēles.|Игрок вышел из игры.
+507|Spēlētājs nav ģildes vadītājs.|Игрок не глава гильдии.
+508|Var būt tikai vienā ģildē.|Можно быть только в одной гильдии.
+509|Ģildes vadītājs pašlaik ir aizņemts|Глава гильдии сейчас занят
+510|Ģildē var iestāties no 6. līmeņa.|В гильдию можно с 6 уровня.
+511|Nepareizs personīgais kods.|Неверный личный код.
+512|Tu izgāji no ģildes.|Вы вышли из гильдии.
+513|Ģildi var izformēt tikai vadītājs.|Распустить гильдию может только глава.
+514|Ģildi dzēst neizdevās|Не удалось удалить гильдию
+515|Ģilde ir izformēta|Гильдия распущена
+516|Tāda ģilde jau ir.|Такая гильдия уже есть.
+517|Ģildes vārdam vajag vismaz 2 zīmes.|В имени гильдии минимум 2 знака.
+518|Tu jau esi ģildē.|Вы уже в гильдии.
+519|Tādas ģildes nav.|Такой гильдии нет.
+520|Tu pieteici ģilžu karu.|Вы объявили войну гильдий.
+521|Otras ģildes vadītājs nav spēlē.|Глава той гильдии не в игре.
+522|Tādas ģildes nav.|Такой гильдии нет.
+523|Pašlaik karu pieteikt nevar.|Сейчас объявить войну нельзя.
+524|Karu var pieteikt tikai ģildes vadītājs.|Войну объявляет только глава.
+525|Tavu ģilžu kara piedāvājumu noraidīja.|Ваш вызов на войну отклонён.
+526|Sācies karš ar ģildi %s!|Началась война с гильдией %s!
+527|Tu zaudēji ģilžu karu!!!|Вы проиграли войну гильдий!!!
+528|Tu uzvarēji ģilžu karā!!!|Вы выиграли войну гильдий!!!
+529|Tu uzvarēji karā!!! (Otras ģildes vadītājs aizgāja)|Победа в войне!!! (Глава врага вышел)
+530|Tu zaudēji karu!!! (Tavas ģildes vadītājs aizgāja)|Поражение в войне!!! (Ваш глава вышел)
+531|Tu uzvarēji karā!!! (Otra ģilde izformēta)|Победа в войне!!! (Гильдия врага распущена)
+532|Tu zaudēji karu!!! (Tava ģilde izformēta)|Поражение в войне!!! (Ваша гильдия распущена)
+533|Sācies kaujas futbols ar ģildi %s!|Начался боевой футбол с гильдией %s!
+534|Ģildes %s vārti!!!|Гол гильдии %s!!!
+535|Līmeņu starpība ir par lielu.|Разница уровней слишком велика.
+536|Šī ir dārga manta!|Это дорогой предмет!
+537|Pārbaudi mantu.|Проверьте предмет.
+538|Vai tiešām pārdot?|Точно продать?
+539|Vai apvienot mantas?|Соединить предметы?
+540|Serveris 1|Сервер 1
+541|Serveris 2|Сервер 2
+542|Serveris 3|Сервер 3
+543|Serveris 4|Сервер 4
+544|Serveris 5|Сервер 5
+559|Tests|Тест
+560|Slēgts|Закрыт
+561|(Pilns)|(Полон)
+562|Pieslēgties|Войти
+563|Testa serveris ir tikai izmēģinājumam.|Тестовый сервер только для проверки.
+564|Dati tur var pazust.|Данные там могут пропасть.
+565|Pirmais serveris|Первый сервер
+566|bieži ir pilns,|часто переполнен,
+567|tāpēc iesakām citus.|советуем другие серверы.
+569|Jājot ar Uniria, pāriet nevar.|Верхом на Uniria перейти нельзя.
+571|Nomet zemē: var izkrist zen vai mantas|Бросьте на землю: выпадет zen или предмет
+572|Paaugstina mantas līmeni līdz 6|Повышает уровень предмета до 6
+573|Paaugstina mantas līmeni līdz 7,8,9|Повышает уровень предмета до 7,8,9
+574|Vajag Haosa mantu apvienošanai|Нужен для соединения предметов Хаоса
+575|Uzsūc 30%% bojājuma|Поглощает 30%% урона
+576|Uzbrukums un maģija +30%%|Атака и магия +30%%
+577|Bojājums +%d%%|Урон +%d%%
+578|Uzsūc %d%% bojājuma|Поглощает %d%% урона
+579|Palielina kustības ātrumu|Увеличивает скорость движения
+580|Apvienošanai nepietiek mantu.|Не хватает предметов для соединения.
+581|Vispirms sakārto somu.|Сначала освободите место в инвентаре.
+582|Prasmes bojājums: %d%%|Урон навыка: %d%%
+583|Haoss|Хаос
+584|Izdošanās: %d%%|Шанс успеха: %d%%
+585|Vajag zen: %s|Нужно zen: %s
+586|Apvienošanai vajag|Для соединения нужен
+587|Jewel of Chaos.|Jewel of Chaos.
+588|Atceries:|Помните:
+589|ja neizdosies,|при неудаче
+590|mantu līmenis samazināsies.|уровень предметов упадёт.
+591|Apvienot|Соединить
+592|Pirms iziešanas aizver Haosa logu.|Перед выходом закройте окно Хаоса.
+593|Pārliec mantas somā, tad aizver.|Верните предметы в инвентарь и закройте.
+594|Haosa apvienošana neizdevās|Соединение Хаоса не удалось
+595|Haosa apvienošana izdevās|Соединение Хаоса удалось
+596|Nepietiek zen apvienošanai|Не хватает zen для соединения
+597|Punkti: dienas beigušās|Очки: дни закончились
+598|Punkti beigušies|Очки закончились
+599|Tava IP nedrīkst pieslēgties|Вашему IP вход запрещён
+600|Mantām jābūt vienādā līmenī.|Уровни предметов должны совпадать.
+601|Šīs mantas apvienot nevar|Эти предметы соединить нельзя
+602|Haosa manta|Предмет Хаоса
+603|Velna ielūgums|Приглашение Дьявола
+604|Izveidot +10|Создать +10
+605|Izveidot +11|Создать +11
+606|Veidojot +10 vai +11,|При создании +10 или +11
+607|mantas var|предметы могут
+608|pazust.|пропасть.
+609|Saruna beigusies|Разговор окончен
+610|Ja neizdosies,|При неудаче
+611|mantas pazudīs.|предметы пропадут.
+612|Izveidot Dinorant|Создать Dinorant
+613|Izveidot augli|Создать фрукт
+614|Izveidot spārnus|Создать крылья
+615|Izveidot Neredzamības apmetni|Создать Плащ невидимости
+619|Vajag augļiem, kas palielina punktus.|Нужен для фруктов, дающих очки.
+620|Izcils|Отличный
+621|Palielina papildu opciju par vienu līmeni|Повышает доп. опцию на один уровень
+622|Maks. dzīvība +%d%%|Макс. жизнь +%d%%
+623|Maks. mana +%d%%|Макс. мана +%d%%
+624|Saņemtais bojājums -%d%%|Получаемый урон -%d%%
+625|Atstaro bojājumu +%d%%|Отражает урон +%d%%
+626|Bloķēšana +%d%%|Шанс защиты +%d%%
+627|Zen no monstriem +%d%%|Zen с монстров +%d%%
+628|Izcila sitiena iespēja +%d%%|Шанс отличного удара +%d%%
+629|Bojājums +līmenis/%d|Урон +уровень/%d
+630|Bojājums +%d%%|Урон +%d%%
+631|Maģijas bojājums +līmenis/%d|Магический урон +уровень/%d
+632|Maģijas bojājums +%d%%|Магический урон +%d%%
+633|Uzbrukuma (maģijas) ātrums +%d|Скорость атаки (магии) +%d
+634|Dzīvība par nogalinātu monstru +dzīvība/%d|Жизнь за монстра +жизнь/%d
+635|Mana par nogalinātu monstru +mana/%d|Мана за монстра +мана/%d
+636|Pieliek 1~3 punktus|Даёт 1~3 очка
+637|Vajag ielūgumam uz Velna laukumu|Нужен для приглашения на Площадь Дьявола
+638|Ar labo peles pogu|Правой кнопкой мыши
+639|var redzēt atlikušo laiku.|можно узнать время.
+640|Ieeja Velna laukumā (pēc %d s)|Вход на Площадь Дьявола (через %d с)
+641|Velna laukuma vārti aizvērsies pēc %d s|Врата Площади закроются через %d с
+642|Velna laukuma vārti veras ciet (vēl %d s)|Врата Площади закрываются (ещё %d с)
+643|Velna laukums ir atvērts.|Площадь Дьявола открыта.
+644|Velna laukumā varēs ieiet pēc %d min.|Вход на Площадь через %d мин.
+645|Laukums %d (%d - %d. līmenis)|Площадь %d (%d - %d уровень)
+646|Laukums %d (virs %d. līmeņa)|Площадь %d (выше %d уровня)
+647|Apsveicam!|Поздравляем!
+648|%s, tu pierādīji drosmi Velna laukumā.|%s, вы доказали смелость на Площади.
+649|Ielūgumam vajag vismaz 10. līmeni.|Для приглашения нужен 10 уровень.
+650|Runā, ka ap Noria klīst monstri. Domāju, ka tie ir tikai teikās. Kas gan tos atvedis šurp?|Говорят, вокруг Noria бродят монстры. Я думал, они лишь в легендах. Что их сюда привело?
+651|Ja gribi uzzināt par Velna laukumu, ej pie Charon Noria.|О Площади Дьявола спросите Charon в Noria.
+652|Velna laukumā karotāji pierāda drosmi. Nes Haosa goblinam Noria Velna aci, Velna atslēgu, Jewel of Chaos un zen, tad dabūsi ielūgumu.|На Площади Дьявола доказывают смелость. Принесите гоблину Хаоса в Noria Глаз и Ключ Дьявола, Jewel of Chaos и zen.
+653|Tu atnāci par agru. Pagaidi un nāc vēlreiz.|Вы пришли слишком рано. Подождите и вернитесь.
+654|Daži monstri nēsā Velna acis. Medī, cik vari, un, kad kādu atrodi, ej pie Charon Noria.|У некоторых монстров есть Глаз Дьявола. Охотьтесь, а найдя его, идите к Charon в Noria.
+655|Daudzi karotāji steidzas uz Velna laukumu pierādīt drosmi. Vai arī tu turp dodies?|Многие воины спешат на Площадь Дьявола. Вы тоже туда?
+656|Vai negribi pierādīt, ka esi drosmīgākais? Atrodi Velna aci un atslēgu, un būsi soli tuvāk.|Хотите доказать, что вы храбрее всех? Найдите Глаз и Ключ Дьявола.
+657|Pirms tūkstoš gadiem Velna acs un atslēga pazuda, bet nu tās atkal redzētas. Atrodi un nes Haosa goblinam Noria.|Глаз и Ключ Дьявола исчезли тысячи лет назад, но снова появились. Найдите и отнесите гоблину Хаоса в Noria.
+658|Arī tu meklē Velna aci? Tā atrodama gandrīz pie visiem monstriem. Lai tev veicas!|Тоже ищете Глаз Дьявола? Он есть почти у всех монстров. Удачи!
+659|Atnes man Velna aci, Velna atslēgu un Jewel of Chaos, tad dabūsi ielūgumu.|Принесите мне Глаз и Ключ Дьявола и Jewel of Chaos, и получите приглашение.
+660|Tu atnesi Velna dārgumus! Lai laime stāv tev klāt.|Вы принесли сокровища Дьявола! Пусть удача будет с вами.
+661|Velna laukuma vārti beidzot atkal ir vaļā. Vārtsargs Charon tevi ielaidīs.|Врата Площади Дьявола снова открыты. Страж Charon вас пропустит.
+662|Daudzi meklē Velna aci un atslēgu. Lai tiktu Velna laukumā, vajag abas.|Многие ищут Глаз и Ключ Дьявола. Для входа на Площадь нужны оба.
+670|Tev dota iespēja pierādīt drosmi.|Вам дан шанс доказать смелость.
+671|Velna laukumā vēl neviens nav bijis.|На Площади Дьявола ещё никто не был.
+672|Neviens cilvēks tur nav bijis.|Ни один человек там не был.
+673|Netici nekam, ko tur redzi.|Не верьте тому, что там увидите.
+674|Uzticies tikai savai drosmei un spēkam|Верьте лишь своей смелости и силе
+675|Tikai drosme un spēks tevi izglābs.|Только смелость и сила спасут вас.
+677|Lai ieietu, atnes Velna ielūgumu.|Для входа нужно приглашение Дьявола.
+678|Tu nokavēji Velna laukumu.|Вы опоздали на Площадь Дьявола.
+679|Velna laukums ir pilns.|Площадь Дьявола заполнена.
+680|Vieta|Место
+681|Varonis|Персонаж
+682|Punkti|Очки
+683|Pieredze|Опыт
+684|Balva|Награда
+685|Mani dati|Мои данные
+686|Tu sevi novērtē par zemu. Izvēlies citu laukumu.|Вы себя недооцениваете. Выберите другую площадь.
+687|Ja gribi izdzīvot, izvēlies citu laukumu.|Хотите выжить, выберите другую площадь.
+689|Neredzamības apmetnim vajag vismaz 15. līmeni.|Для Плаща невидимости нужен 15 уровень.
+690|Paroles pārbaude|Проверка пароля
+691|Ievadi personīgo kodu.|Введите личный код.
+692|Atslēgt noliktavu|Открыть хранилище
+693|Izvēlies jaunu paroli|Выберите новый пароль
+694|Apstiprini jauno paroli|Подтвердите новый пароль
+695|Izvēlies 4 ciparus parolei|Выберите 4 цифры пароля
+696|Ievadi paroli vēlreiz|Введите пароль ещё раз
+697|Ievadi personīgo kodu.|Введите личный код.
+699|Turpināt uzdevumu|Продолжить задание
+705|Zelta strēlniekam reģistrētos Rena|Рену у Золотого Лучника
+706|var iemainīt pret Zen|можно обменять на Zen
+709|Rena maiņa|Обмен Рены
+710|MU kontinentā ieradies Zelta strēlnieks, kas vāc Rena. Aiznes viņam 10 Rena Lorencia, un viņš pastāstīs par sevi.|На континент MU пришёл Золотой Лучник. Принесите ему 10 Рен в Lorencia, и он расскажет о себе.
+711|Rena ir zelta monēta no Debesu pasaules, kas bija pirms MU. Aiznes Rena Zelta strēlniekam Lorencia un dabūsi Lugard skaitli.|Рена: золотая монета Небесного мира. Отнесите её Золотому Лучнику в Lorencia и получите число Lugard.
+712|Kopš Kundun atdzima, daži monstri nēsā Debesu lādi. Ja tajā atrodi Rena, nes Zelta strēlniekam Lorencia.|У некоторых монстров есть Ларец небес. Найдёте в нём Рену, несите Золотому Лучнику в Lorencia.
+713|Tu atnesi 10 Rena. Rena ir no zeltaina metāla, kura MU nav. Zinātnieki atklāja, ka tas nāk no Debesu pasaules.|Вы принесли 10 Рен. Рена из металла, которого в MU нет. Учёные узнали, что он из Небесного мира.
+714|Rena glabā stipru manas spēku. Senie burvji ar to radīja varenas burvestības, un Etramu izkala nesalaužamu metālu Secromicon.|В Рене скрыта сила маны. Древние маги творили с ней чары, а Etramu создал нерушимый металл Secromicon.
+715|Vēlāk zinātnieki, pētot Etramu, atklāja, ka Debesu pasaule patiešām bijusi, un ar Rena meklēja tās noslēpumu.|Изучая Etramu, учёные узнали, что Небесный мир был на самом деле, и искали его тайну через Рену.
+716|Bet karos visas Rena pazuda. Visu mūžu esmu tās meklējis, lai atklātu Debesu pasaules noslēpumu.|Но в войнах все Рены пропали. Всю жизнь я ищу их, чтобы раскрыть тайну Небесного мира.
+717|Kopš Kundun atdzima, daži monstri nēsā Debesu lādi. Es zinu vienu: Kundun grib izmantot Rena spēku.|После возвращения Kundun у монстров появился Ларец небес. Kundun хочет завладеть силой Рены.
+718|Mums jāatrod Rena, pirms to izdara Kundun, un jāuzzina, no kurienes nāk tās spēks.|Мы должны найти Рену раньше Kundun и узнать, откуда её сила.
+725|Tu met Rena zemē? Šeit tā maz noder, bet Zelta strēlnieks to iemainīs pret Zen.|Бросаете Рену? Здесь от неё мало пользы, но Золотой Лучник обменяет её на Zen.
+726|Ryan no Lorencia kroga saka, ka Rena var iemainīt pret Zen. Ej pie Zelta strēlnieka.|Ryan из таверны говорит, что Рену меняют на Zen. Идите к Золотому Лучнику.
+727|Rena ir sena Debesu pasaules monēta. Zelta strēlnieks Lorencia to iemainīs pret Zen.|Рена: древняя монета Небесного мира. Золотой Лучник в Lorencia обменяет её на Zen.
+730|Uzdevuma manta|Предмет задания
+731|Noliktavā likt nevar.|Нельзя хранить.
+732|Mainīt nevar.|Нельзя обменять.
+733|Pārdot nevar.|Нельзя продать.
+734|Izvēlies apvienošanas veidu|Выберите способ соединения
+735|Parasta apvienošana|Обычное соединение
+736|Haosa ieroču apvienošana|Соединение оружия Хаоса
+739|Maks. dzīvība +%d|Макс. жизнь +%d
+740|Dzīvība +%d|Жизнь +%d
+741|Mana +%d|Мана +%d
+742|%d%% iespēja ignorēt aizsardzību|%d%% шанс пробить защиту
+743|Maks. spars +%d|Макс. запас сил +%d
+744|Papildus uzsūc %d%% bojājuma|Доп. поглощение урона %d%%
+745|Reida prasme (mana:%d)|Навык «Рейд» (мана:%d)
+746|Izvairīšanās +10%%|Уклонение +10%%
+747|Dinorant ir nomainīts.|Dinorant заменён.
+748|Ar to uzlabo spārnus|Для улучшения крыльев
+749|Augļus var lietot no 10. līmeņa|Фрукты с 10 уровня
+750|Čats iesl./izsl. (F2)|Чат вкл/выкл (F2)
+751|Izmērs (F4)|Размер (F4)
+752|Caurspīdīgums|Прозрачность
+754|filtra vārds|слово фильтра
+755|Filtrs ieslēgts|Фильтр включён
+756|Filtrs izslēgts|Фильтр выключен
+760|Servera kļūda: sazinies ar administratoru.|Ошибка сервера: напишите администратору.
+810|Akmens|Камень
+811|Erceņģeļa absolūtais zizlis|Абсолютный посох Архангела
+812|Erceņģeļa absolūtais zobens|Абсолютный меч Архангела
+813|Vajag notikumam.|Для события.
+814|Vajag, lai ieietu Asins pilī.|Для входа в Кровавый замок.
+815|Atdod Erceņģelim un saņem balvu.|Верните Архангелу и получите награду.
+816|Vajag Neredzamības apmetnim|Для Плаща невидимости
+817|Erceņģeļa absolūtais arbalets|Абсолютный арбалет Архангела
+818|Reģistrēt akmeni|Сдать камень
+819|Savāktie akmeņi|Собрано камней
+820|Reģistrētie akmeņi|Сдано камней
+823|Vācu akmeņus. Dod man tos, ko atradi!|Собираю камни. Отдайте мне найденные!
+824|Asins pils vārti aizvērsies (pēc %d s)|Врата Замка закроются (через %d с)
+825|Iebrukums Asins pilī (pēc %d s)|Штурм Кровавого замка (через %d с)
+826|Asins pils notikums beigsies pēc %d s|Событие Замка кончится через %d с
+827|Asins pils aizvērsies pēc %d s|Кровавый замок закроется через %d с
+830|Redzu, ka tev ir Neredzamības apmetnis. Pagaidi, līdz atvērsies Asins pils vārti.|Вижу, у вас есть Плащ невидимости. Подождите, пока откроются врата Замка.
+831|Tava drosme ir apbrīnojama, bet Asins pilij vajag Neredzamības apmetni.|Смелость похвальна, но для Кровавого замка нужен Плащ невидимости.
+832|Paldies, ka gribi palīdzēt Erceņģelim. Bet uzmanies, Asins pils ir bīstama.|Спасибо, что хотите помочь Архангелу. Но осторожно: Кровавый замок опасен.
+833|Lielais karotāj! Ar tavu palīdzību mēs nosargājām zemi no Kundun. Pateicībā dalīšos ar tevi pieredzē.|Великий воин! С вашей помощью мы защитили земли от Kundun. В благодарность делюсь опытом.
+834|Es uzticos tavai drosmei. Ej, sakauj ļaunos un atnes man atpakaļ manu ieroci.|Я верю в вашу смелость. Победите злых тварей и верните мне оружие.
+835|Ja esi drosmīgs, ej uz Asins pili. Tur var saņemt Erceņģeļa svētību.|Если вы храбры, идите в Кровавый замок за благословением Архангела.
+836|Vajag Neredzamības apmetni? Atrodi Erceņģeļa rulli un Asins kaulu un nes Haosa goblinam.|Нужен Плащ невидимости? Найдите Свиток Архангела и Кровавую кость и отнесите гоблину Хаоса.
+837|Atnāci kaut ko salabot? Kur ir Asins pils, nezinu. Pajautā Erceņģeļa vēstnesim Devias.|Что-то починить? Где Кровавый замок, не знаю. Спросите посланника Архангела в Devias.
+838|Asins pils ir ļoti bīstama. Ej kopā ar citiem drosmīgajiem.|Кровавый замок очень опасен. Идите вместе с другими смельчаками.
+839|Ej uz Asins pili? Lūdzu, palīdzi Erceņģelim!|Идёте в Кровавый замок? Помогите Архангелу, прошу!
+840|Erceņģeļa rulli un Asins kaulu atradīsi, medījot monstrus.|Свиток Архангела и Кровавую кость найдёте, охотясь на монстров.
+841|Erceņģelis no paša sākuma sargā šo zemi no Kundun. Viņš priecāsies par palīdzību.|Архангел с самого начала хранит эту землю от Kundun. Он будет рад помощи.
+842|Šķiet, tikai tu vari palīdzēt Erceņģelim.|Кажется, только вы можете помочь Архангелу.
+843|Mans dzēriens dara karotājus stiprākus. Iedzer un sakauj ļaunos Asins pilī.|Мой напиток придаёт воинам сил. Выпейте и победите зло в Кровавом замке.
+844|Runā, ka Asins pils radības ir nežēlīgas. Un tu turp ej? Drosmīgs gan.|Говорят, твари Кровавого замка свирепы. И вы идёте туда? Храбрец.
+845|Erceņģelis Asins pilī cīnās viens! Ja esi tik drosmīgs, ej viņam palīgā!|Архангел сражается в Замке один! Если вы так храбры, помогите ему!
+846|Erceņģeļa vēstnesis|Посланник Архангела
+847|Pils %d (%d-%d. līmenis)|Замок %d (уровень %d-%d)
+848|Pils %d (virs %d. līmeņa)|Замок %d (выше %d уровня)
+849|Erceņģelis|Архангел
+850|Tagad vari ieiet Asins pilī.|Можно войти в Кровавый замок.
+851|Asins pilī varēs ieiet pēc %d min.|Вход в Замок через %d мин.
+852|Asins pils ieejas laiks ir beidzies.|Время входа в Замок прошло.
+853|Asins pils ir pilna.|Кровавый замок заполнен.
+854|Neredzamības apmetņa līmenis nav pareizs.|Уровень Плаща не подходит.
+855|Arī ja uzdevuma laikā nomirsti vai lieto portāla rulli, neatvienojies līdz beigām, citādi balvu nesaņemsi.|Даже если вы погибли или ушли порталом, не выходите из игры до конца задания, иначе награды не будет.
+856|Ierocis ir atrasts. Paldies! Tagad ātri ej prom.|Оружие найдено. Спасибо! Уходите скорее.
+857|Apsveicam! Tu veiksmīgi|Поздравляем! Вы успешно
+858|izpildīji Asins pils uzdevumu!|выполнили задание Замка!
+859|Diemžēl tev neizdevās|К сожалению, вы не смогли
+860|izpildīt Asins pils uzdevumu.|выполнить задание Замка.
+861|Balvas pieredze: %u|Опыт за победу: %u
+862|Balvas zen: %d|Zen за победу: %d
+863|Asins pils punkti: %d|Очки Замка: %d
+864|Monstri: (%d / %d)|Монстры: (%d / %d)
+865|Atlicis laiks|Осталось времени
+866|Burvju galvaskauss: (%d / %d)|Магический череп: (%d / %d)
+870|Haosa pūķa cirvis, Haosa zibens zizlis|Топор дракона, посох молний Хаоса
+871|Haosa dabas loks|Лук природы Хаоса
+872|Spārni (7 veidi), auglis, Velna ielūgums|Крылья (7 видов), фрукт, приглашение
+873|Dinorant, +10 ~ +11, Neredzamības apmetnis|Dinorant, +10 ~ +11, Плащ невидимости
+880|Mana -%d|Мана -%d
+881|Ilgums: %d s|Длительность: %d с
+882|Reģistrētie Rena krājas.|Сданные Рены копятся.
+883|Krāj Rena somā.|Собирайте Рены в инвентаре.
+884|Savāktie Rena|Собрано Рен
+885|Reģistrētie Rena|Сдано Рен
+886|Reģistrēt Rena|Сдать Рену
+887|Iemaini reģistrētos Rena pret balvām.|Обменяйте сданные Рены на награды.
+888|Iemainīt Rena: %d|Обменять Рены: %d
+889|Reģistrētie akmeņi krājas.|Сданные камни копятся.
+890|Krāj akmeņus somā.|Собирайте камни в инвентаре.
+891|Savāktie akmeņi|Собрано камней
+892|Reģistrētie akmeņi|Сдано камней
+893|Reģistrēt akmeni|Сдать камень
+894|Iemainīt %d akmeņus pret %d h VIP %d|Обменять %d камней на %d ч VIP %d
+895|Iemainīt akmeņus: %d|Обменять камни: %d
+896|Iemainīt %d akmeņus pret 1 laimīgo skaitli|Обменять %d камней на 1 счастливое число
+897|Reģistrētos laimīgos skaitļus vari apskatīt pie Zelta strēlnieka Devias|Свои счастливые числа смотрите у Золотого Лучника в Devias
+898|Tavs laimīgais skaitlis|Ваше счастливое число
+899|Reģistrēt laimīgo skaitli|Сдать счастливое число
+900|Laimīgais skaitlis reģistrēts|Счастливое число принято
+901|Laimīgo skaitli reģistrēt neizdevās|Не удалось сдать счастливое число
+902|Vispirms vajag laimīgo skaitli|Сначала нужно счастливое число
+903|Nepareizs laimīgais skaitlis|Неверное счастливое число
+904|Ja reģistrēji laimīgos skaitļus,|Если вы сдали числа,
+905|pārbaudi, vai ir balvas.|проверьте, есть ли награды.
+906|Ievadi laimīgo skaitli|Введите счастливое число
+907|Piem.: AUS919DKL2J9|Напр.: AUS919DKL2J9
+908|Nesajauc|Не путайте
+909|burtu O ar ciparu 0|букву O и цифру 0,
+910|un burtu I ar ciparu 1|букву I и цифру 1
+911|Apsveicam! Paņem balvu.|Поздравляем! Заберите награду.
+912|Šim skaitlim balvas nav.|За это число награды нет.
+913|Tev nav reģistrētu laimīgo skaitļu.|У вас нет сданных чисел.
+914|Laimīgais skaitlis nav pareizs.|Число введено неверно.
+915|Reģistrē laimīgos skaitļus,|Сдайте счастливые числа,
+916|lai piedalītos Bingo|чтобы играть в Бинго
+917|Tavi laimīgie skaitļi|Ваши счастливые числа
+918|iegūts|получено
+919|Vispārīgi|Общее
+920|Ekrāns|Экран
+921|Fonts|Шрифт
+922|Skaņa|Звук
+923|Mūzika|Музыка
+924|Atjaunot fontu|Сбросить шрифт
+925|Atpakaļ|Назад
+926|Mazāk slodzes|Меньше нагрузки
+927|Bez ēnām|Без теней
+928|Bez objektiem|Без объектов
+929|Bez grīdas|Без пола
+930|Bez prasmju efektiem|Без эффектов навыков
+931|Bez nekustīgiem|Без неподвижных
+932|Bez kustīgiem|Без подвижных
+933|Bez spārniem|Без крыльев
+934|Bez dzīvības joslas|Без полосы жизни
+935|Bez saskarnes|Без интерфейса
+936|PvP bez Ctrl|PvP без Ctrl
+940|Ģildes vārdā nedrīkst būt atstarpes|В имени гильдии нельзя пробелы
+941|Ģildes vārdā nedrīkst būt simboli|В имени гильдии нельзя символы
+942|Ģildi izveidot neizdevās.|Гильдию создать не удалось.

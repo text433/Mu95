@@ -1,0 +1,58 @@
+diff --git a/client/src/render/HUD_Pass1.cpp b/client/src/render/HUD_Pass1.cpp
+index a17bb02..612c877 100644
+--- a/client/src/render/HUD_Pass1.cpp
++++ b/client/src/render/HUD_Pass1.cpp
+@@ -260,6 +260,8 @@ void RenderBooleans_(void)
+             FloatingLabel_MeasureText(c, 0, 0);
+             c->x = sx - 640 * c->Width / (int)gWindow.GetWidth() / 2;
+             c->y = sy - 36;
++            // The name of an NPC by the upper edge stays on the screen, as in the original.
++            if (gWindow.IsTouchHud() && c->Owner && c->Owner->Object.Kind == 4 && c->y < 0 && c->y > -50) c->y = 0;
+         }
+     }
+ 
+diff --git a/client/src/ui/HealthBar.cpp b/client/src/ui/HealthBar.cpp
+index 035afc1..51a246a 100644
+--- a/client/src/ui/HealthBar.cpp
++++ b/client/src/ui/HealthBar.cpp
+@@ -139,7 +139,8 @@ void DrawLabel(const BYTE* entity, BYTE percent, int center, int y, DWORD backgr
+ }
+ 
+ // On a phone nothing is pointed at, so who it is stands above each of them: NPCs
+-// in gold, monsters in white and the one that is hit in red.
++// with the label of the game itself (RenderMonsterName, the blue box that a mouse
++// over them brings), monsters in white and the one that is hit in red.
+ void DrawNames()
+ {
+     constexpr BYTE NpcKind = 4;
+@@ -156,22 +157,26 @@ void DrawNames()
+             view.MonsterIndex() == EntityView::SoccerBall || AsCharacter(entity)->Dead || !AsObject(entity)->Visible) continue;
+         const char* name = view.Name();
+         if (!name || !name[0]) continue;
+-        // People are often taller than their box says: a helmet, a weapon on the back.
+-        float position[3] = { view.X(), view.Y(), view.Z() + view.Height() + HealthBarLayout::WorldOffset + (view.Kind() == NpcKind ? 45.0f : 0.0f) };
++        float position[3] = { view.X(), view.Y(), view.Z() + view.Height() + HealthBarLayout::WorldOffset };
+         int x, y;
+         Camera_ProjectWorldToScreen(position, &x, &y);
+         y -= LineHeight / 2;
+-        if (y < 0 || y > 470 || x < gWindow.PanelOrigin(Ui::WindowLeft) || x > gWindow.PanelOrigin(Ui::WindowRight)) continue;
++        if (y < (view.Kind() == NpcKind ? -20 : 0) || y > 470 || x < gWindow.PanelOrigin(Ui::WindowLeft) || x > gWindow.PanelOrigin(Ui::WindowRight)) continue;
+         // Below is the bar of the hero.
+         if (y > 388 && x > 205 && x < 435) continue;
+         // The line of the one that is hit has its own place at the top.
+         if (y < HealthBarLayout::TargetY + HealthBarLayout::TargetHeight + 2 && (int)SelectedCharacter != -1 &&
+             x > HealthBarLayout::TargetX - 40 && x < HealthBarLayout::TargetX + HealthBarLayout::TargetWidth + 40) continue;
++        if (view.Kind() == NpcKind) {
++            // Twice: a new label stays for 100 ticks, one that is there already for 10.
++            for (int k = 0; k < 2; ++k) CreateChat((char*)name, (char*)"", AsCharacter(const_cast<BYTE*>(entity)), 0, -1);
++            continue;
++        }
+         // A shadow in place of a box behind it: so all the names are one drawing for the graphics chip.
+         m_dwBackColor = 0;
+         m_dwTextColor = 0xFF000000u;
+         RenderCenteredText(x + 1, y + 1, name);
+-        m_dwTextColor = view.Kind() == NpcKind ? 0xFF6ED2FFu : i == (int)SelectedCharacter ? 0xFF5A78FFu : 0xFFF0F0F0u;   // ABGR
++        m_dwTextColor = i == (int)SelectedCharacter ? 0xFF5A78FFu : 0xFFF0F0F0u;   // ABGR
+         RenderCenteredText(x, y, name);
+     }
+     m_dwBackColor = savedBack;

@@ -1,0 +1,87 @@
+# number|Latvian|Russian; "number.a" is the a-th answer
+0|Sveiks! Vai tev kaut ko vajag?|Привет! Вам что-нибудь нужно?
+1|Sveiks! Es esmu burvis Pasi. Hmm... Zvaigznes kustas dīvaini. Tava nākotne... arī to es neredzu. Kāpēc gan?|Привет! Я маг Pasi. Хм... Звёзды движутся странно. И ваше будущее я не вижу. Почему же?
+2|Sveiks! Es esmu Baz, noliktavas sargs. Droši atstāj savas mantas pie manis.|Привет! Я Baz, хранитель склада. Смело оставляйте вещи у меня.
+3|Daudzi ceļinieki saka, ka arfas skaņas aizdzen nogurumu. Vai tev vajag palīdzību?|Путники говорят, что звук арфы снимает усталость. Вам нужна помощь?
+4|Sveiks! Es esmu Baz, noliktavas sargs. Droši atstāj savas mantas pie manis.|Привет! Я Baz, хранитель склада. Смело оставляйте вещи у меня.
+5|Vai naudas pietiek? Bez tās mantas neapvienošu, jo pētījumiem vajag līdzekļus. Gribi zināt, cik?|Денег хватает? Без них предметы не соединю: исследования стоят дорого. Сказать, сколько?
+6|Laipni lūdzam MU! Ja vajag palīdzību, spied F1.|Добро пожаловать в MU! Нужна помощь, нажмите F1.
+7|Pirmo reizi Lorencia? Ej pa dienvidaustrumu izeju un medī Budge Dragon vai zirnekļus. Skeleti ziemeļrietumos ir par bīstamu.|Впервые в Lorencia? Идите через юго-восточный выход на Budge Dragon и пауков. Скелеты опасны.
+8|Laipni lūdzam Noria. Ja esi te pirmo reizi, ej pa dienvidu izeju un medī skorpionus vai goblinus.|Добро пожаловать в Noria. Впервые здесь? Идите в южный выход на скорпионов и гоблинов.
+9|Vairāk par MU kontinentu lasi mūsu mājaslapā.|Подробнее о континенте MU читайте на сайте.
+50|Imperatora rullis stāsta par Muren, pirmo MU imperatoru. To redzēja Lost Tower, Atlans un Dungeon. Pagaidi, līdz būsi gatavs.|Свиток Императора о Muren, первом императоре MU, видели в Lost Tower, Atlans и Dungeon. Ждите, пока окрепнете.
+50.0|Es par to nezināju...|Я об этом не знал...
+51|Tavs ziedojums ir par mazu. Ziedo vairāk zen, un es pastāstīšu pareģojumu.|Ваше подношение мало. Принесите больше zen, и я поведаю пророчество.
+51.0|Atgriezīšos ar 1 000 000 zen.|Вернусь с 1 000 000 zen.
+52|Imperatora rullis stāsta par Muren, pirmo imperatoru, kas apvienoja MU. To redzēja Lost Tower, Atlans un Dungeon.|Свиток Императора говорит о Muren, объединившем MU. Его видели в Lost Tower, Atlans и Dungeon.
+52.0|Pastāsti vairāk.|Расскажите ещё.
+53|Imperatora rulli apvij varens spēks. Kas to izlasa, tas iegūst šo spēku.|Свиток Императора окутан силой. Кто прочтёт его, получит эту силу.
+53.0|Atkārto, lūdzu.|Повторите, пожалуйста.
+53.1|Es to atradīšu.|Я найду его.
+53.2|Man vienalga.|Мне всё равно.
+54|Atrodi Imperatora rulli. Kad to izlasīsi, iegūsi lielu spēku.|Найдите Свиток Императора. Прочитав его, вы обретёте силу.
+54.0|Es to atradīšu.|Я найду его.
+55|Tu atradi Imperatora rulli! Tajā ar maģiju ierakstīts, kā Muren apvienoja impēriju. Tā īpašnieks saņem lielu spēku.|Вы нашли Свиток Императора! В нём магией записано, как Muren объединил империю. Владелец получает силу.
+55.0|Pastāsti par to.|Расскажите о записи.
+56|Rullī rakstīts, ka Muren sakāva visus karavadoņus un apvienoja kontinentu MU impērijā.|В свитке сказано: Muren победил всех полководцев и объединил континент в империю MU.
+56.0|Turpini, lūdzu.|Продолжайте.
+57|Muren bija viens no trim varoņiem, kas izbeidza Sekneum iebrukuma haosu.|Muren был одним из трёх героев, прекративших хаос вторжения Sekneum.
+57.0|Iepriekšējo stāstu.|Предыдущий рассказ.
+57.1|Turpini, lūdzu.|Продолжайте.
+58|Ir trīs burvju priekšmeti: Salauztais zobens, Elfas asara un Burvja dvēsele. Zobenu bruņinieki ziedoja kā drosmes un uzticības zīmi.|Есть три реликвии: Сломанный меч, Слеза эльфа и Душа мага. Меч рыцари отдали в знак отваги и верности.
+58.0|Iepriekšējo stāstu.|Предыдущий рассказ.
+58.1|Turpini, lūdzu.|Продолжайте.
+59|Burvja dvēseles šķembu burvji ziedoja kā solījumu sargāt mieru un brīvību. MU 10. gads, izraksts no miera hronikas...|Осколок Души мага маги отдали как клятву хранить мир и свободу. 10 год MU, отрывок летописи...
+59.0|Iepriekšējo stāstu.|Предыдущий рассказ.
+59.1|Tā tas bija...|Так вот как было...
+60|Tagad meklē Salauzto zobenu, ko senie bruņinieki lietoja miera svētkos. To atrada Atlans, Lost Tower un Tarkan.|Теперь найдите Сломанный меч древних рыцарей. Его находили в Atlans, Lost Tower и Tarkan.
+60.0|Es to atradīšu.|Я найду его.
+60.1|Es padodos.|Я сдаюсь.
+61|Tur aiz katra stūra ir briesmas, un zobenu atrast nav viegli. Bet, ja atradīsi, iegūsi jaunu spēku! Nāc pie manis.|Там опасно, и меч найти нелегко. Но найдя его, вы получите новую силу! Вернитесь ко мне.
+61.0|Atradīšu un atgriezīšos.|Найду и вернусь.
+62|Drosmīgais bruņiniek, tu atradi Salauzto zobenu! Pēc apvienošanas Muren salauza savu zobenu, lai kara vairs nebūtu.|Храбрый рыцарь, вы нашли Сломанный меч! Muren сломал свой меч, чтобы войн больше не было.
+62.0|Pastāsti vairāk.|Расскажите ещё.
+63|Pēc kara bruņinieki, kas gribēja kļūt par Asmens bruņiniekiem, meklēja seno Salauzto zobenu, lai pierādītu drosmi.|После войны рыцари искали древний Сломанный меч, чтобы доказать отвагу и стать Рыцарями клинка.
+63.0|Tā tas bija!|Вот как было!
+64|Tu izlasīji Imperatora rulli un zini par trim dārgumiem. Atrodi kristālu Elfas asara, ko radīja senās elfas.|Вы читали Свиток и знаете о трёх сокровищах. Найдите кристалл Слеза эльфа, созданный древними эльфами.
+64.0|Pastāsti vairāk.|Расскажите ещё.
+65|Tur ir ļoti bīstami, un Elfas asaru atrast ir grūti. Bet, ja atradīsi, iegūsi jaunu spēku. Ej un atgriezies.|Там опасно, и Слезу эльфа найти трудно. Но найдя её, вы получите новую силу. Идите и возвращайтесь.
+65.0|Es atradīšu Elfas asaru!|Я найду Слезу эльфа!
+66|Tu atradi Elfas asaru! Pēc kara elfu karaliene Lunedil apbūra gara akmeni, lai elfas varētu piesaukt dievietes spēku.|Вы нашли Слезу эльфа! После войны королева Lunedil зачаровала камень, чтобы эльфы звали силу богини.
+66.0|Turpini, lūdzu.|Продолжайте.
+67|Tu izlasīji Imperatora rulli un zini par trim dārgumiem.|Вы читали Свиток Императора и знаете о трёх сокровищах.
+67.0|Turpini, lūdzu.|Продолжайте.
+68|Es ticu, ka tu atradīsi Burvja dvēseles šķembu. Ej un atgriezies, kad tā būs pie tevis.|Уверен, вы найдёте Осколок Души мага. Идите и вернитесь с ним ко мне.
+68.0|Eju meklēt Burvja dvēseli.|Иду искать Душу мага.
+69|Es zināju, ka tu atradīsi Burvja dvēseles šķembu! Etramu, dižākais burvis, radīja šo akmeni, lai sargātu dvēseles no Kundun.|Я знал, что вы найдёте Осколок Души мага! Великий маг Etramu создал его, чтобы беречь души от Kundun.
+69.0|Pastāsti vairāk.|Расскажите ещё.
+70|Burvis ar šo akmeni kļūst par Dvēseļu meistaru.|Маг с этим камнем становится Мастером душ.
+70.0|Es esmu Dvēseļu meistars!|Теперь я Мастер душ!
+71|Tavs ziedojums ir par mazu. Ziedo vairāk zen, un es pastāstīšu pareģojumu.|Ваше подношение мало. Принесите больше zen, и я поведаю пророчество.
+71.0|Atgriezīšos ar 2 000 000 zen.|Вернусь с 2 000 000 zen.
+72|Tava griba un spēks devuši tev jaunu varu. Lai Lugard žēlastība vienmēr ir ar tevi.|Ваша воля и сила дали вам новую мощь. Да пребудет с вами милость Lugard.
+72.0|Lai dievs ir ar tevi...|Да хранит вас бог...
+73|Tev jau ir liels spēks. Man tev nav pareģojuma.|У вас уже большая сила. Для вас нет пророчества.
+73.0|Atnākšu vēlāk.|Вернусь позже.
+74|Atnāc, kad būsi kļuvis stiprāks.|Вернитесь, когда станете сильнее.
+74.0|Atnākšu, kad būšu stiprāks.|Вернусь, когда окрепну.
+75|Ja esi kļuvis par stipru karotāju, tu to atradīsi.|Если вы стали сильным воином, вы его найдёте.
+75.0|Turpini, lūdzu.|Продолжайте.
+76|Kopš tā laika bruņinieki, kas grib kļūt par Asmens bruņiniekiem, salauž zobenu kā solījumu necelt to netaisni.|С тех пор рыцари ломают меч как клятву не поднимать его несправедливо.
+76.0|Pastāsti vairāk.|Расскажите ещё.
+77|Dažas elfas stāsta, ka tā redzēta Lost Tower, Atlans un Tarkan.|Эльфы говорят, её видели в Lost Tower, Atlans и Tarkan.
+77.0|Es to atradīšu!|Я найду её!
+77.1|Negribu tur iet.|Не хочу туда идти.
+78|Šī ir Elfas asara. Elfa, kas to atrod, kļūst par Mūza elfu un var piesaukt dieviešu spēku.|Это Слеза эльфа. Нашедшая её становится Эльфийкой-музой и зовёт силу богинь.
+78.0|Es esmu Mūza elfa!|Теперь я Эльфийка-муза!
+79|Tu atradi gan Imperatora rulli, gan Salauzto zobenu, tāpēc tagad esi Asmens bruņinieks.|Вы нашли Свиток Императора и Сломанный меч, и теперь вы Рыцарь клинка.
+79.0|Es esmu Asmens bruņinieks!|Теперь я Рыцарь клинка!
+80|Kad impērija bija apvienota, ļaudis zvērēja uzticību imperatoram. Daži no viņu ziedotajiem dārgumiem ir šādi.|Когда империя объединилась, люди поклялись императору в верности. Вот некоторые из их даров.
+80.0|Iepriekšējo stāstu.|Предыдущий рассказ.
+80.1|Turpini, lūdzu.|Продолжайте.
+81|Elfas asaru elfas ziedoja kā solījumu stiprināt elfu un cilvēku spēku.|Слезу эльфа эльфы отдали как клятву укреплять силу эльфов и людей.
+81.0|Iepriekšējo stāstu.|Предыдущий рассказ.
+81.1|Turpini, lūdzu.|Продолжайте.
+82|Atrodi Burvja dvēseles šķembu. Senie burvji stāsta, ka tā redzēta Lost Tower, Atlans un Tarkan.|Найдите Осколок Души мага. По словам древних магов, он в Lost Tower, Atlans или Tarkan.
+82.0|Es to atradīšu.|Я найду его.
+82.1|Atnākšu vēlāk.|Вернусь позже.

@@ -1,0 +1,174 @@
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+index d6cd543..7bfe5ff 100644
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -1,5 +1,6 @@
+ #include "stdafx.h"
+ #include "ui/TouchPanel.h"
++#include "ui/BuffBar.h"
+ #include "platform/Web/WebPage.h"
+ #ifdef __EMSCRIPTEN__
+ #include "app/core/Window.h"
+@@ -95,6 +96,7 @@ EM_JS(void, mu_page_hud, (int inGame, int chat, double hp, double maxHp, double
+ });
+ // What lies on the ground near the hero: a line "item<tab>colour<tab>name" for
+ // each.  Returns the item whose line was pressed, or -1.
++EM_JS(void, mu_page_buffs, (const char* lines), { if (Module.muBuffs) Module.muBuffs(UTF8ToString(lines)); });
+ EM_JS(int, mu_page_loot, (const char* lines, int chosen), {
+     if (Module.muLootList) Module.muLootList(UTF8ToString(lines), chosen);
+     const pick = Module.muLootPick;
+@@ -219,6 +221,15 @@ void PushHud() {
+ 
+ // Several times a second (see Tick): the list, and what the player picked from it.
+ constexpr int LootLines = 1000;   // a number from here on is a person, not a thing
++// What is active on the hero. The seconds make it new once a second.
++static void PushBuffs() {
++    static char s_last[16 * 200];
++    char lines[sizeof(s_last)];
++    gBuffBar.Describe(lines, sizeof(lines));
++    if (strcmp(lines, s_last) == 0) return;
++    strcpy(s_last, lines);
++    mu_page_buffs(lines);
++}
+ static void PushLoot() {
+     int items[6], chosen = -1;
+     const int count = TouchControls_LootList(items, 6, chosen);
+@@ -338,7 +349,7 @@ void Tick() {
+     const bool touch = IsTouch();
+     if ((int)touch != s_pageTouch) { s_pageTouch = touch; mu_page_set_touch(touch ? 1 : 0); }
+     gWindow.SetTouchHud(touch);
+-    if (touch) { PushHud(); PushLoot(); TouchPanel::Push(); }
++    if (touch) { PushHud(); PushLoot(); PushBuffs(); TouchPanel::Push(); }
+     // The login box is left out: the site signs the player in, and a tap on a
+     // field opens the keyboard there.
+     static bool s_fieldOpen = false;
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index 7454ab7..515652e 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -110,6 +110,21 @@
+   #ring button.on { box-shadow: 0 0 0 .5vh rgba(240, 200, 110, .95) inset; filter: brightness(1.4); }
+   #ring button.current { box-shadow: 0 0 0 .4vh rgba(120, 220, 255, .9); }
+   body.assigning #ring button[data-slot] { box-shadow: 0 0 0 .5vh rgba(120, 255, 140, .9); }
++  /* What is active on the hero: the round picture of the skill, a shade for the time that is gone, the time below. */
++  #buffs { display: none; }
++  body.touch.ingame:not(.menu) #buffs { display: flex; gap: 1.2vh; position: fixed; z-index: 2; top: 1vh; left: 112px;
++    -webkit-user-select: none; user-select: none; }
++  :fullscreen body.touch.ingame:not(.menu) #buffs { left: 1vh; }
++  #buffs button { position: relative; width: 8.6vh; height: 8.6vh; padding: 0; border: 0; border-radius: 50%;
++    background: rgba(8, 10, 16, .6) center / 100% 100% no-repeat; touch-action: none; }
++  #buffs i { position: absolute; inset: 7%; border-radius: 50%; }
++  #buffs small { position: absolute; left: -20%; right: -20%; bottom: -.6vh; text-align: center; color: #fff;
++    font: 700 2.3vh/1 sans-serif; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
++  #buffs button.ending { animation: buffend 1s infinite; }
++  @keyframes buffend { 50% { opacity: .4; } }
++  #buffs p { position: absolute; top: 11vh; left: 0; margin: 0; padding: 1vh 1.6vh; white-space: nowrap; color: #f0e4c4;
++    font: 2.6vh/1.35 sans-serif; background: rgba(12, 11, 14, .92); border: 1px solid rgba(190, 160, 100, .6); border-radius: 1vh; pointer-events: none; }
++  #buffs p b { display: block; color: #ffdf8c; }
+   /* Barra del héroe (texturas del pack): vida, maná, AG, experiencia y los
+      tres ítems rápidos.  Reemplaza a la barra del juego, que acá no se dibuja. */
+   body.touch.ingame:not(.menu) #hud { display: block; left: 50%; bottom: 0; height: 15vh; width: 78.87vh;
+@@ -361,6 +376,7 @@
+ <div id="touch"></div>
+ <div id="joy"><i></i></div>
+ <div id="lootlist"></div>
++<div id="buffs"></div>
+ <div id="ring">
+   <button id="cast" style="left:56%;top:56%" title="Lanzar el skill elegido al monstruo más cercano"></button>
+   <button data-slot="0" style="left:26.5%;top:85%"></button>
+@@ -1536,6 +1552,33 @@ function startTouchControls() {
+       button.textContent = id > 0 ? String(id) : slot === -2 ? '' : '+';
+     }
+   };
++  // The line of what is active (WebPage.cpp, PushBuffs). A tap tells its name and what it gives.
++  {
++    const row = document.getElementById('buffs');
++    let told = '', toldTimer = 0, now = [];
++    const show = () => {
++      row.textContent = '';
++      for (const [effect, skill, left, all, name, gives] of now) {
++        const button = document.createElement('button'), shade = document.createElement('i'), time = document.createElement('small');
++        if (roundSkills[skill]) button.style.backgroundImage = 'url(' + roundSkills[skill] + ')';
++        const gone = +all ? (1 - left / all) * 100 : 0;
++        shade.style.background = 'conic-gradient(rgba(0,0,0,.6) ' + gone + '%, transparent 0)';
++        if (+all) time.textContent = left >= 3600 ? Math.floor(left / 3600) + ' h' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
++        button.classList.toggle('ending', +all > 0 && left <= 10);
++        button.append(shade, time);
++        button.addEventListener('pointerdown', (e) => {
++          e.preventDefault(); told = told === effect ? '' : effect;
++          clearTimeout(toldTimer); toldTimer = setTimeout(() => { told = ''; show(); }, 4000); show();
++        });
++        row.append(button);
++        if (told === effect) {
++          const text = document.createElement('p'), title = document.createElement('b');
++          title.textContent = name; text.append(title, gives); row.append(text);
++        }
++      }
++    };
++    Module.muBuffs = (lines) => { now = lines.split('\n').filter(Boolean).map((line) => line.split('\t')); show(); };
++  }
+   const saveRing = () => storageSet('mu-ring:' + hud.name, ring.join(','));
+   const stopAssigning = () => { assigning = -1; clearTimeout(assignTimer); body.classList.remove('assigning'); };
+   const closePicker = () => { body.classList.remove('picking'); };
+diff --git a/client/src/ui/BuffBar.cpp b/client/src/ui/BuffBar.cpp
+index c6a6f6f..934d20f 100644
+--- a/client/src/ui/BuffBar.cpp
++++ b/client/src/ui/BuffBar.cpp
+@@ -102,7 +102,7 @@ unsigned long CBuffBar::Remaining(const Buff& buff) const
+ 
+ void CBuffBar::Render()
+ {
+-    if (SceneFlag != 5 || m_Count == 0) return;
++    if (SceneFlag != 5 || m_Count == 0 || gWindow.IsTouchHud()) return;
+     int visible = 0;
+     for (int i = 0; i < m_Count; ++i)
+         if (!m_Buffs[i].seconds || Remaining(m_Buffs[i])) ++visible;
+@@ -136,6 +136,32 @@ void CBuffBar::Render()
+     if (hovered && !gMoveList.IsOpen()) RenderTooltip(*hovered, hoveredX + IconW / 2, BarY + IconH + 4);
+ }
+ 
++int CBuffBar::Describe(char* out, int size) const
++{
++    int used = 0;
++    out[0] = '\0';
++    for (int i = 0; i < m_Count; ++i) {
++        const Buff& buff = m_Buffs[i];
++        const unsigned long left = Remaining(buff);
++        if (buff.seconds && !left) continue;
++        char name[256] = {}, gives[100] = {};
++        if (buff.skill > 0 && buff.skill < 256) {
++            int mana = 0, distance = 0, skillMana = 0;
++            GetSkillInformation(buff.skill, 1, name, &mana, &distance, &skillMana);
++        }
++        if (!name[0]) Platform::TextFormatSecure(name, sizeof(name), "%s", buff.name);
++        const ClientTextId bonus = BonusText(buff.effect);
++        if (bonus != ClientTextId::Count) Platform::TextFormatSecure(gives, sizeof(gives), gClientText.Get(bonus), (int)buff.value[0]);
++        char line[420];
++        const int length = snprintf(line, sizeof(line), "%d\t%d\t%lu\t%lu\t%.120s\t%s\n", (int)buff.effect, (int)buff.skill,
++                                    left, (unsigned long)buff.seconds, name, gives);
++        if (length <= 0 || length >= (int)sizeof(line) || used + length >= size) break;
++        std::memcpy(out + used, line, length + 1);
++        used += length;
++    }
++    return used;
++}
++
+ void CBuffBar::RenderTooltip(const Buff& buff, int x, int y) const
+ {
+     char* line = TextList;
+diff --git a/client/src/ui/BuffBar.h b/client/src/ui/BuffBar.h
+index c7f99d0..2346df8 100644
+--- a/client/src/ui/BuffBar.h
++++ b/client/src/ui/BuffBar.h
+@@ -27,6 +27,11 @@ private:
+     };
+     static constexpr int MaxBuffs = 16;
+     unsigned long Remaining(const Buff& buff) const;
++    // On a phone the page shows them (shell.html, muBuffs): one line each,
++    // effect, skill, seconds left, seconds in all, name, what it gives.
++public:
++    int Describe(char* out, int size) const;
++private:
+     void RenderTooltip(const Buff& buff, int x, int y) const;
+     Buff m_Buffs[MaxBuffs];
+     int m_Count = 0;

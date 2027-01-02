@@ -1,0 +1,110 @@
+diff --git a/client/src/platform/Web/shell.html b/client/src/platform/Web/shell.html
+index f49aad6..fe31c7f 100644
+--- a/client/src/platform/Web/shell.html
++++ b/client/src/platform/Web/shell.html
+@@ -61,10 +61,10 @@
+ 
+   /* Controles táctiles (celular y tablet): una capa sobre el canvas que pasa
+      los toques al juego como mouse, y botones para las teclas. */
+-  #touch, #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
++  #touch, #joy, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast, #rotate { display: none; }
+   body.touch:not(.menu) #touch { display: block; position: fixed; inset: 0; z-index: 1; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+-  #joy, #loot, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
++  #joy, #lootlist, #ring, #hud, #tbar, #padtoggle, #skillpick, #social, #toast { position: fixed; z-index: 2; touch-action: none;
+                                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+   /* Con un panel del juego abierto (inventario, personaje, mapas) el anillo
+      no se muestra: los paneles van de ese lado. */
+@@ -94,12 +94,6 @@
+   #lootlist button.talk small { font-size: 2.5vh; font-weight: 400; color: #fff; }
+   #lootlist button.talk::after { content: ''; flex: 0 0 8.6vh; width: 8.6vh; height: 8.6vh; margin-left: 1.4vh; background: url(touch/mu-chat.png) center / contain no-repeat; }
+   #lootlist button.pressed { filter: brightness(1.6); }
+-  /* Items del piso, debajo del joystick: levanta todo lo que hay cerca.
+-     La imagen es la mano del botón de comprar de la tienda (Interface/Buy_01). */
+-  body.touch.ingame:not(.menu) #loot { display: block; left: 17vh; bottom: 0; width: 8vh; height: 8vh; padding: 0;
+-          font-size: 0; border: 0; background: url(touch/loot.png) center / 100% 100% no-repeat; opacity: .85; }
+-  #loot.on { filter: brightness(1.7); opacity: 1; }
+-  #loot:active { filter: brightness(1.4); }
+   #joy i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; margin: -19% 0 0 -19%;
+            background: url(touch/joy-knob.png) center / contain no-repeat; pointer-events: none; }
+   /* Anillo: el centro lanza el skill elegido; alrededor, cinco skills a
+@@ -365,7 +359,6 @@
+ </defs></svg>
+ <div id="touch"></div>
+ <div id="joy"><i></i></div>
+-<button id="loot" title="Levantar el item más cercano; sostener: nombres de los items"></button>
+ <div id="lootlist"></div>
+ <div id="ring">
+   <button id="cast" style="left:56%;top:56%" title="Lanzar el skill elegido al monstruo más cercano"></button>
+@@ -1370,7 +1363,7 @@ function startTouchControls() {
+   layer.addEventListener('touchcancel', release, { passive: false });
+ 
+   // Botones: el apretón no saca el foco (si no, se cierra el teclado del chat).
+-  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #loot, #skillpick, #social, #bagbtn, #herobtn, #ptabs button, .pbtn';
++  const controls = '#ring button, #hud button, #tbar button, #padtoggle, #joy, #skillpick, #social, #bagbtn, #herobtn, #ptabs button, .pbtn';
+   for (const element of document.querySelectorAll(controls))
+     element.addEventListener('pointerdown', (e) => e.preventDefault());
+   // Sostener: `down` al apoyar el dedo, `up` al levantarlo (o si se va del botón).
+@@ -1392,8 +1385,6 @@ function startTouchControls() {
+     const code = button.dataset.key;
+     hold(button, () => keyEvent('keydown', code), () => keyEvent('keyup', code));
+   }
+-  // Things on the ground: this button takes all that lies around (Space).
+-  document.getElementById('loot').addEventListener('pointerdown', () => tapKey('Space'));
+   // The list (WebPage.cpp, PushLoot): a line is taken when it is pressed, and
+   // everything when it is held.
+   {
+@@ -1501,8 +1492,26 @@ function startTouchControls() {
+       drawn = ''; drawSkills();
+     }).catch(() => { atlas = ''; });
+   };
+-  const paint = (button, slot) => {
++  // Explicit paths let stage-ui.py attach the individual content versions.
++  const roundSkills = [
++    null,
++    "touch/skill-1.png", "touch/skill-2.png", "touch/skill-3.png", "touch/skill-4.png", "touch/skill-5.png", "touch/skill-6.png", "touch/skill-7.png", "touch/skill-8.png",
++    "touch/skill-9.png", "touch/skill-10.png", "touch/skill-11.png", "touch/skill-12.png", "touch/skill-13.png", "touch/skill-14.png", "touch/skill-15.png", "touch/skill-16.png",
++    "touch/skill-17.png", "touch/skill-18.png", "touch/skill-19.png", "touch/skill-20.png", "touch/skill-21.png", "touch/skill-22.png", "touch/skill-23.png", "touch/skill-24.png",
++    null, "touch/skill-26.png", "touch/skill-27.png", "touch/skill-28.png", null, "touch/skill-30.png", "touch/skill-31.png", "touch/skill-32.png",
++    "touch/skill-33.png", "touch/skill-34.png", "touch/skill-35.png", "touch/skill-36.png", "touch/skill-37.png", "touch/skill-38.png", "touch/skill-39.png", "touch/skill-40.png",
++    "touch/skill-41.png", "touch/skill-42.png", "touch/skill-43.png", "touch/skill-44.png", "touch/skill-45.png", "touch/skill-46.png", "touch/skill-47.png", "touch/skill-48.png",
++    "touch/skill-49.png", null, "touch/skill-51.png", "touch/skill-52.png", null, null, "touch/skill-55.png", "touch/skill-56.png",
++  ];
++  const paint = (button, slot, round = false) => {
+     const id = slot >= 0 ? hud.skills[slot] || 0 : 0;
++    if (round && roundSkills[id]) {
++      button.style.backgroundImage = 'url(' + roundSkills[id] + ')';
++      button.style.backgroundSize = '100% 100%';
++      button.style.backgroundPosition = 'center';
++      button.textContent = '';
++      return;
++    }
+     if (id > 0 && atlas && atlas !== 'pending') {
+       const index = id - 1;
+       button.style.backgroundImage = 'url(' + atlas + ')';
+@@ -1531,10 +1540,10 @@ function startTouchControls() {
+     ringButtons.forEach((button, i) => {
+       // The skills can come after the hero: a circle keeps its place until then.
+       const slot = ring[i] >= 0 && hud.skills[ring[i]] ? ring[i] : -1;
+-      paint(button, slot);
++      paint(button, slot, true);
+       button.classList.toggle('current', slot >= 0 && slot === hud.current);
+     });
+-    paint(cast, hud.skills[hud.current] ? hud.current : -2);
++    paint(cast, hud.skills[hud.current] ? hud.current : -2, true);
+     grid.textContent = '';
+     hud.skills.forEach((id, slot) => {
+       if (!id) return;
+diff --git a/client/src/ui/HealthBar.cpp b/client/src/ui/HealthBar.cpp
+index 6de606d..035afc1 100644
+--- a/client/src/ui/HealthBar.cpp
++++ b/client/src/ui/HealthBar.cpp
+@@ -162,6 +162,8 @@ void DrawNames()
+         Camera_ProjectWorldToScreen(position, &x, &y);
+         y -= LineHeight / 2;
+         if (y < 0 || y > 470 || x < gWindow.PanelOrigin(Ui::WindowLeft) || x > gWindow.PanelOrigin(Ui::WindowRight)) continue;
++        // Below is the bar of the hero.
++        if (y > 388 && x > 205 && x < 435) continue;
+         // The line of the one that is hit has its own place at the top.
+         if (y < HealthBarLayout::TargetY + HealthBarLayout::TargetHeight + 2 && (int)SelectedCharacter != -1 &&
+             x > HealthBarLayout::TargetX - 40 && x < HealthBarLayout::TargetX + HealthBarLayout::TargetWidth + 40) continue;

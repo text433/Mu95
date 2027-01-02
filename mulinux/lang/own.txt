@@ -1,0 +1,91 @@
+# English text in our patches|Latvian|Russian
+On|Jā|Да
+Off|Nē|Нет
+Glow|Spīdums|Сияние
+Tap twice: take off|Uzspied divreiz: noņemt|Нажмите дважды: снять
+Tap twice: buy|Uzspied divreiz: pirkt|Нажмите дважды: купить
+Tap twice: wear|Uzspied divreiz: uzvilkt|Нажмите дважды: надеть
+You are wearing|Tev ir virsū|На вас надето
+Same basic values|Pamatvērtības vienādas|Основные значения равны
+Damage|Bojājums|Урон
+Defense|Aizsardzība|Защита
+Block|Bloķēšana|Шанс защиты
+Magic defense|Maģijas aizsardzība|Защита от магии
+Attack speed|Uzbrukuma ātrums|Скорость атаки
+Your character can't wear this item.|Tavs varonis šo mantu nevar uzvilkt.|Ваш персонаж не может это надеть.
+This can't be changed in Icarus.|Icarus kartē to mainīt nevar.|В Icarus это снять нельзя.
+No room in the inventory for the item you are wearing.|Somā nav vietas mantai, kas tev ir virsū.|В инвентаре нет места для надетого предмета.
+Nothing to pick up nearby.|Tuvumā nav ko pacelt.|Рядом нечего поднять.
+Cyan|Ciāns|Голубой
+Green|Zaļš|Зелёный
+Purple|Violets|Фиолетовый
+Gold|Zelta|Золотой
+Orange|Oranžs|Оранжевый
+Red|Sarkans|Красный
+Blue|Zils|Синий
+White|Balts|Белый
+Yellow|Dzeltens|Жёлтый
+Magenta|Fuksīns|Пурпурный
+Lime|Laima zaļš|Лаймовый
+Black|Melns|Чёрный
+Pink|Rozā|Розовый
+Sky Blue|Debeszils|Небесный
+Lilac|Ceriņu|Сиреневый
+Mint|Piparmētru|Мятный
+Peach|Persiku|Персиковый
+Turquoise|Tirkīza|Бирюзовый
+Indigo|Indigo|Индиго
+Coral|Koraļļu|Коралловый
+Amber|Dzintara|Янтарный
+Fuchsia|Fuksiju|Фуксия
+Sapphire|Safīra|Сапфировый
+Cream|Krēmkrāsas|Кремовый
+There is too little room to sort the bag.|Somā ir par maz vietas, lai sakārtotu.|В инвентаре мало места для сортировки.
+There is no room for it there.|Tur tam nav vietas.|Там нет места.
+Talk|Runāt|Поговорить
+any|jebkura|любой
+Greeting|Sveiciens|Приветствие
+Goodbye|Atvadas|Прощание
+Applause|Aplausi|Аплодисменты
+Cheer|Gaviles|Овация
+Point|Rādīt|Указать
+Gesture|Žests|Жест
+Doubt|Šaubas|Сомнение
+Cry|Raudāt|Плакать
+Awkward|Neveikli|Неловко
+Look|Skatīties|Смотреть
+Victory|Uzvara|Победа
+Laugh|Smiekli|Смех
+Sleep|Gulēt|Спать
+Cold|Auksti|Холодно
+Again|Vēlreiz|Ещё раз
+Respect|Cieņa|Уважение
+Salute|Militārs sveiciens|Воинское приветствие
+Charge|Uzbrukumā!|В атаку!
+Provoke|Izaicināt|Дразнить
+Look around|Paskatīties apkārt|Осмотреться
+Toast|Uzsaukt tostu|Тост
+Dance|Dejot|Танцевать
+You can't dance while riding.|Jājot dejot nevar.|Верхом танцевать нельзя.
+The dances are loading, try again in a moment.|Dejas lādējas, pamēģini pēc brīža.|Танцы загружаются, попробуйте чуть позже.
+The dances are not loaded.|Dejas nav ielādētas.|Танцы не загружены.
+Write /fortnite or /fortnite N (0 to %d)|Raksti /fortnite vai /fortnite N (no 0 līdz %d)|Введите /fortnite или /fortnite N (от 0 до %d)
+The number has to be from 0 to %d|Numuram jābūt no 0 līdz %d|Номер должен быть от 0 до %d
+%s (Score:%d)|%s (punkti: %d)|%s (очки: %d)
+Tamachan ha aparecido en Lorencia.|Lorencia parādījies Tamachan!|В Lorencia появился Tamachan!
+Welcome to MuLinux!|Laipni lūdzam spēlē!|Добро пожаловать!
+Enjoy your stay!|Lai veicas spēlē!|Удачной игры!
+Version %d|Versija %d|Версия %d
+MU Online 0.97k for phones and computers|MU Online 0.97k telefonam un datoram|MU Online 0.97k для телефона и компьютера
+has ended|beidzies|завершено
+starts in|sāksies pēc|начнётся через
+entrance open, left|ieeja vaļā vēl|вход открыт ещё
+is on now|notiek tagad|идёт сейчас
+Golden|Zelta iebrukums|Золотое вторжение
+Red Dragon|Sarkanais pūķis|Красный дракон
+Death King|Nāves karalis|Король смерти
+Devil Square|Velna laukums|Площадь Дьявола
+Blood Castle|Asins pils|Кровавый замок
+Happy Hour|Laimīgā stunda|Счастливый час
+Minotaur Exile|Minotaura labirints|Лабиринт минотавра
+Golden Archer Bingo|Zelta strēlnieka bingo|Бинго золотого лучника

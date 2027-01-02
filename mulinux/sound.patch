@@ -1,0 +1,16 @@
+diff --git a/client/cmake/MuSDLDependencies.cmake b/client/cmake/MuSDLDependencies.cmake
+index c9073e7..ec460fc 100644
+--- a/client/cmake/MuSDLDependencies.cmake
++++ b/client/cmake/MuSDLDependencies.cmake
+@@ -12,6 +12,11 @@ if(EMSCRIPTEN)
+     # tarde.  Lo necesitan la biblioteca y quien incluye miniaudio.h (cambia
+     # la estructura del dispositivo).
+     target_compile_definitions(miniaudio PUBLIC MA_ENABLE_AUDIO_WORKLETS)
++    # miniaudio no conoce renderSizeHint, el campo nuevo de
++    # EmscriptenWebAudioCreateAttributes, y lo deja sin inicializar: segun la
++    # basura de la pila, AudioContext lanza NotSupportedError y el juego queda
++    # congelado.  Con cero vale 'default'.
++    target_compile_options(miniaudio PRIVATE -ftrivial-auto-var-init=zero)
+ endif()
+ # SDL enlaza la biblioteca miniaudio.
+ set(MU_MINIAUDIO_INCLUDE_DIR "${mu_miniaudio_SOURCE_DIR}")

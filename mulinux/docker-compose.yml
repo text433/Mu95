@@ -1,0 +1,128 @@
+# Mu-Linux 0.97k test: server, database, web page with the browser client, and a
+# temporary public HTTPS address. Publishes no ports, so it can run next to
+# anything else on the machine.
+name: mulinux-test
+
+# Docker keeps what a container prints for ever, unless told otherwise.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  mysql:
+    image: emapupi/mu-linux-97k-mysql:0.97.57
+    restart: unless-stopped
+    logging: *logging
+    # Less memory, and its change log for 3 days instead of 30.
+    command: ["mysqld", "--performance-schema=OFF", "--binlog-expire-logs-seconds=259200"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: MuOnline97
+      MYSQL_USER: mu_admin
+      MYSQL_PASSWORD: ${DB_PASS}
+      SEED_TEST_DATA: "0"
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  mu-server:
+    image: emapupi/mu-linux-97k:0.97.57
+    restart: unless-stopped
+    logging: *logging
+    # The server saves a character when its player leaves, and otherwise only every
+    # 10 minutes. It knows no way to be stopped, so Docker used to kill it with the
+    # players inside. Now the web page, which carries them, stops first (depends_on
+    # below), and the server gets 5 seconds to save them.
+    entrypoint: ["/bin/bash", "-c", "trap 'sleep 5; exit 0' TERM; /opt/mu/entrypoint.sh & wait $$!"]
+    stop_grace_period: 20s
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: mu_admin
+      DB_PASS: ${DB_PASS}
+      DB_NAME: MuOnline97
+      # The browser client only uses the port of this address; the web page
+      # carries the connection.
+      PUBLIC_IP: 127.0.0.1
+      MU_WEB_GATEWAY_KEY: ${MU_WEB_GATEWAY_KEY}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - data:/opt/mu/Data
+      - gameserver-data:/opt/mu/GameServer/Data
+      - gameserver-log:/opt/mu/GameServer/LOG
+
+  mu-web:
+    image: emapupi/mu-linux-97k-web:0.97.57
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: mu_admin
+      DB_PASS: ${DB_PASS}
+      DB_NAME: MuOnline97
+      WEB_PORT: "8080"
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_USER: admin
+      ADMIN_PASS: ${ADMIN_PASS}
+      TRUST_PROXY: "1"
+      MU_WEB_GATEWAY_KEY: ${MU_WEB_GATEWAY_KEY}
+      MU_WEB_SERVER_HOST: mu-server
+      MU_WEB_CLIENT_DIR: /app/jugar
+      EDITOR_ENABLED: "0"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mu-server:
+        condition: service_started
+    volumes:
+      - ./web-client:/app/jugar:ro,z
+      # Latvian and Russian for the site.
+      - ./site/i18n.js:/app/lib/i18n.js:ro,z
+      - ./site/language_picker.ejs:/app/views/partials/language_picker.ejs:ro,z
+      - ./site/site_head.ejs:/app/views/partials/site_head.ejs:ro,z
+      - ./site/home.ejs:/app/views/home.ejs:ro,z
+      - ./site/rankings.ejs:/app/views/rankings.ejs:ro,z
+      - ./site/lv.json:/app/locales/lv.json:ro,z
+      - ./site/ru.json:/app/locales/ru.json:ro,z
+
+  # Every day a copy of the accounts and characters, and of the server's data, in
+  # ./backups. "install.sh backup" makes one now, "install.sh restore" puts one back.
+  backup:
+    image: emapupi/mu-linux-97k-mysql:0.97.57
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["/bin/bash", "/backup.sh"]
+    init: true
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      TZ: ${TZ:-UTC}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./backup.sh:/backup.sh:ro,z
+      - ./backups:/backups:z
+      - data:/data
+
+  # Free temporary address https://<random words>.trycloudflare.com. It changes
+  # each time this container restarts.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    logging: *logging
+    command: tunnel --no-autoupdate --url http://mu-web:8080
+    depends_on:
+      - mu-web
+
+volumes:
+  mysql:
+  data:
+  gameserver-data:
+  gameserver-log:

@@ -1,0 +1,842 @@
+diff --git a/client/src/game/core/RenderFxSnapshots.cpp b/client/src/game/core/RenderFxSnapshots.cpp
+index 01a416b..c6b89d5 100644
+--- a/client/src/game/core/RenderFxSnapshots.cpp
++++ b/client/src/game/core/RenderFxSnapshots.cpp
+@@ -120,8 +120,10 @@ int RenderFxSnapshots_Count(RenderFxPool domain) {
+ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+     const int count=RenderFxSnapshots_Count(domain);
+     out={};
+-    if (index<0 || index>=count || !Ready()) return false;
++    if (index<0 || index>=count) return false;
+     const Pool &pool=Pools()[(int)domain];
++    // Most slots are free: leave before looking at anything else.
++    if (!pool.base[index*pool.bytes] || !Ready()) return false;
+     const Identity live=ReadIdentity(pool,index);
+     if (!live.live) return false;
+     out.bytes=pool.bytes;
+diff --git a/client/src/game/core/RenderSnapshots.cpp b/client/src/game/core/RenderSnapshots.cpp
+index 6a7717f..ab54d10 100644
+--- a/client/src/game/core/RenderSnapshots.cpp
++++ b/client/src/game/core/RenderSnapshots.cpp
+@@ -56,6 +56,11 @@ Track characters[401], parts[401][11], items[1000], points[100];
+ std::vector<const void*> objectNodes;
+ std::vector<std::uint64_t> objectGenerations;
+ std::vector<Track> objectTracks;
++// Moving: look at it in both captures. Still: its last two samples were the
++// same, so only changes matter. Unseen: still, and out of sight since, so
++// nobody has checked it.
++enum : unsigned char { Moving, Still, Unseen };
++std::vector<unsigned char> objectRest;
+ std::unordered_map<const void*,std::size_t> objectIndex;
+ std::uint64_t objectVersion = ~0ull;
+ std::vector<const void*> movingObjects;
+@@ -202,6 +207,18 @@ Sample PointSample(int slot) {
+     sample.pose.alpha = point.LifeTime * 0.40000001f;
+     return sample;
+ }
++// A new sample of the object would be the same as the last one.
++bool Resting(const Track& track, const OBJECT& object) {
++    if (!object.Live) return false;
++    const Sample& last = track.current;
++    const RenderPose& pose = last.pose;
++    return object.AnimationFrame == pose.animationFrame && object.PriorAnimationFrame == pose.priorAnimationFrame &&
++        !memcmp(object.Position, pose.position, sizeof(pose.position)) &&
++        !memcmp(object.Angle, pose.angle, sizeof(pose.angle)) &&
++        !memcmp(object.HeadAngle, pose.headAngle, sizeof(pose.headAngle)) &&
++        object.Type == last.type && object.Teleport == last.teleport && object.CurrentAction == pose.action &&
++        object.PriorAction == pose.priorAction && object.Scale == pose.scale && object.Alpha == pose.alpha;
++}
+ // Los objetos que siguen vivos conservan su pista (la interpolación no se
+ // corta); los nuevos arrancan vacíos y los liberados se descartan.  Al cambiar
+ // de escena o de mapa todas arrancan vacías.
+@@ -224,6 +241,7 @@ void RebuildObjectCache(bool sameScene) {
+     objectNodes.swap(nodes);
+     objectGenerations.swap(generations);
+     objectTracks.swap(tracks);
++    objectRest.assign(objectTracks.size(),Moving);
+     objectIndex.swap(index);
+     objectVersion = SceneObjects::Version();
+ }
+@@ -234,12 +252,23 @@ void Capture(bool begin) {
+     if (!begin) movingObjects.clear();
+     for (std::size_t i = 0; i < objectNodes.size(); ++i) {
+         const void *node=objectNodes[i];
++        Track& track=objectTracks[i];
++        unsigned char& rest=objectRest[i];
++        // Most of a map's objects never move (Noria has ~9400, captured twice
++        // per step): leave them as they are, and those out of sight unread.
++        if (rest!=Moving) {
++            if (begin) continue;
++            if (!((const OBJECT *)node)->Visible) { rest=Unseen; continue; }
++            if (Resting(track,*(const OBJECT *)node)) { rest=Still; continue; }
++            // It changed while nobody looked: don't join the two poses.
++            if (rest==Unseen) track.continuous=false;
++        }
+         Sample sample=ObjectSample(*(const OBJECT *)node);
+         sample.owner=(std::uintptr_t)node; sample.generation=objectGenerations[i];
+-        Track& track=objectTracks[i];
+         if (begin) { Begin(track,sample,sameScene); continue; }
+         End(track,sample,sameScene);
+-        if (!track.continuous || !SamePose(track.previous.pose,track.current.pose)) movingObjects.push_back(node);
++        rest=track.continuous && SamePose(track.previous.pose,track.current.pose) ? Still : Moving;
++        if (rest==Moving) movingObjects.push_back(node);
+     }
+     // Un slot libre cuyas pistas ya quedaron muertas no cambia nada: Begin y End
+     // saldrían por StillDead.  Se salta sin armar las 12 muestras del personaje
+diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
+index 29a113d..aaf947b 100644
+--- a/client/src/game/entity/ObjectPose.cpp
++++ b/client/src/game/entity/ObjectPose.cpp
+@@ -7,6 +7,7 @@
+ #include "render/TransformWorkers.h"
+ #include "render/TransformMath.h"
+ #include "render/ResourceTables.h"
++#include "render/RenderBackend.h"
+ #include "game/physics/ClothTypes.h"
+ #include <array>
+ #include <vector>
+@@ -340,6 +341,9 @@ void ObjectPose_BeginBatch() {
+     if(SceneFlag!=5 || EditFlag==2 || !CharactersClient) return;
+     // Medición de lotes pequeños: con 4 poses la coordinación era más cara.
+     // Contar trabajo antes de copiar fuentes y reservar el equipo para lotes útiles.
++    // With the vertices turned by the GPU (Skinning::Defer) only the bones are
++    // worth preparing; nobody would read the geometry.
++    const bool geometryWanted=!RenderBackend::IsWebGPU();
+     int visible=0;
+     std::size_t vertexWork=0,boneWork=0;
+     for(int slot=0;slot<400;++slot) {
+@@ -352,7 +356,7 @@ void ObjectPose_BeginBatch() {
+         const int bones=model->NumBones,count=model->NumMeshs;
+         if(bones>0 && bones<=200) boneWork+=bones;
+         const auto base=(uintptr_t)model->Meshs;
+-        if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
++        if(geometryWanted && base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
+             const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
+             const int vc=mesh->VertexCount,nc=mesh->NormalCount;
+             if(vc>=0 && vc<=15000 && nc>=0 && nc<=15000) vertexWork+=vc+nc;
+@@ -400,7 +404,7 @@ void ObjectPose_BeginBatch() {
+         // La validación de consumo detecta ese caso y usa la ruta original.
+         const int meshCount=model->NumMeshs;
+         const auto meshBase=(uintptr_t)model->Meshs;
+-        p.geometry=meshCount>0 && meshCount<=200 && meshBase>=0x10000 && (fresh || frozen.geometry);
++        p.geometry=geometryWanted && meshCount>0 && meshCount<=200 && meshBase>=0x10000 && (fresh || frozen.geometry);
+         p.transforms.clear(); p.usedBones=fresh?std::array<bool,200>{}:frozen.usedBones;
+         if(p.geometry) {
+             p.meshes.resize(meshCount);
+diff --git a/client/src/game/physics/Cloth_Simulation.cpp b/client/src/game/physics/Cloth_Simulation.cpp
+index 7dc2c04..1bed00c 100644
+--- a/client/src/game/physics/Cloth_Simulation.cpp
++++ b/client/src/game/physics/Cloth_Simulation.cpp
+@@ -6,6 +6,7 @@
+ #include "game/core/RenderInterpolation.h"
+ #include "game/core/RenderInterpolationMath.h"
+ #include "globals.h"
++#include "render/Skinning.h"
+ #include "functions.h"
+ 
+ // ── Bone / 3D sound helpers ───────────────────────────────────────────────────
+@@ -1055,6 +1056,7 @@ void __cdecl DivineSkirt_Apply(const OBJECT* entity, int modelType, const PART_t
+     for (int i = 0; i < kSlots; ++i) {
+         const MeshCloth &c = g_Slots[i];
+         if (c.part != part || !c.vertices || c.spawnFrame != entity->InitialSceneFrame) continue;
++        Skinning::Materialize();
+         for (int v = 0; v < c.numVertices; ++v) {
+             float *p = VT(kSkirtMesh, v);
+             const Vertex &vertex=c.vertices[v];
+diff --git a/client/src/net/Crypto.cpp b/client/src/net/Crypto.cpp
+index 33cac21..3259682 100644
+--- a/client/src/net/Crypto.cpp
++++ b/client/src/net/Crypto.cpp
+@@ -18,6 +18,7 @@
+ #include "stdafx.h"
+ #include "game/physics/ClothTypes.h"
+ #include "render/BufferedDraw.h"
++#include "render/Skinning.h"
+ #include "game/entity/ClothPresentation.h"
+ #include "platform/IFileSystem.h"
+ #include "platform/Text.h"
+@@ -796,6 +797,7 @@ void __cdecl SpringMesh_Create(void *widget, OBJECT* entity, int slot, int type,
+ 
+     // init node positions from bone vertex buffer
+     // buffer de vértices: (float*)&DAT_0584621c, stride de 3 floats por entrada * 15000 por slot
++    Skinning::Materialize();
+     float *verts = (float*)&DAT_0584621c;
+     int vert_base = (int)slot * 15000;
+     int *vert_indices = reinterpret_cast<int*>(face_entry->Vertices);  // vertex index list
+diff --git a/client/src/render/BMD_Collision.cpp b/client/src/render/BMD_Collision.cpp
+index 0331e99..2824192 100644
+--- a/client/src/render/BMD_Collision.cpp
++++ b/client/src/render/BMD_Collision.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "stdafx.h"
+ #include "globals.h"
++#include "render/Skinning.h"
+ #include "functions.h"
+ 
+ // BMD::CollisionDetectLineToMesh @ 0x00440BE0 (~101 lines) — line-mesh collision test
+@@ -29,6 +30,7 @@ bool __cdecl BMD__CollisionDetectLineToMesh(BMD* pThis, float Position[3], float
+     // Each mesh adds 15000 to the vertex base index offset.
+ 
+ 
++    Skinning::Materialize();
+     auto* meshes = reinterpret_cast<const ClothModelMesh*>(pThis->Meshs);
+     for (int mesh = 0; mesh < pThis->NumMeshs; ++mesh) {
+         const auto& entry = meshes[mesh];
+diff --git a/client/src/render/BMD_DrawMesh.cpp b/client/src/render/BMD_DrawMesh.cpp
+index b941d89..e467660 100644
+--- a/client/src/render/BMD_DrawMesh.cpp
++++ b/client/src/render/BMD_DrawMesh.cpp
+@@ -73,6 +73,7 @@
+ 
+ #include "stdafx.h"
+ #include "render/BufferedDraw.h"
++#include "render/Skinning.h"
+ #include "render/MeshDraw.h"
+ #include <cstring>
+ #include "render/BMDDevice.h"
+@@ -128,9 +129,6 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     unsigned int uVar6;
+     unsigned int uVar7;
+     float *pfVar8;
+-    float fVar9;
+-    float *pfVar10;
+-    float fVar11;
+     int iVar12;
+     char *pcVar13;
+     short *psVar14;
+@@ -224,6 +222,17 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+ 
+     // Lighting setup
+     unsigned char param_2_b0 = bmd->LightEnable;  // LightEnable
++    // While the CPU vertices of the pose are not made, the light and chrome
++    // tables aren't either: the GPU works them out (see Skinning::Defer).
++    if (param_2_b0 != '\0' && !Skinning::Pose::Lit()) Skinning::Materialize();
++    const bool deferred = Skinning::Deferred(bmd_obj);
++    // Per-vertex lighting: LightTransform[mesh * 15000 + normal] * BodyLight
++    const auto fillLight = [&]() {
++        const float *light = (const float *)(&DAT_077e298c + meshIndex * 15000);
++        float *color = (float *)(&DAT_060db65c + meshIndex * 180000);
++        for (int i = 0; i < mesh->NormalCount; ++i, color += 3)
++            for (int k = 0; k < 3; ++k) color[k] = light[i] * bmd->BodyLight[k];
++    };
+ 
+     // ── BRIGHTNESS BOOST ──────────────────────────────────────────────────────
+     // El port se ve oscuro comparado con el armed. Sin GL_LIGHTING activo y
+@@ -235,21 +244,35 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+         // StreamMesh: flat body color, no per-vertex lighting
+         BufferedDraw::Color3fv(bmd->BodyLight);
+         param_2_b0 = '\0';
+-    } else if ((param_2_b0 != '\0') && (iVar12 = 0, 0 < mesh->NormalCount)) {
+-        // Per-vertex lighting: LightTransform[mesh * 15000 + normal] * BodyLight * boost
+-        pfVar8  = (float *)(&DAT_077e298c + meshIndex * 15000);
+-        pfVar10 = (float *)(&DAT_060db65c + 4 + meshIndex * 180000);  // G-component base
+-        do {
+-            iVar12++;
+-            pfVar10[-1] = *pfVar8 * bmd->BodyLight[0];  // R
+-            *pfVar10    = *pfVar8 * bmd->BodyLight[1];  // G
+-            pfVar10[1]  = *pfVar8 * bmd->BodyLight[2];  // B
+-            pfVar8++;
+-            pfVar10 += 3;
+-        } while (iVar12 < mesh->NormalCount);
++    } else if (param_2_b0 != '\0' && !deferred) {
++        fillLight();
+     }
+ 
+     bVar4 = (unsigned char)uVar6;
++    uVar7 = uVar6 & 4;
++    const float oilPhase = (float)(int)(worldTime % 5000) * 0.00024f - 0.4f;
++    // Chrome UV of every normal of the mesh.
++    // Ojo: Ghidra decompiló mal la base.
++    // Disasm @ 0x00441194:  MOV ECX,0x5828d60   (NO 0x5828d58)
++    // Layout real del array: d5c=U0, d60=V0, d64=U1, d68=V1, ...
++    // El stride real per-mesh de las normales son 180000 BYTES (disasm
++    // @ 0x004411a8: ADD EAX,0x6f433c0 tras EBP*180000).
++    const auto fillChrome = [&]() {
++        float *uv = (float *)&DAT_05828d5c;
++        const float *normal = (const float *)(&DAT_06f433bc + meshIndex * 180000);
++        for (int i = 0; i < mesh->NormalCount; ++i, normal += 3, uv += 2) {
++            if ((uVar6 & 0x200) == 0x200) {         // OIL mode
++                uv[0] = oilPhase + oilPhase + (normal[2] + normal[0]) * 0.8f;
++                uv[1] = oilPhase * 3.0f + normal[1] + normal[0];
++            } else if (uVar7 == 4) {                // CHROME mode
++                uv[0] = normal[2] * 0.5f + fVar16;
++                uv[1] = normal[1] * 0.5f + fVar16 + fVar16;
++            } else {                                // OBJ mode
++                uv[0] = normal[2] * 0.5f + 0.2f;
++                uv[1] = (normal[1] + 1.0f) * 0.5f;
++            }
++        }
++    };
+ 
+     // DESVIACION (0.97.20, modelos del catálogo): el 5.2 dibuja aditiva la
+     // malla cuya textura lleva la marca `_R` (TextureScript Bright, ver
+@@ -272,7 +295,6 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+             BufferedDraw::Color3fv(bmd->BodyLight);
+         }
+     } else {
+-        uVar7 = uVar6 & 4;
+         if (((uVar7 == 4) || ((bVar4 & 8) == 8)) || ((uVar6 & 0x200) == 0x200)) {
+             // RENDER_CHROME / OIL / OBJ: compute wavy texcoords
+             if ((mesh->TextureFlags != 0) && (static_cast<const char*>(mesh->TextureFlags)[3] != '\0')) {
+@@ -286,15 +308,13 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+ 
+             // Recompute WorldTime-based phase for OIL (misma corrección: usar
+             // WorldTime explícito, no ST0 basura). IDA: `(std::int64_t)WorldTime % 5000`.
+-            iVar12 = 0;
+-            fVar11 = (float)(int)(worldTime % 5000) * 0.00024f - 0.4f;
+ 
+             // DESVIACION: las mismas fórmulas del bucle de abajo como filas
+             // lineales en la normal rotada (x, y, z, constante) para que la
+             // malla residente calcule la UV en la GPU.
+             if ((uVar6 & 0x200) == 0x200) {
+-                const float m[8] = {0.8f, 0.0f, 0.8f, fVar11 + fVar11,
+-                                    1.0f, 1.0f, 0.0f, fVar11 * 3.0f};
++                const float m[8] = {0.8f, 0.0f, 0.8f, oilPhase + oilPhase,
++                                    1.0f, 1.0f, 0.0f, oilPhase * 3.0f};
+                 std::memcpy(chromeMap, m, sizeof(chromeMap));
+             } else if (uVar7 == 4) {
+                 const float m[8] = {0.0f, 0.0f, 0.5f, fVar16,
+@@ -307,38 +327,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+             }
+             hasChromeMap = true;
+ 
+-            if (0 < mesh->NormalCount) {
+-                // Ojo: Ghidra decompiló mal la base.
+-                // Disasm @ 0x00441194:  MOV ECX,0x5828d60   (NO 0x5828d58)
+-                // Layout real del array: d5c=U0, d60=V0, d64=U1, d68=V1, ...
+-                // Con la base en d58, pfVar10[-1] escribiría en DAT_05828d54 y *pfVar10 en
+-                // DAT_05828d58, que es el puntero base a la tabla de modelos (g_Models).
+-                pfVar10 = ((float *)&DAT_05828d5c) + 1;   // = &DAT_05828d60 (V0 slot)
+-                // DAT_06f433c0 está declarado como `float`, así que &DAT_06f433c0 +
+-                // meshIdx*180000 sería aritmética float* (= +meshIdx*720000 bytes). El stride
+-                // real per-mesh son 180000 BYTES (disasm @ 0x004411a8: ADD EAX,0x6f433c0
+-                // tras EBP*180000). Se castea a char* para que el +N sea byte arith.
+-                pfVar8  = (float *)((char*)&DAT_06f433c0 + meshIndex * 180000);  // source normals
+-                do {
+-                    if ((uVar6 & 0x200) == 0x200) {
+-                        // OIL mode
+-                        pfVar10[-1] = fVar11 + fVar11 + (pfVar8[1] + pfVar8[-1]) * 0.8f;
+-                        fVar9 = fVar11 * 3.0f + *pfVar8 + pfVar8[-1];
+-                    } else if (uVar7 == 4) {
+-                        // CHROME mode
+-                        pfVar10[-1] = pfVar8[1] * 0.5f + fVar16;
+-                        fVar9 = *pfVar8 * 0.5f + fVar16 + fVar16;
+-                    } else {
+-                        // OBJ mode
+-                        pfVar10[-1] = pfVar8[1] * 0.5f + 0.2f;
+-                        fVar9 = (*pfVar8 + 1.0f) * 0.5f;
+-                    }
+-                    iVar12++;
+-                    *pfVar10 = fVar9;
+-                    pfVar8  += 3;
+-                    pfVar10 += 2;
+-                } while (iVar12 < mesh->NormalCount);
+-            }
++            if (!deferred) fillChrome();
+ 
+             if ((bVar4 & 0x40) == 0x40) {
+                 if (alpha < 0.99f) {
+@@ -450,13 +439,13 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+         mesh,reinterpret_cast<const unsigned char*>(mesh->Triangles),
+         mesh->TriangleCount,mesh->VertexCount,mesh->NormalCount,mesh->TexCoordCount,
+         reinterpret_cast<const float*>(&DAT_0584621c)+meshIndex*15000*3,
+-        reinterpret_cast<const float*>(&DAT_060db65c)+meshIndex*15000*3,
+-        reinterpret_cast<const float*>(mesh->TexCoords),&DAT_05828d5c,
++        deferred?nullptr:reinterpret_cast<const float*>(&DAT_060db65c)+meshIndex*15000*3,
++        reinterpret_cast<const float*>(mesh->TexCoords),deferred?nullptr:&DAT_05828d5c,
+         renderMode,param_2_b0!='\0',bVar5!=0,alpha,uvU,uvV,
+         bmd->BodyLight,bmd_obj,&attributes,
+         reinterpret_cast<const unsigned char*>(mesh->Vertices),reinterpret_cast<const unsigned char*>(mesh->Normals),
+         hasChromeMap?chromeMap:nullptr,
+-        shine,relief
++        shine,relief,deferred
+     };
+     // DESVIACION: el destello del trueno de Icarus (efecto 182 = modelo 182,
+     // `Object11/cloud.bmd`) es un plano de 5x5 vertices a escala 10 que
+@@ -473,6 +462,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     float flashCenter[3] = {0.0f, 0.0f, 0.0f};
+     float flashRadius = 0.0f;
+     if (thunderFlash) {
++        Skinning::Materialize();
+         // Color de la rama Blend (~0.1), triplicado: con la atenuacion el
+         // original apenas se ve.  Desviacion respecto de IDA.
+         for (int k = 0; k < 3; ++k) flashColor[k] = 3.0f * blendLight * bmd->BodyLight[k];
+@@ -493,6 +483,12 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+         BMDDevice::Select({BMDDevice::Pass::Exit});
+         return;
+     }
++    // From here on the CPU emits the mesh: it needs its vertices and tables.
++    if (deferred) {
++        Skinning::Materialize();
++        if (param_2_b0 != '\0') fillLight();
++        if (renderMode == MODE_CHROME) fillChrome();
++    }
+     // DESVIACION: chrome usa un color constante durante toda la pasada.
+     // Enviarlo al primer vértice conserva también el estado si no hay caras.
+     bool chromeColorSent = false;
+diff --git a/client/src/render/BMD_LegacyDraw.cpp b/client/src/render/BMD_LegacyDraw.cpp
+index 027884c..f3defbf 100644
+--- a/client/src/render/BMD_LegacyDraw.cpp
++++ b/client/src/render/BMD_LegacyDraw.cpp
+@@ -14,6 +14,7 @@
+ #include <array>
+ #include "assets/data/ContentCatalog.h"
+ #include "globals.h"
++#include "render/Skinning.h"
+ #include "functions.h"
+ 
+ extern void __cdecl operator_delete(void* ptr);
+@@ -38,6 +39,7 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+     const int meshIdx  = (int)frame;
+     const auto* mesh = reinterpret_cast<const ClothModelMesh*>(bmd->Meshs) + meshIdx;
+     if (mesh->TriangleCount == 0) return;             // sin triangulos
++    Skinning::Materialize();
+ 
+     int tex = bmd->IndexTexture[mesh->TextureIndex];
+     if (tex == 300) return;                                   // BITMAP_HIDE
+diff --git a/client/src/render/BMD_LegacyEffects.cpp b/client/src/render/BMD_LegacyEffects.cpp
+index e055e26..1df1024 100644
+--- a/client/src/render/BMD_LegacyEffects.cpp
++++ b/client/src/render/BMD_LegacyEffects.cpp
+@@ -10,6 +10,7 @@
+ #include "render/MeshDraw.h"
+ #include "app/config/UserSettings.h"
+ #include "globals.h"
++#include "render/Skinning.h"
+ #include "functions.h"
+ 
+ // BMD__BeginRender @ 0x00440D30 — BMD_PushMatrix: calls glPushMatrix().
+@@ -32,6 +33,7 @@ void __cdecl BMD__RenderMeshEffect(void *model, int param_1, int param_2)
+     const auto* mesh = reinterpret_cast<const ClothModelMesh*>(bmd->Meshs) + meshIdx;
+     const int triCount = mesh->TriangleCount;
+     if (triCount <= 0) return;
++    Skinning::Materialize();
+ 
+     float Angle[3] = { 0.0f, 0.0f, 0.0f };
+     float Light[3] = { 1.0f, 1.0f, 1.0f };
+@@ -116,6 +118,7 @@ void __cdecl BMD__RenderBodyShadow(void *model, int param_1, int param_2)
+         // proyección se hace en el shader en vez de vértice por vértice.
+         if (MeshDraw::DrawShadow(bmd, reinterpret_cast<const char*>(mesh), (const float*)&DAT_0584621c + vertBase * 3, bmd->BodyOrigin))
+             continue;
++        Skinning::Materialize();
+         BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
+         for (int polyIdx = 0; polyIdx < polyCount; polyIdx++) {
+             const auto* poly = reinterpret_cast<const char*>(mesh->Triangles + polyIdx * sizeof(ModelRuntimeTriangle));
+diff --git a/client/src/render/Entity_AnimationLegacy.cpp b/client/src/render/Entity_AnimationLegacy.cpp
+index 960db83..c932f69 100644
+--- a/client/src/render/Entity_AnimationLegacy.cpp
++++ b/client/src/render/Entity_AnimationLegacy.cpp
+@@ -10,9 +10,11 @@
+ #include "net/Net.h"
+ #include "game/entity/ObjectBounds.h"
+ #include "game/entity/ObjectPose.h"
++#include "render/RenderBackend.h"
+ #include "render/Skinning.h"
+ #include "render/TransformMath.h"
+ #include "render/TransformWorkers.h"
++#include <unordered_map>
+ #include <vector>
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+@@ -79,6 +81,46 @@ int __cdecl Calc_RenderObject(OBJECT* object, char param_2, int param_3) {
+                  object->BoundingBoxMax, object->OBB, param_2);
+     return 1;
+ }
++// The backend that turns the vertices on the GPU needs only the bones of the
++// pose. The CPU vertices are left for Skinning::Materialize(), when somebody
++// reads them. False if the model has something to check vertex by vertex.
++static bool DeferVertices(const BMD* model, const float* bones, const float* direction,
++                          const float* coefficients, bool translate)
++{
++    struct Checked { const unsigned char *vertices, *normals; int vertexCount, normalCount, bones; bool good; };
++    static std::unordered_map<const void*, Checked> checked;   // by mesh record
++    static std::vector<Skinning::Target> targets;
++    const int boneCount = model->NumBones, meshCount = model->NumMeshs;
++    if (boneCount <= 0 || boneCount > 200 || meshCount <= 0 || meshCount > 32) return false;
++    const auto* meshes = reinterpret_cast<const ClothModelMesh*>(model->Meshs);
++    targets.clear();
++    for (int m = 0; m < meshCount; ++m) {
++        const auto& mesh = meshes[m];
++        const auto* vertices = static_cast<const unsigned char*>(mesh.Vertices);
++        const auto* normals = static_cast<const unsigned char*>(mesh.Normals);
++        const int vertexCount = mesh.VertexCount, normalCount = mesh.NormalCount;
++        auto& c = checked[&mesh];
++        if (c.vertices != vertices || c.normals != normals || c.vertexCount != vertexCount ||
++            c.normalCount != normalCount || c.bones != boneCount) {
++            c = {vertices, normals, vertexCount, normalCount, boneCount, true};
++            c.good = (uintptr_t)vertices >= 0x10000u && (uintptr_t)normals >= 0x10000u &&
++                     vertexCount >= 0 && vertexCount <= 15000 && normalCount >= 0 && normalCount <= 15000;
++            const auto boneFits = [&](const unsigned char* record) {
++                short bone; memcpy(&bone, record, sizeof(bone)); return bone >= 0 && bone < boneCount;
++            };
++            for (int i = 0; c.good && i < vertexCount; ++i) c.good = boneFits(vertices + i * 16);
++            for (int i = 0; c.good && i < normalCount; ++i) c.good = boneFits(normals + i * 20);
++        }
++        if (!c.good) return false;
++        targets.push_back({&mesh, vertices, normals, (float*)((char*)&DAT_0584621c + m * 180000),
++            (float*)(&DAT_06f433bc + m * 180000), (float*)&DAT_077e298c + m * 15000, vertexCount, normalCount});
++    }
++    const float zero[3]{};
++    Skinning::Defer(model, bones, boneCount, _DAT_005597c8, translate ? model->BodyScale : 1.f,
++        translate ? model->BodyOrigin : zero, direction, coefficients, translate, model->LightEnable != 0,
++        targets.data(), targets.size());
++    return true;
++}
+ // Skeleton_Transform @ 0x004404e0 — Skeleton_Transform (thiscall: bone→vertex pipeline)
+ // Applies bone matrices from param_1 to all mesh vertices; stores results in
+ // DAT_05846224 (vertex buffer, stride 3 floats per vertex, indexed by sub-mesh).
+@@ -161,6 +203,12 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+             return;
+         }
+     }
++    const float transformCoefficients[3]={0.8f,0.4f,0.2f};
++    if (EditFlag != 2 && RenderBackend::IsWebGPU() &&
++        DeferVertices(AsModel(this_),boneMatrices,local_54+6,transformCoefficients,param_5!='\0')) {
++        ObjectBounds_Build(param_2, param_3, (float*)((char*)this_ + 0x6c + BMD_FIELD_SHIFT), param_4);
++        return;
++    }
+     // DESVIACION: agrupar sólo matemática independiente (IDA 0x004404E0).
+     // Editor y datos inválidos conservan el recorrido original y sus diagnósticos.
+     std::size_t transformCount = 0;
+@@ -172,7 +220,6 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+         transformCount+=vc+nc;
+     }
+     // No despertar trabajadores para las numerosas mallas pequeñas del juego.
+-    const float transformCoefficients[3]={0.8f,0.4f,0.2f};
+     bool transformed = parallelSafe && ObjectPose_RestoreGeometry(this_,(const float*)(uintptr_t)param_1,
+         _DAT_005597c8,param_5,local_54+6,transformCoefficients,(float*)&DAT_0584621c,
+         (float*)&DAT_06f433bc,(float*)&DAT_077e298c);
+diff --git a/client/src/render/Entity_DrawByType.cpp b/client/src/render/Entity_DrawByType.cpp
+index a14a410..79a85a3 100644
+--- a/client/src/render/Entity_DrawByType.cpp
++++ b/client/src/render/Entity_DrawByType.cpp
+@@ -41,6 +41,7 @@
+ #include "game/core/RenderInterpolation.h"
+ #include "game/core/RenderInterpolationMath.h"
+ #include "globals.h"
++#include "render/Skinning.h"
+ #include "functions.h"
+ #include "structs.h"
+ #include "platform/PlatformHeaders.h"
+@@ -181,6 +182,7 @@ void MoltSilhouette_Tick(OBJECT* entity, void *model, float *bones, char transla
+     _DAT_005597c8=1.0f;
+     Skeleton_Transform(model, bones, o.BoundingBoxMin, o.BoundingBoxMax, bounds, translate);
+     _DAT_005597c8=lod;
++    Skinning::Materialize();
+     MoltSilhouette silhouette={};
+     auto *vertices=(unsigned char *)&DAT_0584621c;
+     MoltSilhouette_Build(&silhouette, vertices, (unsigned char *)model, (unsigned char *)entity);
+diff --git a/client/src/render/EquipmentVisuals.cpp b/client/src/render/EquipmentVisuals.cpp
+index c03f483..61a47d3 100644
+--- a/client/src/render/EquipmentVisuals.cpp
++++ b/client/src/render/EquipmentVisuals.cpp
+@@ -6,6 +6,7 @@
+ #include "render/EquipmentVisuals.h"
+ #include "game/core/MapManager.h"
+ #include "game/item/ItemGlow.h"
++#include <algorithm>
+ #include <vector>
+ 
+ namespace {
+@@ -58,6 +59,10 @@ EquipmentModelContext::EquipmentModelContext(void *value) : model(value) {
+ }
+ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(saved)); }
+ 
++// Only the bones the model has: the scratch holds 200, a sword has one.
++static std::size_t BoneBytes(const BMD &model) {
++    return std::size_t((std::max)(0,(std::min)(200,int(model.NumBones))))*12*sizeof(float);
++}
+ void Equipment_BeginStep() {
+     recording = nullptr;
+     const bool sameScene=scene==SceneFlag && world==gMapManager.GetCurrentMap();
+@@ -133,7 +138,7 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+     mesh.glow = (unsigned char)ItemGlow::Current();
+     mesh.lod = _DAT_005597c8;
+     memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
+-    memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
++    memcpy(mesh.bones, g_BoneScratch, BoneBytes(context));
+     memcpy(mesh.object, object, sizeof(mesh.object));
+     memcpy(mesh.light, light, sizeof(mesh.light));
+ }
+@@ -178,7 +183,7 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+         void *model = (void *)(Models + mesh.model * BMD_STRIDE);
+         EquipmentModelContext savedModel(model);
+         memcpy(model, mesh.context, sizeof(mesh.context));
+-        memcpy(g_BoneScratch, mesh.bones, sizeof(mesh.bones));
++        memcpy(g_BoneScratch, mesh.bones, BoneBytes(*AsModel(model)));
+         if (RenderInterpolation_Alpha()<1 && continuous && AsObject(entity)->BoneMatrices) {
+             const Mesh *old=command.index<previous.meshes.size() ? &previous.meshes[command.index] : nullptr;
+             const bool same=old && old->part==mesh.part && old->model==mesh.model && old->stage==mesh.stage &&
+diff --git a/client/src/render/MeshDraw.h b/client/src/render/MeshDraw.h
+index 583053b..3f8aad4 100644
+--- a/client/src/render/MeshDraw.h
++++ b/client/src/render/MeshDraw.h
+@@ -65,6 +65,9 @@ struct Input {
+     float shine=0.f;
+     // Strength of the relief lit from the picture of the surface, 0 = flat.
+     float relief=0.f;
++    // The CPU vertices, colors and chrome UV of the pose are not made
++    // (Skinning::Deferred): colors and chromeUV are null.
++    bool deferred=false;
+ };
+ // Sombra proyectada de una malla con la pose capturada (BMD__RenderBodyShadow).
+ // mesh es el registro de malla del BMD (stride 0x28); world, sus posiciones
+diff --git a/client/src/render/Skinning.cpp b/client/src/render/Skinning.cpp
+index c898f1a..b9aa371 100644
+--- a/client/src/render/Skinning.cpp
++++ b/client/src/render/Skinning.cpp
+@@ -2,6 +2,7 @@
+ // backends: paleta de huesos, escalas, origen, luz y la posición/luz CPU de
+ // cada malla para reconocer dibujos que la CPU deformó después de la pose.
+ #include "render/Skinning.h"
++#include "render/TransformMath.h"
+ #include <algorithm>
+ #include <cstring>
+ 
+@@ -13,15 +14,52 @@ std::vector<Pose::Mesh> poseMeshes;
+ std::size_t poseMeshCount=0;
+ float rotationScale=1,bodyScale=1,origin[3]{},direction[3]{},coefficients[3]{};
+ unsigned long long revision=0;
++bool deferred=false,poseTranslate=false,poseLit=false;
++std::vector<TransformMath::Mesh> pendingMeshes;
++void SetPose(const float* bones,int boneCount,float rotation,float scale,
++    const float* translation,const float* lightDirection,const float* lightCoefficients) {
++    palette.assign(bones,bones+std::size_t(boneCount)*12);rotationScale=rotation;bodyScale=scale;
++    std::copy(translation,translation+3,origin);std::copy(lightDirection,lightDirection+3,direction);
++    std::copy(lightCoefficients,lightCoefficients+3,coefficients);
+ }
+-void Invalidate() { poseModel=nullptr; }
++}
++void Invalidate() { poseModel=nullptr;deferred=false; }
++void Defer(const void* model,const float* bones,int boneCount,float rotation,float scale,
++    const float* translation,const float* lightDirection,const float* lightCoefficients,bool translate,bool lit,
++    const Target* targets,std::size_t count) {
++    Invalidate();if(!model || !bones || boneCount<=0) return;
++    SetPose(bones,boneCount,rotation,scale,translation,lightDirection,lightCoefficients);
++    if(poseMeshes.size()<count) poseMeshes.resize(count);
++    poseMeshCount=0;pendingMeshes.clear();
++    for(std::size_t i=0;i<count;++i) { const auto& t=targets[i];
++        pendingMeshes.push_back({t.vertices,t.normals,t.world,t.rotated,t.lighting,
++            std::size_t(t.vertexCount),std::size_t(t.normalCount)});
++        auto& m=poseMeshes[poseMeshCount++];m.key=t.key;
++        m.vertices=t.vertices;m.normals=t.normals;m.vertexCount=t.vertexCount;m.normalCount=t.normalCount;
++    }
++    poseTranslate=translate;poseLit=lit;deferred=true;poseModel=model;++revision;
++}
++void Materialize() {
++    if(!deferred) return;
++    deferred=false;
++    TransformMath::Batch batch{pendingMeshes.data(),pendingMeshes.size(),palette.data(),rotationScale,bodyScale,
++        {origin[0],origin[1],origin[2]},{direction[0],direction[1],direction[2]},
++        {coefficients[0],coefficients[1],coefficients[2]},rotationScale==1.f,poseTranslate,poseLit};
++    std::size_t total=0;
++    for(const auto& m:pendingMeshes) total+=m.vertexCount+m.normalCount;
++    TransformMath::Run(&batch,0,total);
++    // Kept to notice later changes of the CPU vertices, as Capture does.
++    for(std::size_t i=0;i<poseMeshCount;++i) { auto& m=poseMeshes[i];const auto& p=pendingMeshes[i];
++        m.world.assign(p.positions,p.positions+p.vertexCount*3);
++        m.lighting.assign(p.light,p.light+p.normalCount);
++    }
++}
++bool Deferred(const void* model) { return deferred && model && model==poseModel; }
+ void Capture(const void* model,const float* bones,int boneCount,float rotation,float scale,
+     const float* translation,const float* lightDirection,const float* lightCoefficients,
+     const Source* sources,std::size_t count) {
+     Invalidate();if(!model || !bones || boneCount<=0) return;
+-    palette.assign(bones,bones+std::size_t(boneCount)*12);rotationScale=rotation;bodyScale=scale;
+-    std::copy(translation,translation+3,origin);std::copy(lightDirection,lightDirection+3,direction);
+-    std::copy(lightCoefficients,lightCoefficients+3,coefficients);
++    SetPose(bones,boneCount,rotation,scale,translation,lightDirection,lightCoefficients);
+     // DESVIACION: conservar capacidad por orden de malla entre objetos.
+     // No liberar y recrear todos los vectores al cambiar de modelo.
+     if(poseMeshes.size()<count) poseMeshes.resize(count);
+@@ -44,7 +82,8 @@ const Mesh* Find(const void* model,const void* key,const float* world,int positi
+         const auto& m=poseMeshes[i];
+         // Las pasadas deformadas modifican BoneVertex después de la pose. Deben
+         // usar esos datos CPU, nunca una pose previa aunque coincida el modelo.
+-        if(positionCount!=m.vertexCount || std::memcmp(world,m.world.data(),m.world.size()*sizeof(float))) return nullptr;
++        if(positionCount!=m.vertexCount ||
++           (!deferred && std::memcmp(world,m.world.data(),m.world.size()*sizeof(float)))) return nullptr;
+         return &m;
+     }
+     return nullptr;
+@@ -57,6 +96,18 @@ bool LightMatches(const Mesh& m,const float* colors,int normalCount,const float*
+         for(int k=0;k<3;++k) if(colors[n*3+k]!=m.lighting[n]*bodyLight[k]) return false;
+     return true;
+ }
++bool Lit() { return deferred && poseLit; }
++void Normal(const Mesh& m,int normal,float out[3]) {
++    TransformMath::Rotate(XyzOf(m.normals,NormalStride,normal),palette.data()+BoneOf(m.normals,NormalStride,normal)*12,out);
++}
++float Light(const float normal[3]) {
++    const float lit=(direction[1]*normal[1]+direction[0]*normal[0]+direction[2]*normal[2])*coefficients[0]+coefficients[1];
++    return lit<coefficients[2]?coefficients[2]:lit;
++}
++const Mesh* Current(const void* key) {
++    if(poseModel) for(std::size_t i=0;i<poseMeshCount;++i) if(poseMeshes[i].key==key) return &poseMeshes[i];
++    return nullptr;
++}
+ const std::vector<float>& Palette() { return palette; }
+ unsigned long long Revision() { return revision; }
+ float RotationScale() { return rotationScale; }
+diff --git a/client/src/render/Skinning.h b/client/src/render/Skinning.h
+index 6a2d585..425ecc7 100644
+--- a/client/src/render/Skinning.h
++++ b/client/src/render/Skinning.h
+@@ -34,6 +34,17 @@ void Invalidate();
+ void Capture(const void* model,const float* bones,int boneCount,float rotationScale,float bodyScale,
+     const float* origin,const float* lightDirection,const float* lightCoefficients,
+     const Source* sources,std::size_t count);
++// The pose without its CPU vertices. The GPU turns the vertices by itself, so
++// the CPU copy (positions, normals, light) is only made when somebody reads
++// it: Materialize() makes it in the usual buffers and does nothing otherwise.
++struct Target { const void* key;const unsigned char* vertices;const unsigned char* normals;
++    float* world;float* rotated;float* lighting;int vertexCount,normalCount; };
++void Defer(const void* model,const float* bones,int boneCount,float rotationScale,float bodyScale,
++    const float* origin,const float* lightDirection,const float* lightCoefficients,bool translate,bool lit,
++    const Target* targets,std::size_t count);
++void Materialize();
++// The pose of this model is captured and its CPU vertices are not made yet.
++bool Deferred(const void* model);
+ // Pose capturada, común a los backends (Render/Skinning.cpp).
+ namespace Pose {
+ struct Mesh { const void* key=nullptr;const unsigned char* vertices=nullptr;const unsigned char* normals=nullptr;
+@@ -46,6 +57,12 @@ const float* XyzOf(const unsigned char* base,int stride,int index);
+ const Mesh* Find(const void* model,const void* key,const float* world,int positionCount);
+ // true si los colores CPU son los de la luz de la pose (normal × bodyLight).
+ bool LightMatches(const Mesh& mesh,const float* colors,int normalCount,const float* bodyLight);
++// The light was worked out for this pose, so a draw may leave its colors out.
++bool Lit();
++// One normal of the pose turned by its bone, and the light on it.
++void Normal(const Mesh& mesh,int normal,float out[3]);
++float Light(const float normal[3]);
++const Mesh* Current(const void* key);
+ const std::vector<float>& Palette();       // 12 floats por hueso
+ unsigned long long Revision();             // cambia en cada Capture
+ float RotationScale();
+diff --git a/client/src/rhi/WebGPU/MeshDraw.cpp b/client/src/rhi/WebGPU/MeshDraw.cpp
+index 1d58a8e..c80fa51 100644
+--- a/client/src/rhi/WebGPU/MeshDraw.cpp
++++ b/client/src/rhi/WebGPU/MeshDraw.cpp
+@@ -55,8 +55,8 @@ bool Draw(const Input& input) {
+     const bool chrome=input.mode==4,texture=input.mode==2;
+     // Chrome sólo con las filas de UV y la tabla de la CPU (contrato de la
+     // última esquina); si no, la ruta de referencia.
+-    if(chrome && (!input.chromeMap || !input.chromeUV || input.normalCount<=0 || !input.bodyLight)) return false;
+-    if(lit && (input.normalCount<=0 || !input.colors)) return false;
++    if(chrome && (!input.chromeMap || (!input.chromeUV && !input.deferred) || input.normalCount<=0 || !input.bodyLight)) return false;
++    if(lit && (input.normalCount<=0 || (!input.colors && !input.deferred))) return false;
+     if(texture && (input.uvCount<=0 || !input.uv)) return false;
+     MeshTopology::Mesh* found=MeshTopology::Get(input);if(!found) return false;
+     const auto& mesh=*found;
+@@ -81,9 +81,15 @@ bool Draw(const Input& input) {
+     // de la última esquina emitida.
+     const auto& c=mesh.corners[mesh.indices.back()];
+     float lastColor[4],lastUV[4];std::copy(color,color+4,lastColor);std::copy(uv,uv+4,lastUV);
+-    if(lit) std::memcpy(lastColor,input.colors+c.normal*3,sizeof(float)*3);
++    float normal[3]{};
++    if(input.deferred && (lit || chrome))
++        if(const auto* pose=Skinning::Pose::Current(input.key)) Skinning::Pose::Normal(*pose,c.normal,normal);
++    if(lit && input.colors) std::memcpy(lastColor,input.colors+c.normal*3,sizeof(float)*3);
++    else if(lit) { const float light=Skinning::Pose::Light(normal);for(int k=0;k<3;++k) lastColor[k]=light*input.bodyLight[k]; }
+     if(chrome) {
+-        lastUV[0]=input.chromeUV[c.normal*2];lastUV[1]=input.chromeUV[c.normal*2+1];
++        const float* m=input.chromeMap;
++        for(int k=0;k<2;++k,m+=4) lastUV[k]=input.chromeUV?input.chromeUV[c.normal*2+k]:
++            m[0]*normal[0]+m[1]*normal[1]+m[2]*normal[2]+m[3];
+         lastUV[2]=0;lastUV[3]=1;
+     }
+     if(texture) {
+diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+index 4cb6669..d0c592f 100644
+--- a/client/src/rhi/WebGPU/Renderer.cpp
++++ b/client/src/rhi/WebGPU/Renderer.cpp
+@@ -1437,7 +1437,8 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     if (!pose) return false;
+     const auto& bones = Skinning::Pose::Palette();
+     if (d.maxBone < 0 || std::size_t(d.maxBone) * 12 >= bones.size()) return false;
+-    if (d.lit && !Skinning::Pose::LightMatches(*pose, d.colors, d.normalCount, d.bodyLight)) return false;
++    // Without colors the light is the pose's own, which the shader works out.
++    if (d.lit && !(d.colors ? Skinning::Pose::LightMatches(*pose, d.colors, d.normalCount, d.bodyLight) : Skinning::Pose::Lit())) return false;
+     BufferedDraw::Flush();
+ 
+     GpuMesh& mesh = g.meshes[key];
+diff --git a/client/src/scenes/ObjectRegistry.h b/client/src/scenes/ObjectRegistry.h
+index 9f8e71c..3b7b1ed 100644
+--- a/client/src/scenes/ObjectRegistry.h
++++ b/client/src/scenes/ObjectRegistry.h
+@@ -1,8 +1,8 @@
+ #pragma once
+-#include <unordered_set>
+ #include <unordered_map>
+ #include <cstdint>
+ #include <cstddef>
++#include <vector>
+ 
+ // Sólo nodos creados por CreateObject y aún no liberados.
+ // La escena se crea, recorre y destruye en el hilo principal.
+@@ -31,9 +31,54 @@ inline bool HasBoneRange(const void* object, const void* buffer, std::size_t off
+     return found != Bones().end() && buffer && found->second.buffer == buffer &&
+            offset <= found->second.bytes && bytes <= found->second.bytes - offset;
+ }
+-inline std::unordered_set<const void*>& LiveNodes()
++// The live nodes, in one flat table. Every walk over the map's object lists
++// asks for each node (~9400 in Noria), and a std::unordered_set follows two
++// pointers to answer.
++class NodeSet {
++    std::vector<const void*> slots = std::vector<const void*>(1024, nullptr);   // a power of two
++    std::size_t used = 0;
++    std::size_t Home(const void* node) const
++    {
++        auto value = reinterpret_cast<std::uintptr_t>(node);
++        value ^= value >> 4; value *= 0x9e3779b9u; value ^= value >> 16;
++        return static_cast<std::size_t>(value) & (slots.size() - 1);
++    }
++    // Where the node is, or the free slot where it would go.
++    std::size_t Find(const void* node) const
++    {
++        std::size_t at = Home(node);
++        while (slots[at] && slots[at] != node) at = (at + 1) & (slots.size() - 1);
++        return at;
++    }
++public:
++    bool contains(const void* node) const { return node && slots[Find(node)] == node; }
++    std::size_t size() const { return used; }
++    void clear() { slots.assign(1024, nullptr); used = 0; }
++    void insert(const void* node)
++    {
++        if (!node || contains(node)) return;
++        if ((used + 1) * 2 > slots.size()) {
++            std::vector<const void*> old(slots.size() * 2, nullptr);
++            old.swap(slots);
++            for (const void* each : old) if (each) slots[Find(each)] = each;
++        }
++        slots[Find(node)] = node; ++used;
++    }
++    void erase(const void* node)
++    {
++        if (!contains(node)) return;
++        std::size_t hole = Find(node);
++        slots[hole] = nullptr; --used;
++        // Close the gap: a node after it may have been pushed there by it.
++        for (std::size_t at = (hole + 1) & (slots.size() - 1); slots[at]; at = (at + 1) & (slots.size() - 1)) {
++            const void* moved = slots[at];
++            slots[at] = nullptr; slots[Find(moved)] = moved;
++        }
++    }
++};
++inline NodeSet& LiveNodes()
+ {
+-    static std::unordered_set<const void*> nodes;
++    static NodeSet nodes;
+     return nodes;
+ }
+ inline std::unordered_map<const void*, std::uint64_t>& Generations()
+@@ -63,5 +108,5 @@ inline void Register(const void* node)
+     ++VersionRef();
+ }
+ inline void Unregister(const void* node) { LiveNodes().erase(node); Generations().erase(node); ++VersionRef(); }
+-inline bool Contains(const void* node) { return LiveNodes().find(node) != LiveNodes().end(); }
++inline bool Contains(const void* node) { return LiveNodes().contains(node); }
+ }

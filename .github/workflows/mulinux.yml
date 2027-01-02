@@ -1,0 +1,84 @@
+name: Mu-Linux test
+
+on:
+  push:
+    branches: [main, claude/project-thread-eziqbb, claude/project-thread-0iwr59, claude/project-thread-bcscdp, claude/project-thread-17op1g, claude/project-thread-ucugux, claude/project-thread-rvzf4s, claude/project-thread-urb0ho]
+    paths: ['mulinux/**', 'MU-Zvinas/PNG/**', 'modeli-3d/spele/**', 'modeli-3d/riki/viss/game.py', 'modeli-3d/riki/viss/detail.py', '.github/workflows/mulinux.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MULINUX_COMMIT: 2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the scripts of the server
+        run: |
+          cd mulinux
+          for script in *.sh; do bash -n "$script"; done
+          shellcheck -S error *.sh
+          python3 -m py_compile *.py
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+
+      - name: Get Mu-Linux
+        run: |
+          git init -q mu-linux
+          cd mu-linux
+          git remote add origin https://github.com/EmanuelCatania/Mu-Linux
+          git fetch -q --depth 1 origin "$MULINUX_COMMIT"
+          git checkout -q FETCH_HEAD
+          git apply ../mulinux/keyboard.patch ../mulinux/ui.patch ../mulinux/mipmaps.patch ../mulinux/look.patch ../mulinux/shine.patch ../mulinux/relief.patch ../mulinux/zoom.patch ../mulinux/winter.patch ../mulinux/brightness.patch ../mulinux/speed.patch ../mulinux/load.patch ../mulinux/phone.patch ../mulinux/cpu.patch ../mulinux/joystick.patch ../mulinux/items.patch ../mulinux/sound.patch ../mulinux/loot.patch ../mulinux/lang.patch ../mulinux/walk.patch ../mulinux/turn.patch ../mulinux/drops.patch ../mulinux/stick.patch ../mulinux/panels.patch ../mulinux/talk.patch ../mulinux/calls.patch ../mulinux/wait.patch ../mulinux/texts.patch ../mulinux/version.patch ../mulinux/threads.patch ../mulinux/gold.patch ../mulinux/bottles.patch ../mulinux/names.patch ../mulinux/hand.patch ../mulinux/npc-label.patch ../mulinux/christmas.patch ../mulinux/weather.patch ../mulinux/buffs.patch ../mulinux/clouds.patch ../mulinux/menu-icons.patch
+          python3 ../mulinux/translate.py client/src/platform/Web/shell.html
+
+      - name: Build the browser client
+        working-directory: mu-linux/client
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          # No server key: the browser client keeps the one of the first server it meets.
+          for preset in web-release web-release-asyncify; do
+            cmake --preset $preset -DMU_CONNECT_SERVER=127.0.0.1:44405 -DMU_GAME_SERVER=127.0.0.1:55901 -DMU_SERVER_KEY=none
+            cmake --build --preset $preset
+          done
+
+      - name: Build Caddy with DuckDNS (HTTPS on any port)
+        run: |
+          go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
+          CGO_ENABLED=0 "$(go env GOPATH)/bin/xcaddy" build v2.11.9 --with github.com/caddy-dns/duckdns@v0.5.0 --output "$RUNNER_TEMP/caddy"
+          mkdir -p dist && gzip -9c "$RUNNER_TEMP/caddy" > dist/caddy.gz
+
+      - name: Make the dragon interface files
+        run: |
+          pip install --break-system-packages pillow==13.0.0 numpy==2.5.5 scipy==1.18.1
+          python3 mulinux/ui-art.py MU-Zvinas/PNG mu-linux/client ui
+
+      - name: Add our models and textures
+        run: |
+          python3 modeli-3d/riki/viss/detail.py mu-linux/client/bin/Client/Content ui/game/Content item set player skin npc monster map
+          # After that, so that the models remade by hand win.
+          python3 modeli-3d/riki/viss/game.py mu-linux/client/bin/Client/Content modeli-3d ui/game
+
+      - name: Add the Latvian and Russian texts and the quests
+        run: |
+          python3 mulinux/lang.py check mu-linux/client/bin/Client/Content
+          python3 mulinux/lang.py client mu-linux/client/bin/Client/Content ui/game/Content
+
+      - name: Package (without game data)
+        run: bash mulinux/package.sh mu-linux/client/bin/Web mulinux-${{ github.run_number }} "$MULINUX_COMMIT" dist ui
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mulinux-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Mu-Linux test ${{ github.run_number }}
+          files: dist/*
+          prerelease: true
