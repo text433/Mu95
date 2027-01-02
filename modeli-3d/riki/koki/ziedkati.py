@@ -63,6 +63,7 @@ def make(content, name, leaf, stem):
         else:
             n, big, layers = KINDS[kind]; R = r * big * own
             for shift, part, rings in layers:
+                n = KINDS[kind][0] if part > .45 else 6                          # the eye of the flower is small
                 wave = lambda i, t: R * .07 * np.cos(i * np.pi) * t ** 2             # petals lie by turns higher and lower
                 last = None
                 for k, (t, z) in enumerate(rings):
@@ -77,19 +78,19 @@ def make(content, name, leaf, stem):
                     last = ring
         # the stem: three sides, bent, from under the head into the ground; its foot stands still
         ground = np.array([base[0] + mid[0] - Z[0] * 14 + rg.normal(0, 2.5), base[1] + mid[1] - Z[1] * 14 + rg.normal(0, 2.5), -24.]); thick = r * .085 + .12; top = base + Z * .3; bend = top - Z * (top[2] - ground[2]) * .40; pts = []
-        for t in (0, .36, .70, 1): pts.append((1 - t) ** 2 * top + 2 * t * (1 - t) * bend + t * t * ground)
+        for t in (0, .50, 1): pts.append((1 - t) ** 2 * top + 2 * t * (1 - t) * bend + t * t * ground)
         x0, x1, y0, y1 = stem; last = None
         for k, p in enumerate(pts):
-            b = bone if k < 2 else foot; w = thick * (1 + .5 * k / 3); ring = [put(b, p + np.array([np.cos(a), np.sin(a), 0]) * w, [np.cos(a), np.sin(a), .8], (x0 + (x1 - x0) * (j / 3), y0 + (y1 - y0) * k / 3)) for j, a in enumerate(turn + np.arange(4) * 2 * np.pi / 3)]
+            b = bone if k < 2 else foot; w = thick * (1 + .5 * k / 2); ring = [put(b, p + np.array([np.cos(a), np.sin(a), 0]) * w, [np.cos(a), np.sin(a), .8], (x0 + (x1 - x0) * (j / 3), y0 + (y1 - y0) * k / 2)) for j, a in enumerate(turn + np.arange(4) * 2 * np.pi / 3)]
             if last:
                 for j in range(3): face(last[j], ring[j], ring[j + 1]); face(last[j], ring[j + 1], last[j + 1])
             last = ring
         x0, x1, y0, y1 = leaf; grow = (base[2] + 0.) / 52
-        for k in range(rg.integers(2, 4)):                # long leaves from the foot, bent outwards
+        for k in range(2):                # long leaves from the foot, bent outwards
             a = turn + k * 2.3 + rg.normal(0, .3); d, s = np.array([np.cos(a), np.sin(a), 0]), np.array([-np.sin(a), np.cos(a), 0]); long, wide = rg.uniform(24, 38) * grow, rg.uniform(2.0, 3.1) * grow; root = np.array([ground[0], ground[1], -2.]); rows = []
-            for t in (0, .35, .70, 1):
+            for t in (0, .48, 1):
                 out, up = long * (.10 * t + .62 * t * t), long * (1.10 * t - .42 * t * t); w = wide * (1 if t < 1 else .9); n = unit(np.array([0, 0, 1.]) - d * .5 * (1 - t) + d * .25 * t); rows.append([put(foot, root + d * out + [0, 0, up] + s * w * e + [0, 0, abs(e) * w * .35], n + s * e * .25, (x0 + (x1 - x0) * (e + 1) / 2, y0 + (y1 - y0) * t)) for e in (-1, 0, 1)])
-            for i in range(3):
+            for i in range(2):
                 for j in range(2): face(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1]); face(rows[i][j], rows[i + 1][j + 1], rows[i + 1][j])
     q.v, q.n, q.t, q.f, q.file = V, N, T, F, 'ownflower.tga'
     return m
