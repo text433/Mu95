@@ -41,7 +41,10 @@ def make(content, name, place=PLACE, things=THINGS):
         if k in things[name]:
             deep, limit, times, fine, broad, gain, sharp, *least = things[name][k]; calm = []
             if least: P = space(q, B); G = [(np.ptp(P[sorted({i for f in g for i in f[0]})], axis=0).max() > least[0], g) for g in pieces(q, P)]; rest, part = (sub(q, [f for big, g in G if big == w for f in g]) for w in (False, True)); q.v, q.n, q.t, q.f = part.v, part.n, part.t, part.f; calm = [rest]
-            swell(q, B, relief(mufiles.read(find(os.path.join(content, place), k + '.OZJ')), fine, broad, gain), {None: deep}, limit, times, (), sharp, tile=True); [add(q, o) for o in calm]; weld(q)
+            where = None
+            if calm and len(calm[0].f):                    # by the smaller parts nothing moves, so no slits open there
+                R = space(calm[0], B); mix = np.random.default_rng(1).dirichlet((1, 1, 1), 60); S = np.concatenate([mix @ R[list(f[0][:3])] for f in calm[0].f]); where = lambda X: np.clip(np.array([np.sqrt(((S - x) ** 2).sum(1).min()) for x in X]) / 14. - .12, 0, 1)
+            swell(q, B, relief(mufiles.read(find(os.path.join(content, place), k + '.OZJ')), fine, broad, gain), {None: deep}, limit, times, (), sharp, tile=True, where=where); [add(q, o) for o in calm]; weld(q)
     print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes]); return m
 
 

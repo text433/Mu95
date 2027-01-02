@@ -55,10 +55,10 @@ def swell(q, B, H, deep, limit, times, soft=(), sharp=.35, flat=None, tile=False
         faces = new
     Q = np.array(P); spots = {}; spot = [spots.setdefault(tuple(np.round(p, 1)), len(spots)) for p in P]                                 # the same place on two bones moves together
     def normals():
-        F = [s * np.cross(Q[v[1]] - Q[v[0]], Q[v[2]] - Q[v[0]]) for v, _, s in faces]; N = np.zeros((len(spots), 3))
+        F = [s * np.cross(Q[v[1]] - Q[v[0]], Q[v[2]] - Q[v[0]]) for v, _, s in faces]; N = np.zeros((len(spots), 3)); whole = np.zeros(len(spots))
         for (v, *_), n in zip(faces, F):
-            for i in range(3): a, b = Q[v[(i + 1) % 3]] - Q[v[i]], Q[v[i - 1]] - Q[v[i]]; N[spot[v[i]]] += unit(n + 1e-9) * np.arccos(np.clip(unit(a + 1e-9) @ unit(b + 1e-9), -1, 1))
-        return F, np.array([unit(n + 1e-9) for n in N])
+            for i in range(3): a, b = Q[v[(i + 1) % 3]] - Q[v[i]], Q[v[i - 1]] - Q[v[i]]; w = np.arccos(np.clip(unit(a + 1e-9) @ unit(b + 1e-9), -1, 1)); N[spot[v[i]]] += unit(n + 1e-9) * w; whole[spot[v[i]]] += w
+        return F, np.array([unit(n + 1e-9) * (np.linalg.norm(n) > .3 * w) for n, w in zip(N, whole)])      # a sheet with a face on both sides has no outside: it stays where it is
     _, N = normals(); z, k = np.zeros(len(spots)), np.zeros(len(spots))
     for v, t, _ in faces:
         for i, x in zip(v, t): z[spot[i]] += at(x); k[spot[i]] += 1
