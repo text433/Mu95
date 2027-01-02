@@ -92,6 +92,7 @@ def arms(content, name):
                 if grew: break
         chains.append(c)
     H = {k: relief(mufiles.read(find(os.path.join(content, PLACE), k + '.OZJ')), 1.5, 9., 20.) for k in ('squid01', 'squid02')}; files = {q.file.lower(): (q, [], [], [], []) for q in m.meshes}
+    turned = 0
     look = lambda h, u, v: h[int((v % 1) * 255.99), int((u % 1) * 255.99)]
     for chain in chains:
         segs, joints = [], []                              # the joints of the whole tentacle, and which two of them each piece runs between
@@ -124,12 +125,13 @@ def arms(content, name):
             X = np.array([r + c for r, (_, c, _) in zip(rows, ids)]); du = np.roll(X[:, :-1], -1, 1) - np.roll(X[:, :-1], 1, 1); dv = np.gradient(X[:, :-1], axis=0); n = unit(np.cross(du, dv)); n = n if np.sum(n * np.array(rows)[:, :-1]) > 0 else -n; base = len(V)
             for i, (r, ((no, _), c, v)) in enumerate(zip(rows, ids)):
                 for j, u in enumerate(U): V.append((no, 0, *r[j])); Nn.append((no, 0, *n[i, j % N], 0, 0)); T.append((u, v))
+            skin = []
             for i in range(len(rows) - 1):
                 for j in range(N):
                     k = base + i * (N + 1) + j
                     for t in ((k, k + 1, k + N + 2), (k, k + N + 2, k + N + 1)):
-                        x, y, z = (X[divmod(p - base, N + 1)] for p in t); g = np.cross(y - x, z - x)
-                        if np.linalg.norm(g) > 1e-3: F.append((t if g @ n[i, j % N] > 0 else t[::-1],) * 3 + (b'',))
+                        x, y, z = (X[divmod(p - base, N + 1)] for p in t); g = np.cross(y - x, z - x); skin.append((t, g @ n[i, j % N], np.linalg.norm(g)))
+            side = np.sign(sum(s for _, s, _ in skin)); F += [(t if side > 0 else t[::-1],) * 3 + (b'',) for t, _, big in skin if big > 1e-3]; turned += sum(s * side < 0 for _, s, _ in skin)          # all of a skin turned the same way: no holes in a fold
             if joint: continue
             for i, s in enumerate(np.arange(1, steps) / steps):           # suckers in two rows on the dark side, each on a ring
                 t = ia + s * (ib - ia); no, c = bone(t); ring = grid[i + 1][1]; r = np.linalg.norm(ring, axis=1).mean(); e = unit(weights(C, min(t + .02, len(C) - 1)) @ C - weights(C, max(t - .02, 0)) @ C)
@@ -140,10 +142,10 @@ def arms(content, name):
                         cup.append([len(V) + k for k in range(7)])
                         for k in range(7): z = k * np.pi / 3; flat = e * np.cos(z) + side * np.sin(z); V.append((no, 0, *(o + flat * big * rad + d * big * up))); Nn.append((no, 0, *unit(flat * (.9 if rad > .6 else -.6) + d * (.25 + up)), 0, 0)); T.append((du_ if u < .5 else 1 - du_ - .02, v + .012 * np.cos(z)))
                     for p, w in zip(cup, cup[1:]):
-                        for k in range(6): F.extend(((x,) * 3 + (b'',)) for x in ((p[k], p[k + 1], w[k + 1]), (p[k], w[k + 1], w[k])))
-                    k = len(V); V.append((no, 0, *(o + d * big * .10))); Nn.append((no, 0, *d, 0, 0)); T.append((.21, v)); F.extend(((cup[-1][j], cup[-1][j + 1], k),) * 3 + (b'',) for j in range(6))
+                        for k in range(6): F.extend(((x,) * 3 + (b'',)) for x in ((p[k], w[k + 1], p[k + 1]), (p[k], w[k], w[k + 1])))
+                    k = len(V); V.append((no, 0, *(o + d * big * .10))); Nn.append((no, 0, *d, 0, 0)); T.append((.21, v)); F.extend(((cup[-1][j], k, cup[-1][j + 1]),) * 3 + (b'',) for j in range(6))
     for q, V, Nn, T, F in files.values(): q.v, q.n, q.t, q.f = V, Nn, T, F
-    return m
+    print('in folds', turned); return m
 
 
 if __name__ == '__main__':
