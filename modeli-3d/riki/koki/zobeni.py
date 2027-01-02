@@ -20,7 +20,7 @@ from muskuli import swell
 from smede import add
 from laudis import sub
 unit = detail.unit; ITEM = 'item'
-# cuts: where along it a welded sword is taken apart (blade | guard | grip); what the blade is like: see blade() and slab()
+# cuts: where along it a welded sword is taken apart (blade | guard | grip); what the blade is like: see blade() and slab(); deep: how far the relief of the picture is raised on the pieces that keep their shape (in steps of `limit`)
 TABLE = {
     '00-swords/000': dict(cuts=(-12.5, -8.4), how='ridge', bevel=2.2, smooth=False),
     '00-swords/001': dict(how='flat', bevel=3.2, grooves=((.70, 1.5, -76, -13),)),
@@ -41,6 +41,8 @@ TABLE = {
     '02-maces/000': dict(kinds={3: 'spike'}), '02-maces/001': dict(kinds={98: 'star', 8: 'rod'}), '02-maces/002': dict(kinds={98: 'star', 10: 'rod'}), '02-maces/003': dict(kinds={8: 'rod', 12: 'grip'}),
     '03-spears/001': dict(kinds={32: 'rod'}), '03-spears/002': dict(kinds={36: 'rod', 10: 'grip'}), '03-spears/003': dict(high=.3), '03-spears/004': dict(high=.3, kinds={32: 'rod', 22: 'axe', 10: 'rod'}), '03-spears/005': dict(high=.3), '03-spears/006': dict(high=.3),
     '03-spears/007': dict(high=.3, kinds={24: 'auto'}),
+    '05-staffs/000': dict(cuts=(-40,), kinds={'*0': 'rest', '*1': 'rod'}, deep=.3), '05-staffs/001': dict(cuts=(-55, 50), kinds={'*0': 'rest', '*1': 'shaft', '*2': 'rest'}, deep=.5),
+    '05-staffs/002': dict(cuts=(-60, 65), kinds={'*0': 'rest', '*1': 'rod', '*2': 'rest'}, deep=.6, tone=.92), '05-staffs/003': dict(kinds={32: 'rod'}, deep=.5, tone=.91), '05-staffs/004': dict(kinds={36: 'rod', 23: 'rest'}, deep=.7, tone=.89),
 }
 
 
@@ -64,6 +66,17 @@ def relief(im, fine=1.4, broad=9., gain=26.):
     """-1..1: light places of the picture stand out from what is round them."""
     w, h = im.size; k = 256 / max(w, h); L = np.asarray(im.convert('L').resize((max(8, int(w * k)), max(8, int(h * k)))), float); g = lambda r: (lambda x: np.exp(-(x / r) ** 2 / 2) / np.exp(-(x / r) ** 2 / 2).sum())(np.arange(-int(3 * r), int(3 * r) + 1)); wide = lambda r: blur(np.pad(L, 40, mode='edge'), g(r))[40:-40, 40:-40]
     return np.tanh((wide(fine) - wide(broad)) / gain)
+
+
+def thick(X, low=2., high=8.):
+    """A share 0..1 of the relief for points of a piece (corners X): none where it is thinner than `low`, so that spikes and horns keep their edges."""
+    n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); a = np.linalg.norm(n, axis=1); r = np.random.default_rng(3); k = np.repeat(np.arange(len(X)), np.clip(a / a.sum() * 1500, 4, 200).astype(int)); S = np.einsum('ij,ijk->ik', r.dirichlet((1, 1, 1), len(k)), X[k]); M = (n / np.maximum(a, 1e-9)[:, None])[k]
+    near = lambda p: np.linalg.norm(S - p, axis=1)
+    def share(P):
+        out = []
+        for p in P: d = near(p); o = M @ M[d.argmin()] < -.3; out.append(d[o].min() if o.any() else high)
+        return np.clip((np.array(out) - low) / (high - low), 0, 1)
+    return share
 
 
 def look(H, t):
@@ -91,12 +104,12 @@ def walk(ring, step):
 
 def put(q, B, bone, P, T, F, crease=.86):
     """Faces with normals of their own; an edge sharper than `crease` stays an edge."""
-    P, F, T = np.asarray(P, float), np.asarray(F), np.asarray(T, float); T = T if T.ndim == 3 else T[F]; g = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ok = np.linalg.norm(g, axis=1) > 1e-6; F, g, T = F[ok], g[ok], T[ok]; U = unit(g); at = {}; spot = [at.setdefault(tuple(np.round(p, 2)), len(at)) for p in P]; near = [[] for _ in at]; [near[spot[i]].append(k) for k, f in enumerate(F) for i in f]; R, o = B[bone][:3, :3], B[bone][:3, 3]; seen = {}
+    P, F, T = np.asarray(P, float), np.asarray(F), np.asarray(T, float); T = T if T.ndim == 3 else T[F]; g = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ok = np.linalg.norm(g, axis=1) > 1e-6; F, g, T = F[ok], g[ok], T[ok]; U = unit(g); at = {}; spot = [at.setdefault(tuple(np.round(p, 2)), len(at)) for p in P]; near = [[] for _ in at]; [near[spot[i]].append(k) for k, f in enumerate(F) for i in f]; bone = np.broadcast_to(bone, len(P)); seen = {}
     for k, f in enumerate(F):
         r = []
         for i, uv in zip(f, T[k]):
             l = [j for j in near[spot[i]] if U[j] @ U[k] > crease]; n = unit(g[l].sum(0) + 1e-12); z = (int(i), *np.round(n, 2), *np.round(uv, 4))
-            if z not in seen: seen[z] = (len(q.v), len(q.n), len(q.t)); q.v.append((bone, 0, *(R.T @ (P[i] - o)))); q.n.append((bone, 0, *(R.T @ n), 0, 0)); q.t.append((float(uv[0]), float(uv[1])))
+            if z not in seen: b = int(bone[i]); R, o = B[b][:3, :3], B[b][:3, 3]; seen[z] = (len(q.v), len(q.n), len(q.t)); q.v.append((b, 0, *(R.T @ (P[i] - o)))); q.n.append((b, 0, *(R.T @ n), 0, 0)); q.t.append((float(uv[0]), float(uv[1])))
             r.append(seen[z])
         q.f.append((*zip(*r), b''))
 
@@ -217,7 +230,7 @@ def blade(q, B, bone, X, T, H, how, high, grooves=(), bevel=3., one=False, smoot
     return draw
 
 
-def grip(q, B, bone, X, T, H, sides=14, plain=False):
+def grip(q, B, bone, X, T, H, sides=14, plain=False, blunt=False):
     lo, hi = X[:, :, 1].min(), X[:, :, 1].max(); own = np.unique(X[:, :, 1].round(1)); n = unit(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]) + 1e-12); rows = np.r_[lo, np.linspace(lo + .2, hi - .1, max(10, int((hi - lo) / (4 if plain else .8)))), hi]; rows = np.unique(np.r_[rows, own]) if plain else rows; rows = rows[(rows > lo + .5) & (rows < hi - .5)]; rows = np.r_[lo, lo + .2, rows[np.r_[True, np.diff(rows) > .18]], hi - .1, hi]; old = [Old(X[w], T[w]) if (w := n[:, 0] * s > .15).any() else None for s in (1, -1)]; P, U, E = [], [], []; last = None
     def cut(y):
         c = []
@@ -225,8 +238,9 @@ def grip(q, B, bone, X, T, H, sides=14, plain=False):
             for a, b in zip(x, np.roll(x, -1, 0)):
                 if (a[1] - y) * (b[1] - y) <= 0 and abs(a[1] - b[1]) > 1e-6: c.append(a + (b - a) * (y - a[1]) / (b[1] - a[1]))
         return np.array(c)[:, [0, 2]] if len(c) > 2 else None
+    full = None      # blunt: the last whole section goes on to the upper end, where the old corners were cut askew
     for k, y in enumerate(rows):
-        c = cut(np.clip(y, lo + .15, hi - .15)); last = c = last if c is None else c; mn, mx = c.min(0), c.max(0); m, r = (mn + mx) / 2, np.maximum((mx - mn) / 2, .25); t = (y - lo) / (hi - lo); a = np.arange(sides + 1) * 2 * np.pi / sides; wind = np.ones(len(a)) if plain else 1 + .075 * np.abs(np.sin((y - lo) * 1.25 + a / 2)) - .03; e = np.sqrt(np.clip(1 - np.clip((t - .955) / .05, 0, 1) ** 2, 0, 1)) if 0 < k < len(rows) - 1 else .0; e = 1. if plain and 0 < k < len(rows) - 1 else e; r = np.maximum(r, r.max() * (.28 if plain else .62))
+        c = cut(np.clip(y, lo + .15, hi - .15)); last = c = last if c is None else c; mn, mx = c.min(0), c.max(0); mn, mx = (full if blunt and y > 0 and full is not None and ((mx - mn) < .9 * (full[1] - full[0])).any() else (mn, mx)); full = mn, mx; m, r = (mn + mx) / 2, np.maximum((mx - mn) / 2, .25); t = (y - lo) / (hi - lo); a = np.arange(sides + 1) * 2 * np.pi / sides; wind = np.ones(len(a)) if plain else 1 + .075 * np.abs(np.sin((y - lo) * 1.25 + a / 2)) - .03; e = np.sqrt(np.clip(1 - np.clip((t - .955) / .05, 0, 1) ** 2, 0, 1)) if 0 < k < len(rows) - 1 else .0; e = 1. if plain and 0 < k < len(rows) - 1 else e; r = np.maximum(r, r.max() * (.28 if plain else .62))
         x, z = np.cos(a) * r[0] * wind * max(e, .0), np.sin(a) * r[1] * wind * max(e, .0); P += list(np.c_[m[0] + x, np.full(len(a), y), m[1] + z]); zz = m[1] + np.sin(a) * (mx - mn)[1] / 2 * .94
         for s, zq, c_ in zip(np.cos(a), zz, a): o = old[0 if s >= 0 else 1] or old[1 if s >= 0 else 0]; U.append(o(np.array([[y, zq]]))[0][0]); E.append((y, zq, s))
     F = []; w = sides + 1
@@ -270,8 +284,15 @@ def apart(fs, P):
     at = [int(np.argmin([x.distance(Point(*P[list(f[0][:3])][:, 1:].mean(0))) for x in g])) for f in fs]; return [[f for f, a in zip(fs, at) if a == i] for i in range(len(g))]
 
 
+def plain(Q):
+    return 1 + .07 * kalums.noise(Q[..., 1] * 4, Q[..., 2] * 4 + Q[..., 0]) + .05 * kalums.noise(Q[..., 1] * 11, Q[..., 2] * 11 + Q[..., 0] * 3)
+
+
+plain.crisp, plain.rim = 90, .15
+
+
 def make(content, out, k):
-    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; w = dict(TABLE[k]); cuts, kinds, how, high, edge = (w.pop(a, b) for a, b in (('cuts', ()), ('kinds', {}), ('how', None), ('high', 0), ('edge', 2.))); tell = []
+    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; w = dict(TABLE[k]); deep, limit, tone = (w.pop(a, b) for a, b in (('deep', 0), ('limit', 2.6), ('tone', 1))); cuts, kinds, how, high, edge = (w.pop(a, b) for a, b in (('cuts', ()), ('kinds', {}), ('how', None), ('high', 0), ('edge', 2.))); tell = []
     for count, q in enumerate(m.meshes):
         old = q.file.rsplit('.', 1)[0]
         if len(q.f) < 7 and not q.file.lower().endswith('.tga'): continue       # a glow: added to what is behind it, stays
@@ -287,15 +308,17 @@ def make(content, out, k):
             X, T = np.array([P[list(f[0][:3])] for f in fs]), np.array([[q.t[i][:2] for i in f[2][:3]] for f in fs]); bone = q.v[fs[0][0][0]][0]; tell.append(f'{kind} {len(fs)}')
             if kind == 'blade': draw = blade(new, B, bone, X, T, H, how, high, **w)
             elif kind == 'grip': draw = grip(new, B, bone, X, T, H)
-            elif kind == 'rod': draw = grip(new, B, bone, X, T, H, plain=True)
+            elif kind in ('rod', 'shaft'): draw = grip(new, B, bone, X, T, H, plain=True, blunt=kind == 'shaft')
             elif kind == 'axe': draw = axe(new, B, bone, X, T, H, high)
             elif kind in ('spike', 'star'): star(new, B, bone, X, T, H) if kind == 'star' else spike(new, B, bone, X, T); draw = lambda Q: 1 + .07 * kalums.noise(Q[..., 1] * 3, Q[..., 2] * 3 + Q[..., 0]) + .05 * kalums.noise(Q[..., 1] * 8, Q[..., 2] * 8 + Q[..., 0] * 3)
             elif kind == 'guard': draw = slab(new, B, bone, X, T, H, .25, 1.3)
             elif kind == 'edge': draw = slab(new, B, bone, X, T, H, high, 1.9 if high else 3., edge=edge)
-            else: rest += fs; draw = lambda Q: 1 + .07 * kalums.noise(Q[..., 1] * 4, Q[..., 2] * 4 + Q[..., 0]) + .05 * kalums.noise(Q[..., 1] * 11, Q[..., 2] * 11 + Q[..., 0] * 3)
+            else: rest += fs; draw = plain
             n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])[:, 0]; face = n > .05 * np.abs(n).max(); paint.append((T[face], X[face], draw) if face.any() and kind not in ('rest', 'spike', 'star') else (T, X, draw))
-        if rest: o = sub(q, rest); x = m.meshes; m.meshes = [o]; detail.refine(m); o = m.meshes[0]; m.meshes = x; add(new, o)
-        q.v, q.n, q.t, q.f = new.v, new.n, new.t, new.f; z = max(1, next(z for z in (16, 8, 4, 2, 1) if im.size[0] * im.size[1] * z * z <= 2 ** 19)); own = 'own' + name[:-4].lower() + ('b' if count else ''); paint.sort(key=lambda p: -np.ptp(p[0].reshape(-1, 2), axis=0).prod()); mufiles.write(kalums.paint(im, paint, (im.size[0] * z, im.size[1] * z)), os.path.join(folder, own + '.ozj')); q.file = own + '.jpg'
+        same = [p for p in paint if p[2].__name__ == 'plain']       # untouched pieces share places in the picture: painted in one go, or their borders show
+        if same: paint = [p for p in paint if p[2].__name__ != 'plain'] + [(np.concatenate([p[0] for p in same]), np.concatenate([p[1] for p in same]), plain)]
+        if rest: o = sub(q, rest); x = m.meshes; m.meshes = [o]; detail.refine(m); o = m.meshes[0]; m.meshes = x; deep and swell(o, B, H, {None: deep}, limit, 3, where=thick(np.array([P[list(f[0][:3])] for f in rest]))); add(new, o)
+        q.v, q.n, q.t, q.f = new.v, new.n, new.t, new.f; z = max(1, next(z for z in (16, 8, 4, 2, 1) if im.size[0] * im.size[1] * z * z <= 2 ** 19)); own = 'own' + name[:-4].lower() + ('b' if count else ''); paint.sort(key=lambda p: (p[2] is plain, -np.ptp(p[0].reshape(-1, 2), axis=0).prod())); mufiles.write(kalums.paint(im, paint, (im.size[0] * z, im.size[1] * z)).point(lambda c: c * tone), os.path.join(folder, own + '.ozj')); q.file = own + '.jpg'
     bmd.save(m, os.path.join(folder, name)); print(k, tell, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
 
 

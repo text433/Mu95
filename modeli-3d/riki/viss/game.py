@@ -5,10 +5,12 @@
 A phone keeps the textures of a whole map in memory, so they are 256 px here: 4 times
 a common 64 px original. The client takes sizes of exactly 2 to 8 times the original.
 """
-import os, shutil, sys
+import glob, os, shutil, sys
 from multiprocessing import Pool
 from PIL import Image
 from mufiles import read, write
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import bmd
 MOST = 256
 
 
@@ -30,14 +32,17 @@ if __name__ == '__main__':
     shutil.copytree(hand, os.path.join(out, 'Content'), dirs_exist_ok=True)
     done = {os.path.relpath(folder, hand) for folder, _, names in os.walk(hand) if any(n.startswith('own') for n in names)}
     done = {d for d in done if not d.startswith('map')}         # a map keeps the rest of its models, and they need their pictures
+    still = {q.file.rsplit('.', 1)[0].lower() for d in done if d.startswith('item') for p in glob.glob(os.path.join(hand, d, '*.[bB][mM][dD]')) for q in bmd.load(p).meshes}      # some of them keep an old picture too: an arrow, its feathers
     todo = []
     redrawn = os.path.join(models, 'teksturas')
     for folder, _, names in sorted(os.walk(redrawn)):
         rel = os.path.relpath(folder, redrawn)
-        if rel in done or 'unused' in rel.split(os.sep):        # hand-made models have their own pictures; the game never shows the rest
+        if 'unused' in rel.split(os.sep):        # the game never shows these
             continue
         for n in sorted(names):
             root, ext = os.path.splitext(n[:-len('.webp')])
+            if rel in done and root.lower() not in still:        # hand-made models have their own pictures
+                continue
             todo.append((os.path.join(content, rel, root + ext), os.path.join(folder, n), os.path.join(out, 'Content', rel, root + '-ui' + ext.lower())))
     with Pool() as p:
         sizes = p.map(work, todo, chunksize=16)

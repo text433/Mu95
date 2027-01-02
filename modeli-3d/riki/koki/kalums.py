@@ -44,18 +44,17 @@ def spread(T, X, w, h, pad=0.):
     return far > -.5 - pad, far, Q
 
 
-def clean(im, T, X, w, h, skip=None):
+def clean(im, T, X, w, h, skip=None, crisp=170, rim=.6):
     """The colours of one part, as if it filled the whole picture."""
-    A = np.array(im.convert('RGB'), float); M, far, Q = spread(T, X, *im.size); deep = far > .6
+    A = np.array(im.convert('RGB'), float); M, far, Q = spread(T, X, *im.size); deep = far > rim        # the dots on the border are half background
     if skip:        # something else was painted there: fill it from the left and the right
         gone = skip(Q) & M; deep &= ~gone
         for y in np.nonzero(gone.any(1))[0]:
             ok = np.nonzero(deep[y])[0]
-            if len(ok) > 1: A[y, gone[y]] = np.stack([np.interp(np.nonzero(gone[y])[0], ok, A[y, ok, i]) for i in range(3)], 1)
-        deep |= gone
+            if len(ok) > 1: A[y, gone[y]] = np.stack([np.interp(np.nonzero(gone[y])[0], ok, A[y, ok, i]) for i in range(3)], 1); deep[y] |= gone[y]
     if deep.sum() < 6: deep = far > 0
     if deep.sum() < 3: deep = M
-    C = grow(A, deep, max(im.size)); k = w / im.size[0]; return np.asarray(Image.fromarray(np.clip(C, 0, 255).astype('uint8')).resize((w, h), Image.BICUBIC).filter(ImageFilter.GaussianBlur(k * .35)).filter(ImageFilter.UnsharpMask(k * .9, 170, 0)), float)
+    C = np.clip(grow(A, deep, max(im.size)), 0, 255).astype('uint8'); k = w / im.size[0]; lo, hi = (np.asarray(Image.fromarray(C).filter(f(3)).resize((w, h), Image.BICUBIC), float) for f in (ImageFilter.MinFilter, ImageFilter.MaxFilter)); return np.clip(np.asarray(Image.fromarray(C).resize((w, h), Image.BICUBIC).filter(ImageFilter.GaussianBlur(k * .35)).filter(ImageFilter.UnsharpMask(k * .9, crisp, 0)), float), lo - 4, hi + 4)        # never brighter or darker than the old dots around
 
 
 def leaf(im, k=4):
@@ -87,7 +86,7 @@ def paint(im, parts, size):
     """parts: (T, X, factor function of (Q, far)) ; gives the new picture."""
     w, h = size; out = None
     for T, X, draw in parts:
-        C = clean(im, T, X, w, h, getattr(draw, 'skip', None)); M, far, Q = spread(T, X, w, h, 6.)
+        C = clean(im, T, X, w, h, getattr(draw, 'skip', None), getattr(draw, 'crisp', 170), getattr(draw, 'rim', .6)); M, far, Q = spread(T, X, w, h, 6.)
         if hasattr(draw, 'even'): C = np.where(M[..., None], draw.even(C, Q), C)
         if out is None: out = C.copy()
         f = draw(Q); inside = far > 0; k = (f * C.mean(-1))[inside].mean() / max(C[inside].mean(), 1e-6) if inside.any() else 1; f = np.clip(f / k, .35, 1.9); out[M] = (C * f[..., None])[M]

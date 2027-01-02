@@ -95,7 +95,7 @@ def make(content, out, k):
             X, T = np.array([P[list(f[0][:3])] for f in fs]), np.array([[q.t[a][:2] for a in f[2][:3]] for f in fs]); bone = q.v[fs[0][0][0]][0]; face = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])[:, 0] > 0
             if i == 0:
                 draw = shell(new, B, bone, X, T, H, **w); middle = X.reshape(-1, 3).mean(0); tell.append('shell')
-                if small == 'boss': c0 = middle[1:]; draw.skip = lambda Q: np.hypot(Q[..., 1] - c0[0], (Q[..., 2] - c0[1] + 3) * .85) < 17
+                if small == 'boss': c0 = middle[1:]; draw.skip = lambda Q: np.hypot(Q[..., 1] - c0[0], (Q[..., 2] - c0[1] + 3) * .85) < 17.5
                 paint.append((T[face], X[face], draw)); continue
             paint.append((T, X, lambda Q: 1 + .06 * kalums.noise(Q[..., 1] * 2, Q[..., 2] * 7) + .05 * kalums.noise(Q[..., 1] * 9, Q[..., 2] * 9)))
             if small == 'boss': c = X.reshape(-1, 3); foot = c[c[:, 0] < c[:, 0].max() - 2]; r = np.ptp(foot[:, 1:], axis=0).max() / 2; o = Old(X, T); mid = foot.mean(0); mid = np.array([np.sort(c[:, 0])[-1] - 6.6, *((foot.min(0) + foot.max(0)) / 2)[1:]]); dome(new, B, bone, mid, r * .92, 6., lambda p: o((mid[1:] + (p - mid[1:]) * .72)[None])[0][0], flange=1.9, sides=26); [dome(new, B, bone, mid + [.3, np.cos(a) * r * 1.03, np.sin(a) * r * 1.03], .5, .5, o((mid[1:] + np.array([np.cos(a), np.sin(a)]) * r * .5)[None])[0][0], sides=7, rows=2) for a in np.arange(8) * np.pi / 4]
