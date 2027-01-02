@@ -4,7 +4,8 @@
   modeli-3d/teksturas   redrawn textures, as name-ui.ozj/.ozt (mulinux/ui.patch shows these instead of name)
 A phone keeps the textures of a whole map in memory, so they are 256 px here: 4 times
 a common 64 px original. What heroes wear is seen from nearest, in the hand-sized bag and zoomed in: its
-large pictures (128 px) come at 512. The client takes sizes of exactly 2 to 8 times the original.
+large pictures (128 px) come at 512. Fire and lightning are as large as the hero when a spell
+is cast, so those few come at 512 too, 256 for every frame of a strip. The client takes sizes of exactly 2 to 8 times the original.
 """
 import glob, os, shutil, sys
 from multiprocessing import Pool
@@ -13,6 +14,7 @@ from mufiles import read, write
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import bmd
 MOST = 256
+FIRES = {'fire01', 'fire02', 'fire04', 'flame01', 'lightning', 'jointthunder01', 'jointspirit01', 'thunder01', 'spark', 'typhoon'}        # effect/sprite and Storm01, riki/burvestibas.py
 
 
 def work(job):
@@ -20,6 +22,8 @@ def work(job):
     w, h = read(original).size
     with Image.open(ours) as im:
         most = MOST * 2 if '/set/' in out.replace(os.sep, '/') and max(w, h) >= 128 else MOST
+        if os.path.basename(os.path.dirname(out)) in ('sprite', 'Storm01') and os.path.basename(out).split('-ui.')[0].lower() in FIRES:
+            most = MOST * 2 if w == h else MOST * 4
         k = min(im.width // w, max(2, most // max(w, h)))
         im = im.convert('RGBA' if out.endswith('t') else 'RGB')
         if im.size != (w * k, h * k):
