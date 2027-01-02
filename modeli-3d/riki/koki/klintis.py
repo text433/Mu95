@@ -32,7 +32,7 @@ def corners(q, B): return np.array([[[*(B[q.v[i][0]][:3] @ [*q.v[i][2:5], 1]), *
 
 def laid(tri, scale):
     """The picture laid evenly from the side that each part faces; neighbours agree on the side, so that the seams are few."""
-    P = tri[:, :, :3]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); c = P.mean(1); soft = np.array([(n * np.exp(-((c - x) ** 2).sum(1) / 2 / 28. ** 2)[:, None] * (n @ m > 0)[:, None]).sum(0) for x, m in zip(c, n)]); side = np.abs(soft * (1, 1, .8)).argmax(1); out = tri.copy()
+    P = tri[:, :, :3]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); c = P.mean(1); soft = np.array([(n * np.exp(-((c - x) ** 2).sum(1) / 2 / 55. ** 2)[:, None] * (n @ m > 0)[:, None]).sum(0) for x, m in zip(c, n)]); side = np.abs(soft * (1, 1, .8)).argmax(1); out = tri.copy()
     for k, (a, b) in enumerate(((1, 2), (0, 2), (0, 1))): w = side == k; out[w, :, 3] = P[w][:, :, a] * scale + .37 * k; out[w, :, 4] = -P[w][:, :, b] * scale + .21 * k
     return out
 
