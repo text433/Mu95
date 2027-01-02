@@ -651,7 +651,7 @@ index a9fe80e..e4f934c 100644
  
 diff --git a/client/src/render/Breeze.cpp b/client/src/render/Breeze.cpp
 new file mode 100644
-index 0000000..232040c
+index 0000000..e733b93
 --- /dev/null
 +++ b/client/src/render/Breeze.cpp
 @@ -0,0 +1,61 @@
@@ -2067,7 +2067,7 @@ index f991357..7fb97d7 100644
      X(void, Weather, (const float* params), (params)) \
      X(void, MapObjects, (bool active), (active)) \
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 7710cae..e1e1f41 100644
+index 7710cae..aca60ce 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -14,6 +14,7 @@
@@ -2289,10 +2289,15 @@ index 7710cae..e1e1f41 100644
      }
      // DESVIACION: sombras proyectadas (opción), antes de la niebla.
      if (SHADOWS && shadow.params.x > 0.5) {
-@@ -525,6 +618,11 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
+@@ -525,6 +618,16 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
          }
          c = vec4f(sceneLight(c.rgb, albedo, in.world, n, wet), c.a);
      }
++    if (SURFACE && in.viewPosition.w > 0.0) {
++        // Shining metal goes up to twice white here, and is brought back below it: the grooves, scratches and engraving stay visible in the glare.
++        // Each color on its own, so that gold and bone pale in the glare and don't turn orange.
++        c = vec4f(select(c.rgb, 0.45 + 0.30 * log(1.0 + max(c.rgb - 0.45, vec3f(0.0)) / 0.30), c.rgb > vec3f(0.45)), c.a);
++    }
 +    if (SNOW) {
 +        // Snow in full sun stays below pure white, so that its shape and the stones under it still show.
 +        let top = max(c.r, max(c.g, c.b));
@@ -2301,7 +2306,7 @@ index 7710cae..e1e1f41 100644
      if (FOG) {
          let fog = uniformTable[row].flags.w;
          let d = in.fogDistance;
-@@ -571,7 +669,7 @@ struct Uniforms {
+@@ -571,7 +674,7 @@ struct Uniforms {
      int32_t flags[4];
      float params[4];
      float fogColor[4];
@@ -2310,7 +2315,7 @@ index 7710cae..e1e1f41 100644
  };
  struct Skin {
      int32_t paletteBase; uint32_t flags; float shine, relief;
-@@ -587,6 +685,7 @@ struct ShadowUniform {
+@@ -587,6 +690,7 @@ struct ShadowUniform {
      float lightGrid[4];
      uint32_t lightCells[256][2];
      float skyLight[4], toSun[4], weather[4], clouds[4];   // Gfx::Weather
@@ -2318,7 +2323,7 @@ index 7710cae..e1e1f41 100644
  };
  constexpr uint32_t ShadowSize = ShadowLight::Size;
  constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
-@@ -619,7 +718,7 @@ struct TextureSlot {
+@@ -619,7 +723,7 @@ struct TextureSlot {
  // Clase de vértice del pipeline, en los bits altos de PipelineKey::topology.
  enum Kind : uint8_t { Immediate = 0, Resident = 1 };
  // What the fragment shader of a pipeline contains (the override constants of the shader).
@@ -2327,7 +2332,7 @@ index 7710cae..e1e1f41 100644
  struct PipelineKey {
      uint8_t topology = 0, blend = 0, src = 0, dst = 0, depthTest = 0, depthFunc = 0, depthWrite = 0, cull = 0, features = 0;
      uint64_t Value() const {
-@@ -772,6 +871,12 @@ struct State {
+@@ -772,6 +876,12 @@ struct State {
      bool shadowScene = false, shadowFrame = false, shadowCasting = true;
      bool mapObjects = false;   // ver Gfx::SetMapObjects
      int snowCover = 0;         // see Gfx::SetSnowCover
@@ -2340,7 +2345,7 @@ index 7710cae..e1e1f41 100644
      bool sheltered = false;    // see Gfx::SetSheltered
      float shadowStrength = 0.5f;
      ShadowUniform shadow{};
-@@ -794,9 +899,9 @@ struct State {
+@@ -794,9 +904,9 @@ struct State {
          // sol + lluvia, color del sol + tiempo.
          float sky0[4], sky1[4], sun[4], sunColor[4];
          // Gfx::Weather, see the shader.
@@ -2352,7 +2357,7 @@ index 7710cae..e1e1f41 100644
      } atmosphere{};
      float postFx[12]{};      // efectos de cámara del próximo PostProcess
      int atmosphereViewport[4]{};
-@@ -1106,14 +1211,14 @@ WGPURenderPipeline Pipeline(const PipelineKey& key) {
+@@ -1106,14 +1216,14 @@ WGPURenderPipeline Pipeline(const PipelineKey& key) {
      fragment.targetCount = 1;
      fragment.targets = &target;
      static const struct { const char* name; uint8_t feature; } switches[] = {
@@ -2371,7 +2376,7 @@ index 7710cae..e1e1f41 100644
      fragment.constants = constants;
  
      // Sin depth test, OpenGL tampoco escribe profundidad.
-@@ -1187,9 +1292,11 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+@@ -1187,9 +1297,11 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
      return pipeline;
  }
  
@@ -2385,7 +2390,7 @@ index 7710cae..e1e1f41 100644
  int Receives() {
      const auto& state = RenderState::Get();
      const bool additive = state.caps[RenderState::CapIndex(Cap::Blend)] && state.blendDestination == Gfx::Factor::One;
-@@ -1198,7 +1305,10 @@ int Receives() {
+@@ -1198,7 +1310,10 @@ int Receives() {
      // aditivo). Los efectos semitransparentes no: son quads que ya brillan
      // solos, y con luz encima se les ve el borde del quad.
      const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
@@ -2397,7 +2402,7 @@ index 7710cae..e1e1f41 100644
  }
  // Bicúbico sólo en lo 3D (depth test).
  bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
-@@ -1220,6 +1330,8 @@ uint32_t UniformOffset() {
+@@ -1220,6 +1335,8 @@ uint32_t UniformOffset() {
      u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
      u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
      std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
@@ -2406,7 +2411,7 @@ index 7710cae..e1e1f41 100644
      u.extra[2] = receives & SheltersBit ? 1 : 0;
      u.extra[3] = SnowIn(receives);
      // Set anew, but to the same: the draw can go on in the one before.
-@@ -1247,7 +1359,8 @@ PipelineKey StateKey(uint8_t topology) {
+@@ -1247,7 +1364,8 @@ PipelineKey StateKey(uint8_t topology) {
      const int receives = Receives();
      key.features = uint8_t((s.caps[RenderState::CapIndex(Cap::AlphaTest)] && AlphaCode(s.alphaFunction) ? AlphaTest : 0) |
                             (BicubicState() ? Bicubic : 0) | (receives & 1 ? Shadows : 0) | (receives & 2 ? Lit : 0) |
@@ -2416,7 +2421,7 @@ index 7710cae..e1e1f41 100644
      return key;
  }
  // Proyecta sombra: dentro de la escena, opaco o con alpha test (escribe
-@@ -1421,7 +1534,8 @@ bool CreateObjects() {
+@@ -1421,7 +1539,8 @@ bool CreateObjects() {
  
      // Grupo 2: sombras. El pipeline normal lee el mapa; el del pase de
      // sombras sólo el uniform (el mapa es su destino).
@@ -2426,7 +2431,7 @@ index 7710cae..e1e1f41 100644
      shadowEntries[0].binding = 0;
      shadowEntries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
      shadowEntries[0].buffer.type = WGPUBufferBindingType_Uniform;
-@@ -1433,8 +1547,15 @@ bool CreateObjects() {
+@@ -1433,8 +1552,15 @@ bool CreateObjects() {
      shadowEntries[2].binding = 2;
      shadowEntries[2].visibility = WGPUShaderStage_Fragment;
      shadowEntries[2].sampler.type = WGPUSamplerBindingType_Comparison;
@@ -2443,7 +2448,7 @@ index 7710cae..e1e1f41 100644
      g.shadowLayout = wgpuDeviceCreateBindGroupLayout(GetDevice(), &sd);
      sd.entryCount = 1;
      g.casterLayout = wgpuDeviceCreateBindGroupLayout(GetDevice(), &sd);
-@@ -1458,12 +1579,27 @@ bool CreateObjects() {
+@@ -1458,12 +1584,27 @@ bool CreateObjects() {
      smp.compare = WGPUCompareFunction_LessEqual;
      g.shadowSampler = wgpuDeviceCreateSampler(GetDevice(), &smp);
      g.shadowBuffer = CreateBuffer(sizeof(ShadowUniform), WGPUBufferUsage_Uniform);
@@ -2473,7 +2478,7 @@ index 7710cae..e1e1f41 100644
      g.shadowGroup = wgpuDeviceCreateBindGroup(GetDevice(), &gd);
      gd.layout = g.casterLayout; gd.entryCount = 1;
      g.casterGroup = wgpuDeviceCreateBindGroup(GetDevice(), &gd);
-@@ -1511,6 +1647,10 @@ void ReleaseObjects() {
+@@ -1511,6 +1652,10 @@ void ReleaseObjects() {
      if (g.simLayout) wgpuBindGroupLayoutRelease(g.simLayout);
      if (g.simModule) wgpuShaderModuleRelease(g.simModule);
      if (g.shadowGroup) wgpuBindGroupRelease(g.shadowGroup);
@@ -2484,7 +2489,7 @@ index 7710cae..e1e1f41 100644
      if (g.casterGroup) wgpuBindGroupRelease(g.casterGroup);
      if (g.shadowBuffer) wgpuBufferRelease(g.shadowBuffer);
      if (g.shadowSampler) wgpuSamplerRelease(g.shadowSampler);
-@@ -2051,8 +2191,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+@@ -2051,8 +2196,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
                      sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f,
                      // Weather (Gfx::Weather): what falls around focus (w = 1 rain, 2 snow, 3 sand) and how
                      // much of it, wind; color of the light + strength of the rays; mist, overcast, night,
@@ -2495,7 +2500,7 @@ index 7710cae..e1e1f41 100644
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -2145,34 +2285,20 @@ fn distanceAt(p: vec2i) -> f32 {
+@@ -2145,34 +2290,20 @@ fn distanceAt(p: vec2i) -> f32 {
  @fragment fn fs_corners(@builtin(position) position: vec4f) -> @location(0) vec4f {
      let p = vec2i(position.xy);
      let here = distanceAt(p);
@@ -2539,7 +2544,7 @@ index 7710cae..e1e1f41 100644
  }
  // Mist that lies low and drifts, and the rays of the low sun through it.
  @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
-@@ -2201,8 +2327,7 @@ fn puffs(world: vec3f) -> f32 {
+@@ -2201,8 +2332,7 @@ fn puffs(world: vec3f) -> f32 {
      let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
      let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
      let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
@@ -2549,7 +2554,7 @@ index 7710cae..e1e1f41 100644
  }
  // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
  // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
-@@ -3883,7 +4008,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3883,7 +4013,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
      g.atmosphere.sky0[3] = 0.0f;
@@ -2558,7 +2563,7 @@ index 7710cae..e1e1f41 100644
      g.shadow.skyLight[3] = 0.0f;
      // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
      g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
-@@ -3897,7 +4022,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3897,7 +4027,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      std::memcpy(g.atmosphere.viewProj, viewProj, sizeof(viewProj));
      {
          const float* projection = RenderState::Top(Gfx::Matrix::Projection);
@@ -2567,7 +2572,7 @@ index 7710cae..e1e1f41 100644
          g.atmosphere.lens[3] = projection[5];
      }
      std::memcpy(g.atmosphere.camera, &g.shadow.inverseView[12], 3 * sizeof(float));
-@@ -4015,8 +4140,6 @@ void Weather(const float* params) {
+@@ -4015,8 +4145,6 @@ void Weather(const float* params) {
      g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
      g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
      std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
@@ -2576,7 +2581,7 @@ index 7710cae..e1e1f41 100644
  }
  void Sky(const float* params) {
      if (!g.ready || !g.shadowScene) return;
-@@ -4032,6 +4155,13 @@ void PostEffects(const float* params) {
+@@ -4032,6 +4160,13 @@ void PostEffects(const float* params) {
  void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
  void MapObjects(bool active) { g.mapObjects = active; }
  void SnowCover(int percent) { g.snowCover = percent; }
@@ -2590,7 +2595,7 @@ index 7710cae..e1e1f41 100644
  void Sheltered(bool roof) { g.sheltered = roof; }
  // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
  void PostProcess(bool antialias, float sharpen, float brightness) {
-@@ -4067,6 +4197,7 @@ void DeleteTexture(Texture texture) {
+@@ -4067,6 +4202,7 @@ void DeleteTexture(Texture texture) {
      if (it == g.textures.end()) return;
      if (it->second.usedFrame == g.frame) ::WebGPU::Retire(it->second);
      else ::WebGPU::Destroy(it->second);

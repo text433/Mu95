@@ -5,7 +5,7 @@
 files get a line in files.txt (path, size, flag, version), the list from which
 the page knows the game's files:
   name-ui.ozj   shown in place of name.ozj (ui.patch)
-  own*.ozj/ozt  pictures of our own models
+  own*.ozj/ozt  pictures of our own models (own*-ui: the sharper ones, which follow while the game runs)
   set/puki/     the dragon sets, which dragon-items.py adds to the server
   npc/Santa/    Christmas: Santa, the tree, the hats (christmas.py)
   the rest      replaces the game's file; that one is kept in <web-client>/originals
@@ -58,7 +58,7 @@ def main():
                     os.makedirs(os.path.dirname(keep), exist_ok=True)
                     shutil.copyfile(target, keep)
                 first = table[path][1]
-            elif path.rsplit('/', 1)[-1].startswith('own'):
+            elif path.rsplit('/', 1)[-1].startswith('own') and '-ui.' not in path:
                 first = 'b' if os.path.dirname(path) in boot_models else ''
             else:
                 first = 'b' if path.rsplit('-ui.', 1)[0].lower() in boot else ''
