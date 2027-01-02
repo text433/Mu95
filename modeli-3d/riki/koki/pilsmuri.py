@@ -1,4 +1,4 @@
-"""pilsmuri.py <Content> <out Content>: the castle walls of Devias (Object16 to Object19, Object34, Object35, Object63, Object64) and the tops of its towers (Object99, Object100).
+"""pilsmuri.py <Content> <out Content>: the castle walls of Devias (the block Object02, Object16 to Object19, Object34, Object35, Object63, Object64) and the tops of its towers (Object99, Object100).
 
 The joints of the big stones were only painted.  Now every stone stands out of the wall by its own amount, with a worn edge and a dark joint round
 it, along the line that the picture has: plain blocks on the light walls, courses with teeth on the dark ones.  The snow on top is a soft heap.
@@ -120,4 +120,4 @@ def make(content, name):
 
 if __name__ == '__main__':
     content, out = sys.argv[1:3]; folder = os.path.join(out, PLACE); os.makedirs(folder, exist_ok=True)
-    for name in sys.argv[3:] or ('Object16', 'Object17', 'Object18', 'Object19', 'Object34', 'Object35', 'Object63', 'Object64', *TOPS): m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(' ', [(q.file, len(q.v), len(q.f)) for q in m.meshes])
+    for name in sys.argv[3:] or ('Object02', 'Object16', 'Object17', 'Object18', 'Object19', 'Object34', 'Object35', 'Object63', 'Object64', *TOPS): m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(' ', [(q.file, len(q.v), len(q.f)) for q in m.meshes])

@@ -39,7 +39,7 @@ def skull(p):
 
 
 HIGH = np.array([10.9, 9.8, 7.8, 5.6, 4.1, 3.1, 1.9, .2, -1.1, -2.3, -3.7, -5.3, -6.9, -8.3, -9.0, -9.7, -11.6, -13.1])
-TURN = np.radians([0, 11, 20, 31, 43, 58, 80, 108, 140, 180]); TURN = np.r_[TURN, 2 * np.pi - TURN[-2:0:-1], 2 * np.pi]
+TURN = np.radians([0, 11, 20, 31, 42, 50, 58, 68, 82, 108, 140, 180]); TURN = np.r_[TURN, 2 * np.pi - TURN[-2:0:-1], 2 * np.pi]
 
 
 def head():
@@ -47,7 +47,7 @@ def head():
     mid = np.interp(HIGH, (-7, -4, -1.5), (1.6, .4, -2.4)); way = np.c_[0 * TURN, np.cos(TURN), np.sin(TURN)]; t = np.arange(0, 16, .05); rows, tex = [], []
     for h, c in zip(HIGH, mid):
         o = np.array([h, c, 0]); d = skull(o + way[:, None] * t[:, None]); k = (d > 0).argmax(1); rows.append(o + way * np.maximum(t[k], .3)[:, None])
-    rows = [np.repeat([[11.15, mid[0] + .6, 0]], len(TURN), 0)] + rows + [np.repeat([[-13.7, 2.2, 0]], len(TURN), 0)]; P = np.array(rows); z = np.abs(P[..., 2]); u = np.sign(P[..., 2]) * (np.minimum(z, 6) + np.maximum(z - 6, 0) * .6)
+    rows = [np.repeat([[11.15, mid[0] + .6, 0]], len(TURN), 0)] + rows + [np.repeat([[-13.7, 2.2, 0]], len(TURN), 0)]; P = np.array(rows); z = np.abs(P[..., 2]); side = np.clip((np.abs(np.arctan2(way[:, 2], way[:, 1])) - .82) / .36, 0, 1)[None] * np.interp(P[..., 0], (-8, -5), (.25, 1)); u = np.sign(P[..., 2]) * (np.minimum(z, 5.7) + side * 3.8)    # the eyes are painted on the front only
     T = np.stack([.589 + .0138 * u, .318 + .01216 * (8.9 - P[..., 0])], -1); back = (P[..., 1] < -3.4) & (P[..., 0] > -6); T[back] = np.c_[.589 + .010 * u[back], .300 + .0035 * (11 - P[..., 0][back])]; return P, T
 
 
