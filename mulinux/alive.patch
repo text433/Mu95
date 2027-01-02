@@ -1900,7 +1900,7 @@ index 7db36ff..b89b843 100644
      if (m_Count > RowsPerPage) {
          if (m_Page > 0) Text(Layout::PreviousX, footer, gClientText.Get(ClientTextId::PagePrevious), Layout::ButtonWidth);
 diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
-index 4c4ce36..d14a80f 100644
+index 4c4ce36..474a0c2 100644
 --- a/client/src/ui/OptionsMenu.cpp
 +++ b/client/src/ui/OptionsMenu.cpp
 @@ -3,6 +3,8 @@
@@ -2044,10 +2044,10 @@ index 4c4ce36..d14a80f 100644
      m_dwTextColor = 0xFFFFFFFFu;
      m_dwBackColor = 0;
 +    // The page as it was drawn last says how many rows it has; before that a guess.
-+    static int known[16] = {}, page = -1;
++    static int known[16] = {}, page = -1, wide = 0;
 +    int& rows = known[(int)m_Page & 15];
 +    if (!rows) rows = m_Page == PAGE_MAIN ? 5 : 10;
-+    if (page != (int)m_Page) { page = (int)m_Page; s_TooLong = false; }
++    if (page != (int)m_Page || wide != (int)gWindow.GetWidth()) { page = (int)m_Page; wide = (int)gWindow.GetWidth(); s_TooLong = false; }
 +    Layout::Fit(rows);
 +    PanelStyle::Window((float)Layout::X - 10, (float)Layout::Y - 10, (float)Layout::Width + 20, (float)(rows * Layout::Step - (Layout::Step - Layout::Height) + 20));
 +    s_Lowest = 0;

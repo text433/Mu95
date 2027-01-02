@@ -1,4 +1,4 @@
-"""ozols.py <Content> <out Content>: the oak of Lorencia (Tree01) with real leaves, a rounder trunk and finer bark.
+"""ozols.py <Content> <out Content>: the two oaks of Lorencia (Tree01, Tree02) with real leaves, a rounder trunk and finer bark.
 
 It stays the game's own tree: the same size, place of every branch and clump, the same bones, so it
 sways as before, and the same dark colours (every picture keeps the mean colour of the original).
@@ -148,9 +148,9 @@ def bark_picture(folder, sharp):
     return same_mean(a, np.ones(a.shape[:2]), mean)
 
 
-def make(content, sharp=None):
+def make(content, name):
     folder = os.path.join(content, MAP)
-    m = bmd.load(find(folder, 'Tree01.bmd')); B = detail.pose(m); trunk, crown = m.meshes
+    m = bmd.load(find(folder, name + '.bmd')); B = detail.pose(m); trunk, crown = m.meshes
     # a trunk of four or five sides is meant to be round, so more is allowed than for other models
     detail.SHARP, detail.RIDGE = np.cos(np.radians([78, 110])); detail.ROUND, detail.BOX = np.radians([100, 130]); detail.BULGE = .2; detail.ROUNDS = 3
     mesh = detail.Mesh(trunk, B, 700.); mesh.refine(); mesh.store()
@@ -198,16 +198,18 @@ def make(content, sharp=None):
             u0, v0 = .5 + .25 * (k % 2), .5 * (k // 2)
             put([p + (-x - y) * r, p + (x - y) * r, p + (-x + y) * r, p + (x + y) * r], [(u0, v0), (u0 + .25, v0), (u0, v0 + .5), (u0 + .25, v0 + .5)], bone, 1, [detail.unit(over(way, u, v) + .35 * (a * x + b * y)) for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1))])
     crown.v, crown.n, crown.t, crown.f, crown.file = V, N, T, F, 'ownoak.tga'
-    return m, leaf_picture(folder), bark_picture(folder, sharp)
+    return m
 
 
 SPRIGS = 2
 if __name__ == '__main__':
     content, out = sys.argv[1:3]
     sharp = os.path.join(os.path.dirname(os.path.dirname(here)), 'teksturas', MAP, 'tree.OZJ.webp')
-    m, leaf, bark = make(content, sharp if os.path.exists(sharp) else None)
-    folder = os.path.join(out, MAP); os.makedirs(folder, exist_ok=True)
-    bmd.save(m, os.path.join(folder, 'Tree01.bmd'))
+    source = os.path.join(content, MAP); folder = os.path.join(out, MAP); os.makedirs(folder, exist_ok=True)
+    for name in ('Tree01', 'Tree02'):
+        m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd'))
+        print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
+        if name == 'Tree01':                                # both oaks have the same leaves and bark
+            leaf, bark = leaf_picture(source), bark_picture(source, sharp if os.path.exists(sharp) else None)
     mufiles.write(Image.fromarray(leaf.round().astype(np.uint8), 'RGBA'), os.path.join(folder, 'ownoak.ozt'))
     mufiles.write(Image.fromarray(bark.round().astype(np.uint8)), os.path.join(folder, 'ownbark.ozj'))
-    print([(q.file, len(q.v), len(q.f)) for q in m.meshes])
