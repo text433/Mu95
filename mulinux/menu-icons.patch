@@ -49,3 +49,19 @@ index 48fb4cd..a9fe80e 100644
  };
  let touchStarted = false;
  // Opciones > Controles (en el juego, WebPage.cpp): pasa entre la interfaz
+diff --git a/client/src/platform/Web/WebPage.cpp b/client/src/platform/Web/WebPage.cpp
+--- a/client/src/platform/Web/WebPage.cpp
++++ b/client/src/platform/Web/WebPage.cpp
+@@ -175,6 +175,12 @@
+     const int w = (int)(mu_page_width() * ratio), h = (int)(mu_page_height() * ratio);
+     width = w > (int)MinWidth ? (DWORD)w : MinWidth;
+     height = h > (int)MinHeight ? (DWORD)h : MinHeight;
++    // The overlay uses viewport height for both axes. Preserve its aspect
++    // ratio when the minimum render height exceeds the screen height.
++    if (h > 0 && h < (int)MinHeight && w > 0) {
++        const DWORD scaled = (DWORD)(((unsigned long long)w * MinHeight + h / 2) / h);
++        if (scaled > width) width = scaled;
++    }
+     // Con una resolución elegida en Opciones se dibuja con ese alto (si es más
+     // chico que la página) y el ancho de la proporción de la página: el
+     // navegador lo estira sin deformar.  Más bajo = más cuadros por segundo.
