@@ -32,9 +32,10 @@ def soft(r, g, high, rg, cells=8):
             for t in ((k[j][i], k[j][i + 1], k[j + 1][i + 1]), (k[j][i], k[j + 1][i + 1], k[j + 1][i])): r.q.f.append((*zip(*(t if right else t[::-1])), b''))
 
 
-def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLACE, firm=0):
+def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLACE, firm=0, lazy=0):
     """Cuts the edges of a mesh in two (those longer than `limit`), `times` times, and lifts the points: what differs from the plain stone stands
-    out, its light parts more, or what `height` tells from the picture (0..1).  `worn` is how far the sharp edges are pressed in, `firm` how much of the lift they do not get."""
+    out, its light parts more, or what `height` tells from the picture (0..1).  `worn` is how far the sharp edges are pressed in, `firm` how much of the lift they do not get.
+    With `lazy` an edge is only cut where the lift along it is not straight by more than that (or where it is over four times the limit)."""
     im = mufiles.read(find(os.path.join(content, place), q.file.rsplit('.', 1)[0] + '.OZJ')).convert('RGB').resize((128, 128)); g = lambda r: (lambda x: np.exp(-(x / r) ** 2 / 2) / np.exp(-(x / r) ** 2 / 2).sum())(np.arange(-int(3 * r), int(3 * r) + 1)); wide = lambda a, r: blur(np.pad(a, 24, mode='wrap'), g(r))[24:-24, 24:-24]
     if height: H = deep * height(np.asarray(im, float), wide)
     else: L = np.asarray(im.convert('L'), float); plain = np.median(L); body = np.clip(wide(abs(L - plain), 4.5) / 26 - .35, 0, 1); H = deep * body * (.75 + np.clip(wide(L - plain, 1.3) / 45, -1, 1) * .55)
@@ -52,12 +53,12 @@ def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLA
     N = [unit(n + 1e-9) for n in N]
     for _ in range(times):
         half, new = {}, []
-        def mid(a, b):
+        def mid(a, b, s, t):
             k = (min(a, b), max(a, b))
-            if k not in half: half[k] = len(P) if np.linalg.norm(P[a] - P[b]) > limit else None; half[k] is not None and (P.append((P[a] + P[b]) / 2), N.append(unit(N[a] + N[b])))
+            if k not in half: far = np.linalg.norm(P[a] - P[b]); half[k] = len(P) if far > limit and (not lazy or far > 4 * limit or max(abs(at(s + (t - s) * w) - at(s) * (1 - w) - at(t) * w) for w in (.25, .5, .75)) > lazy) else None; half[k] is not None and (P.append((P[a] + P[b]) / 2), N.append(unit(N[a] + N[b])))
             return half[k]
         for v, t, n, _ in faces:
-            m = [mid(v[i], v[(i + 1) % 3]) for i in range(3)]; w = [(t[i] + t[(i + 1) % 3]) / 2 for i in range(3)]; k = sum(x is not None for x in m); put = lambda *c: new.append(([x[0] for x in c], [x[1] for x in c], n, 0)); V, E = list(zip(v, t)), list(zip(m, w))
+            m = [mid(v[i], v[(i + 1) % 3], t[i], t[(i + 1) % 3]) for i in range(3)]; w = [(t[i] + t[(i + 1) % 3]) / 2 for i in range(3)]; k = sum(x is not None for x in m); put = lambda *c: new.append(([x[0] for x in c], [x[1] for x in c], n, 0)); V, E = list(zip(v, t)), list(zip(m, w))
             if k == 0: put(*V)
             elif k == 3: put(V[0], E[0], E[2]); put(E[0], V[1], E[1]); put(E[2], E[1], V[2]); put(*E)
             elif k == 1: i = [x is not None for x in m].index(True); put(V[i], E[i], V[i - 1]); put(E[i], V[(i + 1) % 3], V[i - 1])
