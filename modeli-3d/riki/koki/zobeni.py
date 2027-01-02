@@ -43,6 +43,9 @@ TABLE = {
     '03-spears/007': dict(high=.3, kinds={24: 'auto'}),
     '05-staffs/000': dict(cuts=(-40,), kinds={'*0': 'rest', '*1': 'rod'}, deep=.3), '05-staffs/001': dict(cuts=(-55, 50), kinds={'*0': 'rest', '*1': 'shaft', '*2': 'rest'}, deep=.5),
     '05-staffs/002': dict(cuts=(-60, 65), kinds={'*0': 'rest', '*1': 'rod', '*2': 'rest'}, deep=.6, tone=.92), '05-staffs/003': dict(kinds={32: 'rod'}, deep=.5, tone=.91), '05-staffs/004': dict(kinds={36: 'rod', 23: 'rest'}, deep=.7, tone=.89),
+    '05-staffs/005': dict(usual='rest', deep=.5), '05-staffs/007': dict(usual='rest', deep=.3), '05-staffs/009': dict(usual='rest', deep=.6), '05-staffs/010': dict(usual='rest', deep=.4),
+    '02-maces/004': dict(usual='rest', deep=.5), '02-maces/005': dict(usual='rest', deep=.4), '02-maces/006': dict(usual='rest', deep=.5), '02-maces/007': dict(usual='rest', deep=.5),
+    '03-spears/008': dict(usual='rest', deep=.5), '03-spears/010': dict(usual='rest', deep=.5),
 }
 
 
@@ -291,19 +294,24 @@ def plain(Q):
 plain.crisp, plain.rim = 90, .15
 
 
+def rounder(m, q):
+    """The smooth surface every old model gets in the build (detail.py), for a part that keeps its picture or its shape."""
+    x = m.meshes; m.meshes = [q]; detail.refine(m); m.meshes = x; return q
+
+
 def make(content, out, k):
-    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; w = dict(TABLE[k]); deep, limit, tone = (w.pop(a, b) for a, b in (('deep', 0), ('limit', 2.6), ('tone', 1))); cuts, kinds, how, high, edge = (w.pop(a, b) for a, b in (('cuts', ()), ('kinds', {}), ('how', None), ('high', 0), ('edge', 2.))); tell = []
+    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; w = dict(TABLE[k]); deep, limit, tone = (w.pop(a, b) for a, b in (('deep', 0), ('limit', 2.6), ('tone', 1))); usual = w.pop('usual', None); cuts, kinds, how, high, edge = (w.pop(a, b) for a, b in (('cuts', ()), ('kinds', {}), ('how', None), ('high', 0), ('edge', 2.))); tell = []
     for count, q in enumerate(m.meshes):
         old = q.file.rsplit('.', 1)[0]
         if len(q.f) < 7 and not q.file.lower().endswith('.tga'): continue       # a glow: added to what is behind it, stays
-        if q.file.lower().endswith('.tga'): mufiles.write(kalums.leaf(picture(src, old, True)), os.path.join(folder, f'own{old.lower()}.ozt')); q.file = f'own{old.lower()}.tga'; continue
+        if q.file.lower().endswith('.tga'): mufiles.write(kalums.leaf(picture(src, old, True)), os.path.join(folder, f'own{old.lower()}.ozt')); q.file = f'own{old.lower()}.tga'; rounder(m, q); continue
         im = picture(src, old)
-        if im is None: continue      # a picture of another item
+        if im is None or old.lower().endswith('_r'): rounder(m, q); continue      # a picture of another item, or one the game adds as light
         H = relief(im); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); parts = []; paint = []; new = sub(q, []); rest = []; new.v, new.n, new.t, new.f = [], [], [], []
         for fs in apali.pieces(q, P):
             at = [int(np.searchsorted(cuts, P[list(f[0][:3])][:, 1].mean())) for f in fs]
             for c in sorted(set(at)):
-                g = [f for f, a in zip(fs, at) if a == c]; X = P[[i for f in g for i in f[0][:3]]]; size = np.ptp(X, axis=0); kind = {'auto': None}.get(kinds.get(len(fs)), kinds.get(len(fs))) or kinds.get(f'*{c}') or ('blade' if k[:2] == '00' and size[1] > 50 and size[0] < 7 else 'rod' if k[:2] != '00' and size[1] > 50 and (size[2] < 7 or size[1] > 150) else 'grip' if X[:, 1].max() > 5 and size[2] < 14 and len(g) > 7 else 'axe' if k[:2] in ('01', '03') and size[2] > 20 and size[0] < 9 else 'guard' if size[0] < 6 and size[2] > 8 and len(g) > 5 else 'rest'); parts += [(kind, x) for x in (apart(g, P) if kind in ('edge', 'guard') else [g])]
+                g = [f for f, a in zip(fs, at) if a == c]; X = P[[i for f in g for i in f[0][:3]]]; size = np.ptp(X, axis=0); kind = {'auto': None}.get(kinds.get(len(fs)), kinds.get(len(fs))) or kinds.get(f'*{c}') or usual or ('blade' if k[:2] == '00' and size[1] > 50 and size[0] < 7 else 'rod' if k[:2] != '00' and size[1] > 50 and (size[2] < 7 or size[1] > 150) else 'grip' if X[:, 1].max() > 5 and size[2] < 14 and len(g) > 7 else 'axe' if k[:2] in ('01', '03') and size[2] > 20 and size[0] < 9 else 'guard' if size[0] < 6 and size[2] > 8 and len(g) > 5 else 'rest'); parts += [(kind, x) for x in (apart(g, P) if kind in ('edge', 'guard') else [g])]
         for kind, fs in parts:
             X, T = np.array([P[list(f[0][:3])] for f in fs]), np.array([[q.t[i][:2] for i in f[2][:3]] for f in fs]); bone = q.v[fs[0][0][0]][0]; tell.append(f'{kind} {len(fs)}')
             if kind == 'blade': draw = blade(new, B, bone, X, T, H, how, high, **w)
@@ -317,8 +325,8 @@ def make(content, out, k):
             n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])[:, 0]; face = n > .05 * np.abs(n).max(); paint.append((T[face], X[face], draw) if face.any() and kind not in ('rest', 'spike', 'star') else (T, X, draw))
         same = [p for p in paint if p[2].__name__ == 'plain']       # untouched pieces share places in the picture: painted in one go, or their borders show
         if same: paint = [p for p in paint if p[2].__name__ != 'plain'] + [(np.concatenate([p[0] for p in same]), np.concatenate([p[1] for p in same]), plain)]
-        if rest: o = sub(q, rest); x = m.meshes; m.meshes = [o]; detail.refine(m); o = m.meshes[0]; m.meshes = x; deep and swell(o, B, H, {None: deep}, limit, 3, where=thick(np.array([P[list(f[0][:3])] for f in rest]))); add(new, o)
-        q.v, q.n, q.t, q.f = new.v, new.n, new.t, new.f; z = max(1, next(z for z in (16, 8, 4, 2, 1) if im.size[0] * im.size[1] * z * z <= 2 ** 19)); own = 'own' + name[:-4].lower() + ('b' if count else ''); paint.sort(key=lambda p: (p[2] is plain, -np.ptp(p[0].reshape(-1, 2), axis=0).prod())); mufiles.write(kalums.paint(im, paint, (im.size[0] * z, im.size[1] * z)).point(lambda c: c * tone), os.path.join(folder, own + '.ozj')); q.file = own + '.jpg'
+        if rest: o = rounder(m, sub(q, rest)); deep and swell(o, B, H, {None: deep}, limit, 3, where=thick(np.array([P[list(f[0][:3])] for f in rest]))); add(new, o)
+        q.v, q.n, q.t, q.f = new.v, new.n, new.t, new.f; z = max(1, next(z for z in (16, 8, 4, 2, 1) if im.size[0] * im.size[1] * z * z <= 2 ** 19)); own = 'own' + name[:-4].lower() + 'abcdefghij'[count] * (count > 0); paint.sort(key=lambda p: (p[2] is plain, -np.ptp(p[0].reshape(-1, 2), axis=0).prod())); mufiles.write(kalums.paint(im, paint, (im.size[0] * z, im.size[1] * z)).point(lambda c: c * tone), os.path.join(folder, own + '.ozj')); q.file = own + '.jpg'
     bmd.save(m, os.path.join(folder, name)); print(k, tell, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
 
 

@@ -3,7 +3,8 @@
   modeli-3d/spele       models remade by hand, as they are
   modeli-3d/teksturas   redrawn textures, as name-ui.ozj/.ozt (mulinux/ui.patch shows these instead of name)
 A phone keeps the textures of a whole map in memory, so they are 256 px here: 4 times
-a common 64 px original. The client takes sizes of exactly 2 to 8 times the original.
+a common 64 px original. What heroes wear is seen from nearest, in the hand-sized bag and zoomed in: its
+large pictures (128 px) come at 512. The client takes sizes of exactly 2 to 8 times the original.
 """
 import glob, os, shutil, sys
 from multiprocessing import Pool
@@ -18,7 +19,8 @@ def work(job):
     original, ours, out = job
     w, h = read(original).size
     with Image.open(ours) as im:
-        k = min(im.width // w, max(2, MOST // max(w, h)))
+        most = MOST * 2 if '/set/' in out.replace(os.sep, '/') and max(w, h) >= 128 else MOST
+        k = min(im.width // w, max(2, most // max(w, h)))
         im = im.convert('RGBA' if out.endswith('t') else 'RGB')
         if im.size != (w * k, h * k):
             im = im.resize((w * k, h * k), Image.LANCZOS)
