@@ -1,0 +1,43 @@
+"""pagrabi.py <Content> <out Content>: the walls and columns of the Dungeon (Object01, Object04, Object06, Object07, Object13, Object51).
+
+The stones, the frieze and the mask were painted on flat sides.  Now every stone stands out by its own amount between the joints that the picture has,
+the frieze is a band of its own, and the mask in the niche is cut as deep as its picture is light and dark.  Sizes, places and pictures stay.
+"""
+import os, sys
+import numpy as np
+from shapely.affinity import translate
+from shapely.geometry import box
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[1:1] = [here, os.path.dirname(here), os.path.join(os.path.dirname(here), 'viss')]
+import bmd, detail, jumts, muri
+from devmajas import prism, soften, tiles
+from ozols import find
+from pilsmuri import carved
+PLACE = os.path.join('map', '01-Dungeon', 'objects')
+# the pieces of every picture: from u, from v, to u, to v, how far it stands out (from, to)
+PARTS = {'deep_wall01': [(.232, .004, .765, .826, 2.2, 4.4), (.778, .004, 1.222, .826, 2.2, 4.4), (.002, .846, .998, .882, 3.6, 3.6), (0, .890, 1, .998, 1.6, 1.6)],
+         'deep_wall04': [(.232, .176, .765, .98, 2.2, 4.0), (.778, .176, 1.222, .98, 2.2, 4.0), (.002, .006, .998, .048, 3.4, 3.4), (0, .056, 1, .165, 1.6, 1.6)],
+         'deep_wall12': [(.196, .106, .580, .549, 3.4, 6.4), (.591, .106, .996, .375, 3.4, 6.4), (.591, .387, .996, .549, 3.4, 6.4), (.004, .202, .184, .549, 3.4, 6.4), (.004, .004, .184, .190, 3.4, 6.4), (.196, .004, .484, .094, 3.4, 6.4),
+                         (.496, .004, .888, .094, 3.4, 6.4), (.900, .004, .996, .094, 3.4, 6.4), (.290, .566, .996, .829, 3.4, 6.4), (.004, .566, .278, .996, 3.4, 6.4), (.290, .842, .996, .996, 3.4, 6.4)]}
+
+
+def mask(im, wide): light = im.mean(2); return .35 + .65 * np.clip(wide(light - wide(light, 12), 1.1) / 52, -1, 1)
+
+
+def make(content, name):
+    m = bmd.load(find(os.path.join(content, PLACE), name + '.bmd')); B = [np.array(b) for b in detail.pose(m)]; tell = {}
+    for q in m.meshes: q.v, q.n, q.t, q.f = list(q.v), list(q.n), list(q.t), list(q.f)
+    for file, parts in PARTS.items():
+        for g in jumts.groups(m, B, file):
+            if min(muri.wide(g)) < 9: continue
+            r = jumts.Roof(g['q'], B); soften(g, B)
+            for i, j in tiles(g):
+                for k, (u0, v0, u1, v1, a, b) in enumerate(parts): h = np.random.default_rng((i + 50) * 7919 + (j + 50) * 104729 + k).uniform(a, b); tell[file] = tell.get(file, 0) + prism(r, g, box(i + u0, j + v0, i + u1, j + v1), h, min(1.6, h * .7), flat=.6)
+    for q in m.meshes:
+        if q.file.lower().startswith('deep_wall02'): tell[q.file] = carved(content, q, B, 5.5, 6, 7., mask, place=PLACE)
+    print(name, tell); return m
+
+
+if __name__ == '__main__':
+    content, out = sys.argv[1:3]; folder = os.path.join(out, PLACE); os.makedirs(folder, exist_ok=True)
+    for name in sys.argv[3:] or ('Object01', 'Object04', 'Object06', 'Object07', 'Object13', 'Object51'): m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(' ', [(q.file, len(q.v), len(q.f)) for q in m.meshes])
