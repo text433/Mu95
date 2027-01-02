@@ -3,6 +3,9 @@
 A shield was a cone of eight triangles.  Now its outline is round where it was meant to be, the face is dished, a rim runs round it and what its picture shows
 (a skull, a beast, scrolls) stands out.  The wooden one is of boards with an iron boss and rivets, the steel one has a twisted rope for a rim and curved horns.
 Colours come from the old picture, place by place; the new picture (kalums.py) is finer.
+Some shields were a flat card with a cut-out picture: the ribs of the Skull Shield, the lattice of the Plate Shield and the golden frames of the Legendary,
+Grand Soul and Elemental Shields.  These are now cut from real metal or bone along the same outline (outline, plate), with holes, walls and a back.
+The feathers of the Elven Shield bow like a wing.  The Bronze and the Dragon Shield keep their shape and are made by zobeni.py.
 """
 import os, sys
 import numpy as np
@@ -11,9 +14,12 @@ from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path[1:1] = [here, os.path.dirname(here), os.path.join(os.path.dirname(here), 'viss')]
+from PIL import Image, ImageFilter
 import bmd, detail, apali, mufiles, kalums
 from laudis import sub
-from zobeni import unit, picture, relief, look, Old, walk, put, delaunay, bend
+from zobeni import unit, picture, relief, look, Old, walk, put, delaunay, bend, rounder, thick, fine
+from muskuli import swell
+from smede import add
 ITEM = 'item/06-shields'
 # high: how far the picture stands out; rim: (width, height) of the border; boards: how many boards; small: what the small pieces are
 TABLE = {
@@ -22,11 +28,18 @@ TABLE = {
     '002': dict(high=.55, rim=(2., .7), step=1.5),
     '004': dict(high=1.9, rim=(2.2, .8), step=1.3, fine=3.2, broad=15.),
     '007': dict(high=.9, rim=(1.8, .8), small='spike', step=1.6),
+    '003': dict(plate=dict(feathers=(3.4, 2.2), gain=.18), deep=.5),
+    '006': dict(plate=dict(high=2.6, thick=2.2, step=1.2, edge=.9, gain=.18), deep=.7),
     '008': dict(high=.8, rim=(1.6, .6), step=1.4),
+    '009': dict(plate=dict(high=.8, thick=1.5, step=1.2, edge=.35, gain=.2, crisp=95), fine=1.2, broad=7.),
+    '014': dict(plate=dict(all=True, high=.35, thick=1.4, step=1.9, edge=.6, tube=(.9, 1.5), lift=.3, gain=.2, smooth=12)),
+    '015': dict(plate=dict(all=True, high=.35, thick=1.4, step=1.2, edge=.45, tube=(.9, 1.5), lift=.3, gain=.2, smooth=12)),
+    '016': dict(plate=dict(all=True, high=.35, thick=1.4, step=1.6, edge=.5, tube=(1., 1.6), lift=.3, gain=.2, smooth=12)),
+    '010': dict(high=.55, rim=(5.6, 1.1), step=1.3, rings=((.40, .47, 1.1), (.0, .40, .5)), studs=(8, .437, 1.55)),
 }
 
 
-def shell(q, B, bone, X, T, H, high=0, rim=None, boards=0, rope=0, step=2., **_):
+def shell(q, B, bone, X, T, H, high=0, rim=None, boards=0, rope=0, step=2., rings=(), studs=None, **_):
     n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); front = n[:, 0] > 0; S = unary_union([Polygon(x[:, 1:]).buffer(.03, join_style=2) for x in X[front] if Polygon(x[:, 1:]).area > .01]).buffer(.1).buffer(-.12); S = max(S.geoms, key=lambda g: g.area) if S.geom_type == 'MultiPolygon' else S; S = bend(S.simplify(.1), 62); line = S.exterior
     w, tall = rim or (0, 0); marks = [0, .4, 1.] + ([w - .3, w, w + .5] if w else []); pts = []; first = None
     for d in marks:
@@ -44,6 +57,8 @@ def shell(q, B, bone, X, T, H, high=0, rim=None, boards=0, rope=0, step=2., **_)
     x += (base.max() - x.max()) * np.clip((x - x[edge].mean()) / max(x.max() - x[edge].mean(), .1), 0, 1); shape = x.copy()
     if w: x = x + tall * np.where(far < w, np.sqrt(np.clip(1 - (1 - np.clip(far / 1., 0, 1)) ** 2, 0, 1)), np.clip(1 - (far - w) / .4, 0, 1))
     if boards: x = x - .55 * np.exp(-(np.abs(pts[:, 1:] - np.array(joints)).min(1) / .28) ** 2) * (far > w + .3) + .12 * np.sin(np.floor((pts[:, 1] - z0) / (z1 - z0) * boards) * 5.1)
+    mid = np.array(S.centroid.coords[0]); big = np.linalg.norm(np.array(line.coords) - mid, axis=1).mean(); away = np.linalg.norm(pts - mid, axis=1) / big
+    for a, b, h in rings: x = x + h * np.clip((away - a) * big / .7, 0, 1) * np.clip((b - away) * big / .7, 0, 1) if a else x + h * np.clip((b - away) * big / .7, 0, 1)
     x += high * look(H, t) * np.clip((far - w) / 1.5, 0, 1); P = np.c_[x, pts]; g = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])[:, 0] < 0; F = tri.copy(); F[g] = F[g][:, ::-1]; put(q, B, bone, P, t, F, .35)
     # the back: the same dish a finger behind, and the wall between them
     thick = 1.7; back = [p for p in first] + list(grid[shapely.contains_xy(S.buffer(-3.), *grid.T)][::5]); back = np.array(back); _, one = np.unique(back.round(3), axis=0, return_index=True); back = back[np.sort(one)]; bt = delaunay(back); bt = bt[shapely.contains_xy(S.buffer(.01), *back[bt].mean(1).T)]; at = {tuple(p): i for i, p in enumerate(pts.round(3))}; near = np.array([at.get(tuple(p), -1) for p in back.round(3)]); near = np.where(near < 0, [np.argmin(((pts - p) ** 2).sum(1)) for p in back], near); bx = shape[near] - thick
@@ -67,11 +82,56 @@ def shell(q, B, bone, X, T, H, high=0, rim=None, boards=0, rope=0, step=2., **_)
         if w: iron = d < w; f = np.where(iron, .92 + .07 * N_(y * 3, z * 3) + .22 * np.exp(-((d - w * .45) / .5) ** 2), f) - .34 * np.exp(-((d - w - .25) / .35) ** 2)
         return f
     A = np.concatenate([X[front][:, :, 1:], np.ones((front.sum(), 3, 1))], 2).reshape(-1, 3); K = np.linalg.lstsq(A, T[front].reshape(-1, 2), rcond=None)[0]; place = lambda Q: np.clip(Q[..., 1:] @ K[:2] + K[2], 0, 1)
+    if studs:       # the painted nails of the rim, made real: how many, how far from the middle of the picture, how big
+        back_ = np.linalg.inv(K[:2]); o = Old(X[front], T[front])
+        for i in range(studs[0]): a = i * 2 * np.pi / studs[0]; c = (np.array([.5 + studs[1] * np.cos(a), .5 + studs[1] * np.sin(a)]) - K[2]) @ back_; i = np.argmin(((pts - c) ** 2).sum(1)); dome(q, B, bone, np.array([x[i] - .1, *c]), studs[2], studs[2] * .8, lambda p: o((c + (p - c) * .3)[None])[0][0], sides=14, rows=4, flange=.45)
     nails = []
     if boards:      # the heads of the nails that hold the boards on the rim
         for s in np.linspace(0, line.length, 21)[:-1]: p = np.array(line.interpolate(s).coords[0]); p = p + unit(np.array(S.centroid.coords[0]) - p) * w * .5; i = np.argmin(((pts - p) ** 2).sum(1)); nails.append((x[i], *p))
         for c in nails: dome(q, B, bone, np.array(c) + [-.15, 0, 0], .55, .5, t[np.argmin(((pts - c[1:]) ** 2).sum(1))], sides=7, rows=2)
     return draw
+
+
+def outline(im, X, T, soft=.7, small=6):
+    """The outline of what is not clear in the picture, in the places (y, z) of the shield: what the old faces (corners X, picture places T) show of it."""
+    A = np.asarray(im)[..., 3] > 128; h, w = A.shape; runs = []
+    for j, row in enumerate(A):
+        k = np.flatnonzero(np.diff(np.r_[0, row.astype(int), 0])); runs += [shapely.box(a, j, b, j + 1.01) for a, b in zip(k[::2], k[1::2])]
+    S = unary_union(runs).buffer(soft * 2).buffer(-soft * 4).buffer(soft * 2).simplify(.35); S = S.union(shapely.box(-9, -9, w + 9, h + 9).difference(shapely.box(0, 0, w, h)).intersection(S.buffer(3))); bits = []
+    for x, t in zip(X[:, :, 1:], T * [w, h]):
+        D, E = np.array([t[1] - t[0], t[2] - t[0]]), np.array([x[1] - x[0], x[2] - x[0]])
+        if abs(np.linalg.det(D)) < 1e-6 or abs(np.linalg.det(E)) < 1e-3: continue
+        M = np.linalg.inv(D) @ E; bits.append(shapely.transform(S.intersection(Polygon(t).buffer(1e-6)), lambda p, t=t, M=M, x=x: (p - t[0]) @ M + x[0]).buffer(.06, join_style=2))
+    S = unary_union(bits).buffer(.25).buffer(-.55).buffer(.25).simplify(.04); return [Polygon(g.exterior, [r for r in g.interiors if Polygon(r).area > 2.5]) for g in getattr(S, 'geoms', [S]) if g.area > small]
+
+
+def plate(q, B, bone, X, T, S, H, high, thick, step=1.3, edge=.5, tube=None, lift=0., smooth=60, flip=False, **_):
+    """A plate with its holes: the front dished like the old faces, what the picture shows stands out, a worn edge, a wall and a back.
+    tube: (height, width) makes it round like a cast frame; flip: it looks backwards (X is given mirrored)."""
+    emit = lambda P, U, F, c=.86: put(q, B, bone, np.asarray(P) * [-1, 1, 1] if flip else P, U, np.asarray(F)[:, ::-1] if flip else F, c)
+    rings = lambda g: [r for p in getattr(g, 'geoms', [g]) if not p.is_empty for r in (p.exterior, *p.interiors)]; border = [walk(r, step) for r in rings(S)]; pts = [p for r in border for p in r] + [p for d in (.45, 1.1) for r in rings(S.buffer(-d, join_style=2)) if r.length > step * 3 for p in walk(r.simplify(.05), step)]; y0, z0, y1, z1 = S.bounds
+    grid = np.array([(y + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0, z1, step * .87)) for y in np.arange(y0, y1, step)]); inner = S.buffer(-1.1 - step * .5); keep = grid[shapely.contains_xy(inner, *grid.T)] if not inner.is_empty else grid[:0]; pts = np.array(pts + list(keep)); _, one = np.unique(pts.round(3), axis=0, return_index=True); pts = pts[np.sort(one)]
+    mesh = lambda p: (lambda t: t[shapely.contains_xy(S.buffer(.01), *p[t].mean(1).T)])(delaunay(p)); tri = mesh(pts); o = Old(X, T); t, x = o(pts); e = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1), axis=0); deg = np.maximum(np.bincount(e.ravel(), minlength=len(pts)), 1)
+    for _ in range(int(smooth / step ** 2)): x = .4 * x + .6 * (np.bincount(e[:, 0], x[e[:, 1]], len(pts)) + np.bincount(e[:, 1], x[e[:, 0]], len(pts))) / deg
+    far = shapely.distance(S.boundary, shapely.points(pts)); low = x - thick; x = x + lift + high * look(H, t) * np.clip(far / 1.1, 0, 1) - edge * (1 - np.clip(far / 1.1, 0, 1)) ** 2
+    if tube: x = x + tube[0] * np.sqrt(np.clip(1 - (1 - np.clip(far / tube[1], 0, 1)) ** 2, 0, 1))
+    low = low - (tube[0] * .5 if tube else 0)
+    turn = lambda P, F, way: np.where(((np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])[:, 0] > 0) == way)[:, None], F, F[:, ::-1]); P = np.c_[x, pts]; emit(P, t, turn(P, tri, True), .35)
+    back = np.array([p for r in border for p in r] + list(keep[::4])); _, one = np.unique(back.round(3), axis=0, return_index=True); back = back[np.sort(one)]; near = np.array([np.argmin(((pts - p) ** 2).sum(1)) for p in back]); P2 = np.c_[low[near], back]; emit(P2, t[near], turn(P2, mesh(back), False), .7); at = {tuple(p): i for i, p in enumerate(pts.round(3))}
+    for r in border:
+        k = [at[tuple(np.round(p, 3))] for p in r]; L = len(k); W = np.r_[P[k], np.c_[low[k], pts[k]]]; U = np.r_[t[k], t[k]]; F = np.array([f for i in range(L) for f in ((i, (i + 1) % L, i + L), ((i + 1) % L, (i + 1) % L + L, i + L))]); g = np.cross(W[F[:, 1]] - W[F[:, 0]], W[F[:, 2]] - W[F[:, 0]]); c = W[F].mean(1) + unit(g + 1e-9) * .05; emit(W, U, F[:, ::-1] if shapely.contains_xy(S, c[:, 1], c[:, 2]).mean() > .5 else F)
+
+
+def feather(q, B, bone, X, T, hub, arch, fold):
+    """A flat card with a feather: it bows forward like a wing and is folded along its rib."""
+    P, U, F = fine(X, T, 9); mid = X.reshape(-1, 3).mean(0); ax = unit((mid - hub)[1:]); side = np.array([-ax[1], ax[0]]); a, b = (P - hub)[:, 1:] @ ax, (P - mid)[:, 1:] @ side; a = (a - a.min()) / np.ptp(a); b = b / max(np.abs(b).max(), 1e-6)
+    P = P.copy(); P[:, 0] += arch * np.sin(np.pi * np.clip(a * 1.15, 0, 1)) - arch * .9 * a ** 3 - fold * np.abs(b) ** 1.5 + .35 * np.sin(b * 14 + a * 5) * a; put(q, B, bone, P, U, F, .2)
+
+
+def sharp(im, H, k, gain=.25, tone=1., crisp=45):
+    """A cut-out picture made whole and finer: its colours run out over the clear dots, hollows are darker and rims lighter."""
+    A = np.asarray(im.convert('RGBA'), float); seen = A[..., 3] > 200; C = Image.fromarray(kalums.grow(A[..., :3], seen, max(im.size)).clip(0, 255).astype('uint8')); w, h = im.size[0] * k, im.size[1] * k; a = np.asarray(C.resize((w, h), Image.BICUBIC).filter(ImageFilter.UnsharpMask(k * 1.1, crisp, 0)), float)
+    v, u = (np.mgrid[:h, :w] + .5) / [[[h]], [[w]]]; f = 1 + gain * look(H, np.c_[u.ravel(), v.ravel()]).reshape(h, w) + .08 * kalums.noise(u * 60, v * 110) + .07 * kalums.noise(u * 150, v * 280 + 9); a = a * f[..., None]; S = np.asarray(Image.fromarray(seen).resize((w, h))); return Image.fromarray((a * tone * A[seen][:, :3].mean() / a.clip(0, 255)[S].mean()).clip(0, 255).astype('uint8'))      # as light as the old one
 
 
 def dome(q, B, bone, c, r, h, uv, sides=20, rows=6, flange=0.):
@@ -88,8 +148,26 @@ def horn(q, B, bone, X, T, lean, thin=1., sides=12, rows=9):
 
 
 def make(content, out, k):
-    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; w = dict(TABLE[k]); small = w.pop('small', None); fine, broad = w.pop('fine', 1.4), w.pop('broad', 9.); tell = []
-    for q in m.meshes:
+    src, folder = os.path.join(content, ITEM, k), os.path.join(out, ITEM, k); os.makedirs(folder, exist_ok=True); name = next(f for f in os.listdir(src) if f.lower().endswith('.bmd')); m = bmd.load(os.path.join(src, name)); B = [np.array(b) for b in detail.pose(m)]; hub = np.mean([B[v[0]][:3] @ [*v[2:5], 1] for v in m.meshes[0].v], 0); w = dict(TABLE[k]); small = w.pop('small', None); fine, broad = w.pop('fine', 1.4), w.pop('broad', 9.); tell = []
+    for count, q in enumerate(m.meshes):
+        if 'plate' in w:
+            if w['plate'].get('all') and not q.file.lower().endswith('.tga'): rounder(m, q); continue      # the lit cloth in the frame stays
+            p = w['plate']; base = q.file.rsplit('.', 1)[0]; clear = q.file.lower().endswith('.tga'); im = picture(src, base, clear); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); parts = sorted(apali.pieces(q, P), key=len)[::-1]; new = sub(q, []); new.v, new.n, new.t, new.f = [], [], [], []; own = 'own' + name[:-4].lower() + 'abc'[count] * (count > 0)
+            if clear: im = Image.fromarray(np.asarray(im.convert('RGBA'))); H = relief(Image.fromarray(kalums.grow(np.asarray(im, float)[..., :3], np.asarray(im)[..., 3] > 200, 40).clip(0, 255).astype('uint8')), fine, broad)
+            else: H = relief(im, fine, broad)
+            for i, fs in enumerate(parts):
+                X, T = np.array([P[list(f[0][:3])] for f in fs]), np.array([[q.t[a][:2] for a in f[2][:3]] for f in fs]); bone = q.v[fs[0][0][0]][0]
+                if clear and p.get('feathers'): feather(new, B, bone, X, T, hub, *p['feathers']); tell.append('feather'); continue
+                n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); n = n[:, 0] / np.maximum(np.linalg.norm(n, axis=1), 1e-9); front, back = n > .25, n < -.25
+                if clear and (i == 0 or p.get('all')):
+                    cut = outline(kalums.leaf(im), X[front], T[front]); [plate(new, B, bone, X[front], T[front], S, H, **p) for S in cut]; tell.append(f'plate {len(cut)}, {sum(len(S.interiors) for S in cut)} holes'); m1 = [-1, 1, 1]
+                    if p.get('all') and back.any(): X2, T2 = X[back][:, ::-1] * m1, T[back][:, ::-1]; cut = outline(kalums.leaf(im), X2, T2); [plate(new, B, bone, X2, T2, S, H, flip=True, **{**p, 'step': p['step'] * 1.4}) for S in cut]; tell.append(f'back {len(cut)}')
+                    if p.get('all') and (~front & ~back).any(): add(new, rounder(m, sub(q, [f for f, a, b in zip(fs, front, back) if not a and not b]))); tell.append('sides')
+                    continue
+                x = rounder(m, sub(q, fs)); w.get('deep') and swell(x, B, H, {None: w['deep']}, 2.6, 3, where=thick(X)); add(new, x); tell.append('rest')
+            q.v, q.n, q.t, q.f = new.v, new.n, new.t, new.f
+            if clear and p.get('feathers'): mufiles.write(kalums.leaf(im), os.path.join(folder, own + '.ozt')); q.file = own + '.tga'; continue
+            z = next(z for z in (16, 8, 4, 2, 1) if im.size[0] * im.size[1] * z * z <= 2 ** 19); mufiles.write(sharp(im, H, z, p['gain'], w.get('tone', 1.), p.get('crisp', 45)), os.path.join(folder, own + '.ozj')); q.file = own + '.jpg'; continue
         im = picture(src, q.file.rsplit('.', 1)[0]); H = relief(im, fine, broad); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); parts = sorted(apali.pieces(q, P), key=len)[::-1]; new = sub(q, []); new.v, new.n, new.t, new.f = [], [], [], []; paint = []; middle = None
         for i, fs in enumerate(parts):
             X, T = np.array([P[list(f[0][:3])] for f in fs]), np.array([[q.t[a][:2] for a in f[2][:3]] for f in fs]); bone = q.v[fs[0][0][0]][0]; face = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])[:, 0] > 0

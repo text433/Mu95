@@ -45,6 +45,7 @@ TABLE = {
     '05-staffs/002': dict(cuts=(-60, 65), kinds={'*0': 'rest', '*1': 'rod', '*2': 'rest'}, deep=.6, tone=.92), '05-staffs/003': dict(kinds={32: 'rod'}, deep=.5, tone=.91), '05-staffs/004': dict(kinds={36: 'rod', 23: 'rest'}, deep=.7, tone=.89),
     '05-staffs/005': dict(usual='rest', deep=.5), '05-staffs/007': dict(usual='rest', deep=.3), '05-staffs/009': dict(usual='rest', deep=.6), '05-staffs/010': dict(usual='rest', deep=.4),
     '02-maces/004': dict(usual='rest', deep=.5), '02-maces/005': dict(usual='rest', deep=.4), '02-maces/006': dict(usual='rest', deep=.5), '02-maces/007': dict(usual='rest', deep=.5),
+    '06-shields/012': dict(usual='rest', deep=1.8), '06-shields/013': dict(usual='rest', deep=2.4),      # the other shields: rokasvairogi.py
     '03-spears/008': dict(usual='rest', deep=.5), '03-spears/010': dict(usual='rest', deep=.5),
 }
 
