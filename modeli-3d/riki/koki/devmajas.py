@@ -1,4 +1,5 @@
-"""devmajas.py <Content> <out Content>: the houses of Devias (walls Object77, Object78, Object79, the beam Object80, roofs Object82, Object83).
+"""devmajas.py <Content> <out Content>: the houses of Devias (walls Object77, Object78, Object79, the beam Object80, roofs Object82, Object83)
+and the doors of Devias (Object21, Object89).
 
 The walls were flat planes with boards, iron and stones painted on them.  Now every board is a board, the iron frame stands over them with a worn
 edge, every rivet has a head, and every stone of the foot of the wall is cut out of the picture along its own joints and stands out by itself.
@@ -59,6 +60,14 @@ def cut_stones(picture, pad=34):
     return out
 
 
+def soften(g, B):
+    """The raised pieces of this part take the light as the wall did: with its own normals, which are soft where two faces make one bent side."""
+    q = g['q']; A, N = [], []
+    for k in g['faces']: f = q.f[k]; A.append(np.linalg.inv(np.array([[*q.t[i][:2], 1] for i in f[2][:3]], float))); N.append(np.array([B[q.n[i][0]][:3, :3] @ np.array(q.n[i][2:5], float) for i in f[1][:3]]))
+    def own(t): w = [np.array([*t, 1]) @ a for a in A]; k = max(range(len(w)), key=lambda k: w[k].min()); return unit(np.clip(w[k], 0, 1) @ N[k])
+    g['soft'] = own
+
+
 def prism(r, g, cell, h, less, dome=0., flat=.9):
     """A raised piece over a part of the picture; its edge is worn off by `less`, but not where the wall ends."""
     S = g['shape']; M, n = g['M'], g['n']; size = np.array([np.linalg.norm(M[0]), np.linalg.norm(M[1])]); cell = cell.intersection(S); done = 0; rim = unary_union([a.exterior for a in getattr(S, 'geoms', [S])])
@@ -69,7 +78,7 @@ def prism(r, g, cell, h, less, dome=0., flat=.9):
         o = o if Polygon(o).exterior.is_ccw else o[::-1]; on = np.array([rim.distance(Point(*((a + b) / 2))) < 2e-3 for a, b in zip(o, np.roll(o, -1, 0))]); w = o * size; e = np.roll(w, -1, 0) - w; e /= np.linalg.norm(e, axis=1)[:, None]; way = np.c_[-e[:, 1], e[:, 0]]; i = []
         for k in range(len(o)):                              # every edge moves in by itself
             A = np.array([way[k - 1], way[k]]); d = np.array([0 if on[k - 1] else less, 0 if on[k] else less]); m = np.linalg.solve(A, d) if abs(np.linalg.det(A)) > .25 else way[k] * d.max(); i.append((w[k] + m * min(1, 2.2 * less / max(np.linalg.norm(m), 1e-6))) / size)
-        i = np.array(i); at = lambda t, z: np.array([*t, 1]) @ M + n * z; mid = i.mean(0); wide = lambda t: unit((t - mid) @ M[:2]); q = r.q; cap = [r.point(g['bone'], at(t, h), n + wide(t) * (.3 if dome else 0), t) for t in i]; top = r.point(g['bone'], at(mid, h + dome), n, mid)
+        i = np.array(i); own = g.get('soft', lambda t: n); at = lambda t, z: np.array([*t, 1]) @ M + own(t) * (z / max(own(t) @ n, .6)); mid = i.mean(0); wide = lambda t: unit((t - mid) @ M[:2]); q = r.q; cap = [r.point(g['bone'], at(t, h), own(t) + wide(t) * (.3 if dome else 0), t) for t in i]; top = r.point(g['bone'], at(mid, h + dome), n, mid)
         add = lambda *k: q.f.append((*zip(*(k if np.cross(P(k[1]) - P(k[0]), P(k[2]) - P(k[0])) @ n > 0 else k[::-1])), b'')); R, O = r.B[g['bone']][:3, :3], r.B[g['bone']][:3, 3]; P = lambda k: R @ q.v[k[0]][2:5] + O
         if dome or c.area > .995 * c.convex_hull.area:
             for k in range(len(o)): l = (k + 1) % len(o); add(cap[k], cap[l], top)
@@ -135,7 +144,7 @@ def make(content, name, shapes):
     m = bmd.load(find(os.path.join(content, PLACE), name + '.bmd')); B = [np.array(b) for b in detail.pose(m)]; rg = np.random.default_rng(int(name[-2:])); size = lambda g: min(muri.wide(g)); tell = []
     for q in m.meshes: q.v, q.n, q.t, q.f = list(q.v), list(q.n), list(q.t), list(q.f)
     roof = lambda g: jumts.Roof(g['q'], B)
-    for g in jumts.groups(m, B, 'wall_door03'):
+    for g in jumts.groups(m, B, 'wall_door01' if name == 'Object21' else 'wall_door03'):
         if size(g) > 100: timber(roof(g), g, rg); tell.append('timber')
         elif muri.wide(g)[0] > 100:
             for i, j in tiles(g):
@@ -146,10 +155,12 @@ def make(content, name, shapes):
     if sides: tell += [('shingles', jumts.shingles(roof(g), g, 5.4, SHINGLES, {}, 352 * K)) for g in sides]; tell.append(('caps', jumts.caps(roof(sides[0]), sides, table=SHINGLES)))
     for g in jumts.groups(m, B, 'show_ston'):
         if g['shape'].area > .9 and name in ('Object82', 'Object83'): snow(roof(g), g, rg)
+    for q in m.meshes if name in ('Object21', 'Object89') else ():                        # the heads with the rings stay on top of the boards
+        if q.file.lower().startswith('wall_door02'): q.v = [(v[0], v[1], *(B[v[0]][:3, :3].T @ (np.array(v[2:5]) @ B[v[0]][:3, :3].T + [0, 2.9 * np.sign((B[v[0]][:3] @ [*v[2:5], 1])[1]), 0]))) for v in q.v]
     print(name, tell); return m
 
 
 if __name__ == '__main__':
     content, out = sys.argv[1:3]; folder = os.path.join(out, PLACE); os.makedirs(folder, exist_ok=True); shapes = cut_stones(mufiles.read(find(os.path.join(content, PLACE), 'house_stone_out.OZJ'))); print('stones in the picture', len(shapes))
-    for name in sys.argv[3:] or ('Object77', 'Object78', 'Object79', 'Object80', 'Object82', 'Object83'):
+    for name in sys.argv[3:] or ('Object77', 'Object78', 'Object79', 'Object80', 'Object82', 'Object83', 'Object21', 'Object89'):
         m = make(content, name, shapes); bmd.save(m, os.path.join(folder, name + '.bmd')); print(' ', [(q.file, len(q.v), len(q.f)) for q in m.meshes])

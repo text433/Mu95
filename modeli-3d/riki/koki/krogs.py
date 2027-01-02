@@ -1,5 +1,5 @@
 """krogs.py <Content> <out Content>: the chairs, tables and stools of the tavern of Lorencia (Furniture03, 04, 06, 07)
-and the same chair and table in the inn of Devias (Object41, Object42), which have pictures of their own.
+and the same chair, table and half table in Devias (Object41, Object42, Object47), which have pictures of their own.
 
 Made of boxes before; now the legs are turned on a lathe, the posts of the back have a carved head, the
 seat is a worn board with round edges, the rail is arched, and the carved back is as thick as a board.
@@ -13,7 +13,7 @@ sys.path[1:1] = [here, os.path.dirname(here), os.path.join(os.path.dirname(here)
 import bmd, detail
 from celms import Skin
 from ozols import MAP, find
-DEVIAS = os.path.join('map', '02-Devias', 'objects'); TWIN = {'Object41': 'Furniture06', 'Object42': 'Furniture03'}
+DEVIAS = os.path.join('map', '02-Devias', 'objects'); TWIN = {'Object41': 'Furniture06', 'Object42': 'Furniture03', 'Object47': 'Furniture04'}
 # where the parts of a chair are on its picture (u, v from and to): post, leg, top of the seat, its edge, rail
 CHAIR = {'Furniture06': ((.55, .64, .2, .9), (.14, .18, .7, .33), (.23, .46, .44, .67), (.60, .68, .12, .66), (.74, .98, .02, .09)),
          'Object41': ((.55, .64, .17, .99), (.55, .64, .85, .01), (.68, .90, .43, .66), (.33, .40, .15, .69), (.56, .92, .52, .83))}
@@ -71,6 +71,7 @@ def stool(skin):
 
 def make(content, name):
     old = TWIN.get(name, name); folder = os.path.join(content, DEVIAS if name in TWIN else MAP); m = bmd.load(find(os.path.join(folder), name + '.bmd')); B = np.array(detail.pose(m)[0])
+    if name == 'Object47': B[:2, 3] -= 6, 26.2                                # it stands a little aside
     if old != 'Furniture06': {'Furniture03': table, 'Furniture04': half_table, 'Furniture07': stool}[old](Skin(m.meshes[0], B)); return m
     q, back = m.meshes; B[1, 3] += 2.744 * (name == 'Object41'); skin = Skin(q, B); post, leg, top, side, rail = CHAIR[name]       # the chair of Devias stands a little further back
     for x in (-16.3, 16.3): turned(skin, (x, 25, 0), (x, 25, 111.5), POST, post[:2], post[2:]); turned(skin, (x, -20, 0), (x, -20, 42), LEG, leg[:2], leg[2:])
@@ -87,6 +88,6 @@ def make(content, name):
 
 if __name__ == '__main__':
     content, out = sys.argv[1:3]
-    for name in sys.argv[3:] or ('Furniture03', 'Furniture04', 'Furniture06', 'Furniture07', 'Object41', 'Object42'):
+    for name in sys.argv[3:] or ('Furniture03', 'Furniture04', 'Furniture06', 'Furniture07', 'Object41', 'Object42', 'Object47'):
         folder = os.path.join(out, DEVIAS if name in TWIN else MAP); os.makedirs(folder, exist_ok=True)
         m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
