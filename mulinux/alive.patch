@@ -1045,10 +1045,18 @@ index 0a0cec7..39a6115 100644
      // Login/char-select fallback: only seed the frustum-visible flag and let
      // Entity_RenderAll_3D drive the actual draw path.
 diff --git a/client/src/render/Terrain_RenderFace.cpp b/client/src/render/Terrain_RenderFace.cpp
-index 5aca557..6600704 100644
+index 5aca557..96ba703 100644
 --- a/client/src/render/Terrain_RenderFace.cpp
 +++ b/client/src/render/Terrain_RenderFace.cpp
-@@ -103,10 +103,12 @@ void Terrain_EndBatch() {
+@@ -31,6 +31,7 @@
+ #include "render/DrawDistance.h"
+ #include "render/Winter.h"
+ #include "render/DayWeather.h"
++#include "app/config/UserSettings.h"
+ #include <map>
+ #include <optional>
+ #include <vector>
+@@ -103,10 +104,12 @@ void Terrain_EndBatch() {
          const int mode=key.first,slot=key.second;
          if(winter)Gfx::SetSnowCover(mode==2?0:Winter::GroundCover(slot));
          Gfx::SetSheltered(weather&&slot>=35&&map.IsIndoor(slot-35));
@@ -1061,7 +1069,54 @@ index 5aca557..6600704 100644
      Gfx::SetSnowCover(0);
      Gfx::SetSheltered(false);
  }
-@@ -257,8 +259,10 @@ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
+@@ -224,6 +227,46 @@ void __cdecl RenderFaceBlend(int Texture)
+     if(!Batched(2,Texture + 35,corners))BufferedDraw::Quad(corners,true);
+ }
+ 
++// The grass of the original is one straight strip over the diagonal of each tile, so a meadow shows as even rows.
++// Each strip now wanders a little to both sides and is higher here and lower there, and a lower one grows between
++// two of them. Points that two tiles share get the same numbers, so the strips stay joined.
++static float GrassChance(int x,int y,int salt) {
++    unsigned h=unsigned(x)*374761393u+unsigned(y)*668265263u+unsigned(salt)*2246822519u;
++    h=(h^(h>>13))*1274126177u;
++    return float((h^(h>>16))&1023u)/1023.0f;
++}
++static void GrassRows(int slot,int xi,int yi,float u,float high,const BufferedDraw::Vertex (&q)[4]) {
++    // Ground below the four corners of the tile. Heights and light come from the map itself.
++    const int ids[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
++    const float x0=q[3].position[0],y0=q[3].position[1];
++    const auto ground=[&](float fx,float fy,int k,bool light) {
++        const float w[4]{(1-fx)*(1-fy),fx*(1-fy),fx*fy,(1-fx)*fy};
++        float sum=0;
++        for(int c=0;c<4;++c)sum+=w[c]*(light?TER_LIGHT[ids[c]][k]:BackTerrainHeight[ids[c]]);
++        return sum;
++    };
++    const auto strip=[&](float ax,float ay,float bx,float by,float u0,float u1,float size,int salt) {
++        BufferedDraw::Vertex v[4];
++        const float end[2][2]{{ax,ay},{bx,by}};
++        for(int e=0;e<2;++e) {
++            const float fx=end[e][0],fy=end[e][1];
++            // Twice the place of the point, so that it is whole for the points in the middle of an edge too.
++            const int hx=int((xi+fx)*2+0.5f),hy=int((yi+fy)*2+0.5f);
++            const float side=(GrassChance(hx,hy,salt)-0.5f)*34.0f,tall=high*size*(0.72f+0.5f*GrassChance(hx,hy,salt+7));
++            const float lean=50.0f*size*(0.6f+0.8f*GrassChance(hx,hy,salt+3));
++            const float px=x0+fx*100.0f+side,py=y0+fy*100.0f-side,pz=ground(fx,fy,0,false);
++            const float r=ground(fx,fy,0,true),g=ground(fx,fy,1,true),b=ground(fx,fy,2,true);
++            const float uu=e?u1:u0;
++            v[e]={{px-lean,py,pz+tall},{r,g,b,1},{uu,0,0,1}};
++            v[3-e]={{px,py,pz},{r,g,b,1},{uu,1,0,1}};
++        }
++        if(!Batched(3,slot,v))BufferedDraw::Quad(v,false);
++    };
++    strip(0,0,1,1,u,u+0.25f,1.0f,1);
++    strip(0.5f,0,1,0.5f,u+0.375f,u+0.5f,0.8f,2);
++    strip(0,0.5f,0.5f,1,u+0.5f,u+0.625f,0.8f,2);
++}
++
+ // ── RenderTerrainFace (FUN_004F7FB0) — dispatcher de capas/overlays ──────────
+ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
+ {
+@@ -257,8 +300,10 @@ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
                  v[1][2] = v[2][2] + yfa;
                  v[0][0] = v[0][0] - 50.0f;
                  v[1][0] = v[2][0] - 50.0f;
@@ -1074,6 +1129,16 @@ index 5aca557..6600704 100644
                  float (*L)[3] = TER_LIGHT;
                  // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
                  const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+@@ -268,7 +313,8 @@ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
+                     corners[i]={{v[i][0],v[i][1],v[i][2]},
+                         {L[index][0],L[index][1],L[index][2],1},{tc[i][0],tc[i][1],0,1}};
+                 }
+-                if(!Batched(3,slot,corners))BufferedDraw::Quad(corners,false);
++                if(batch.active && gUserSettings.GetEconomy()<4)GrassRows(slot,xi,yi,u,yfa,corners);
++                else if(!Batched(3,slot,corners))BufferedDraw::Quad(corners,false);
+             }
+         }
+         return;
 diff --git a/client/src/render/Texture/Grain.cpp b/client/src/render/Texture/Grain.cpp
 new file mode 100644
 index 0000000..be220ea
