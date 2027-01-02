@@ -1,8 +1,9 @@
-"""zimes.py <Content> <out Content>: the wooden signs of Lorencia, hanging (Sign01) and standing (Sign02).
+"""zimes.py <Content> <out Content>: the wooden signs of Lorencia, hanging (Sign01) and standing (Sign02), and those of Devias (Object36, Object28).
 
 The board was a box with planks, a plate and nails painted on it.  Now the planks, the plate and the nails are there, with the same picture on the
 same places.  The ironwork above the hanging board is forged: round bars with collars, scrolls, drops and a red stone, where the flat picture had
 them.  The board still swings on its own bone, with its two rings.  The posts of the standing one are hewn, with a cut top.
+In Devias snow lies on the boards, the bar, the posts and round their feet, where the picture had it.
 """
 import os, sys
 import numpy as np
@@ -16,6 +17,8 @@ rg = np.random.default_rng(96)
 ROWS = (0, .165, .335, .525, .68)                            # the planks in the picture (notice.OZJ)
 PLATE = (.09, .06, .912, .583)
 NAILS = ((.134, .102), (.867, .102), (.134, .523), (.867, .523))
+DEVIAS = os.path.join('map', '02-Devias', 'objects'); SNOW = (.86, .98, .76, .97)
+LOOKS = {MAP: (ROWS, PLATE, NAILS), DEVIAS: ((0, .19, .365, .55, .68), (.085, .065, .915, .612), ((.134, .55), (.867, .55)))}
 
 
 def on(s, B, bone): s.bone, s.R, s.o = bone, B[bone][:3, :3], B[bone][:3, 3]
@@ -37,8 +40,9 @@ def slab(s, box, y, out, deep, uv, edge=.7, rough=0., n=6):
         w = np.array([way, 0., 0]); put([(X[i], yb, lo[i]), (X[i], yb, up[i]), (cx[i], yc, up[i] - e), (cx[i], yc, lo[i] + e)], unit(w + 1.2 * o)); put([(X[i], ya, lo[i]), (X[i], ya, up[i]), (X[i], yb, up[i]), (X[i], yb, lo[i])], w)
 
 
-def board(s, x0, x1, z0, z1, y0, y1):
+def board(s, x0, x1, z0, z1, y0, y1, look=LOOKS[MAP]):
     """Planks, plate and nails, on both sides; u runs the other way on the back."""
+    ROWS, PLATE, NAILS = look
     mid = (y0 + y1) / 2; half = (y1 - y0) / 2; Z = lambda v: z1 - v / .68 * (z1 - z0)
     for out in (-1, 1):
         left = (lambda u: x0 + u * (x1 - x0)) if out < 0 else (lambda u: x1 - u * (x1 - x0)); uv = lambda x, z, out=out: ((x - x0) / (x1 - x0) if out < 0 else (x1 - x) / (x1 - x0), (z1 - z) / (z1 - z0) * .68)
@@ -57,7 +61,7 @@ def bar(s, line, radius, sides=6, flat=1.):
     line = np.asarray(line, float); n = len(line); radius = np.broadcast_to(radius, n); along = np.gradient(line, axis=0); rows, tex = [], []; a = np.linspace(0, 2 * np.pi, sides + 1); seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
     side = np.array([0, 1., 0]) if abs(unit(along[0])[1]) < .9 else np.array([1., 0, 0])
     for i in range(n):
-        d = unit(along[i]); side = unit(side - d * (side @ d)); other = np.cross(d, side); N = np.cos(a)[:, None] * side * flat + np.sin(a)[:, None] * other; rows.append(line[i] + N * radius[i]); tex.append([(.036 * (.5 - .5 * q[2]) ** .8 + .002, .71 + .26 * abs((seg[i] / 60) % 2 - 1)) for q in N])
+        d = unit(along[i]); side = unit(side - d * (side @ d)); other = np.cross(d, side); N = np.cos(a)[:, None] * side * flat + np.sin(a)[:, None] * other; rows.append(line[i] + N * radius[i]); tex.append([s.look(q) if hasattr(s, 'look') else (.036 * (.5 - .5 * q[2]) ** .8 + .002, .71 + .26 * abs((seg[i] / 60) % 2 - 1)) for q in N])
     s.grid(rows, tex, lambda i, j, p: p - line[i] if radius[i] > 1e-3 else along[i] * (1 if i else -1))
 
 
@@ -101,6 +105,32 @@ def post(s, cx, cy, r, z0, z1, uv):
     for k in range(1, len(top) - 1): s.face(top[0], top[k], top[k + 1])
 
 
+def ridge(s, x0, x1, y, half, z, high, n=14):
+    """Snow along the top of something, from x0 to x1."""
+    X = np.linspace(x0, x1, n + 1); H = high * np.sin(np.pi * np.linspace(.05, .95, n + 1)) ** .4 * rg.uniform(.75, 1.2, n + 1); A = np.linspace(-.3, np.pi + .3, 9); u0, u1, v0, v1 = SNOW
+    s.grid([[np.array([x, y + np.cos(a) * half * (1 if 0 < i < n else .5), z + max(np.sin(a), -.25) * h]) for a in A] for i, (x, h) in enumerate(zip(X, H))], [[(u0 + (u1 - u0) * k / 8, v0 + (v1 - v0) * abs((i / 7) % 2 - 1)) for k in range(9)] for i in range(n + 1)], lambda i, j, p: p - np.array([p[0], y, z - high]))
+
+
+def heap(s, x, y, rows):
+    """A round lump of snow: rows = (height, radius)."""
+    T = np.linspace(0, 2 * np.pi, 13); wob = 1 + .12 * np.sin(T * 2 + x) + .06 * np.sin(T * 3); wob[-1] = wob[0]; u0, u1, v0, v1 = SNOW; n = len(rows) - 1
+    s.grid([[np.array([x + np.cos(t) * r * e, y + np.sin(t) * r * e, z]) for t, e in zip(T, wob)] for z, r in rows], [[((u0 + u1) / 2 + (u1 - u0) / 2 * np.cos(t) * (1 - i / n), (v0 + v1) / 2 + (v1 - v0) / 2 * np.sin(t) * (1 - i / n)) for t in T] for i in range(n + 1)], lambda i, j, p: p - np.array([x, y, rows[0][0] - 2]))
+
+
+def devias(src, name):
+    m = bmd.load(find(src, name + '.bmd')); B = [np.array(b) for b in detail.pose(m)]; s = Skin(m.meshes[0], B[0]); look = LOOKS[DEVIAS]
+    if name == 'Object28':
+        board(s, -48.6, 50.8, 62.8, 124.7, -5.9, .9, look); ridge(s, -47.6, 49.8, -2.5, 4.6, 124.2, 6.2)
+        for x in (-31.15, 32.75): post(s, x, 3.6, 5.9, -.5, 134.4, lambda a, f: (.93 - .80 * f, .76 + .19 * a)); heap(s, x, 3.6, [(133, 6.6), (135.5, 6.4), (138, 4.6), (139.3, 2.2), (139.6, .1)]); heap(s, x, 3.6, [(-1, 17), (2, 15.5), (4.6, 11.5), (6.6, 7.5), (7.2, 5)])
+        return m
+    K = 141.2 / 107.9; forge = Skin(m.meshes[2], B[0]); ring = lambda q: (lambda t: (.5 - .425 * np.sin(t), .5 - .425 * np.cos(t)))(1.75 * (.5 - .5 * q[2]) ** .7); forge.look = ring; gem = Skin(m.meshes[1], B[0]); iron(forge); stone(gem)          # the ring in the picture is white with snow on top and black at the side
+    gem.q.t = [(u, .5 + (v - .55) * .75) for u, v in gem.q.t]
+    for q in (forge.q, gem.q):                               # the sign of Lorencia, larger
+        for i, v in enumerate(q.v): p = B[0][:3, :3] @ np.array(v[2:5]) + B[0][:3, 3]; p = np.array([-85.6, 1.65, 58.8]) + (p - [-64.9, 1.7, 55.2]) * K; q.v[i] = (*v[:2], *(B[0][:3, :3].T @ (p - B[0][:3, 3])))
+    for x in (-118.9, -71.4): bar(forge, [(x, 1.65 + np.cos(a) * 7.2, 60.4 + np.sin(a) * 7.2) for a in np.linspace(0, 2 * np.pi, 15)], .95, 6)
+    ridge(s, -146, -2, 1.65, 3.6, 71.2, 3.4, 18); on(s, B, 1); board(s, -144.3, -44.9, -11.7, 50.3, -1.5, 5.3, look); ridge(s, -143.3, -45.9, 1.9, 4.6, 49.8, 6.0); return m
+
+
 if __name__ == '__main__':
     content, out = sys.argv[1:3]; src = os.path.join(content, MAP); folder = os.path.join(out, MAP); os.makedirs(folder, exist_ok=True)
     for name in ('Sign01', 'Sign02'):
@@ -112,3 +142,5 @@ if __name__ == '__main__':
             board(s, -48.6, 50.8, 62.8, 124.7, -5.9, .9)
             for x in (-31.15, 32.75): post(s, x, 3.6, 5.9, -.5, 134.4, lambda a, f: (.99 - .83 * f, .69 + .25 * a))
         bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
+    folder = os.path.join(out, DEVIAS); os.makedirs(folder, exist_ok=True)
+    for name in ('Object28', 'Object36'): m = devias(os.path.join(content, DEVIAS), name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])

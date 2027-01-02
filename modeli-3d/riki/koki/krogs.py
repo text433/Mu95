@@ -1,4 +1,5 @@
-"""krogs.py <Content> <out Content>: the chairs, tables and stools of the tavern of Lorencia (Furniture03, 04, 06, 07).
+"""krogs.py <Content> <out Content>: the chairs, tables and stools of the tavern of Lorencia (Furniture03, 04, 06, 07)
+and the same chair and table in the inn of Devias (Object41, Object42), which have pictures of their own.
 
 Made of boxes before; now the legs are turned on a lathe, the posts of the back have a carved head, the
 seat is a worn board with round edges, the rail is arched, and the carved back is as thick as a board.
@@ -12,6 +13,10 @@ sys.path[1:1] = [here, os.path.dirname(here), os.path.join(os.path.dirname(here)
 import bmd, detail
 from celms import Skin
 from ozols import MAP, find
+DEVIAS = os.path.join('map', '02-Devias', 'objects'); TWIN = {'Object41': 'Furniture06', 'Object42': 'Furniture03'}
+# where the parts of a chair are on its picture (u, v from and to): post, leg, top of the seat, its edge, rail
+CHAIR = {'Furniture06': ((.55, .64, .2, .9), (.14, .18, .7, .33), (.23, .46, .44, .67), (.60, .68, .12, .66), (.74, .98, .02, .09)),
+         'Object41': ((.55, .64, .17, .99), (.55, .64, .85, .01), (.68, .90, .43, .66), (.33, .40, .15, .69), (.56, .92, .52, .83))}
 # height (0 foot, 1 top), half width, how square (2 round, 9 square)
 LEG = [(0, 2.3, 2), (.03, 2.9, 2), (.07, 2.9, 2), (.10, 2.1, 2), (.30, 2.7, 2), (.52, 3.5, 2), (.60, 3.6, 2), (.63, 2.5, 2), (.66, 3.5, 2), (.69, 3.5, 2), (.71, 2.7, 2), (.74, 3.9, 8), (.77, 4.2, 9), (1, 4.2, 9)]
 POST = [(0, 3.1, 9), (.05, 3.5, 9), (.33, 4.0, 9), (.47, 4.0, 9), (.49, 3.3, 5), (.51, 3.7, 3), (.55, 3.5, 3), (.80, 3.1, 3), (.84, 3.0, 2), (.855, 3.9, 2), (.875, 3.9, 2), (.89, 2.7, 2), (.91, 3.2, 2), (.945, 4.1, 2), (.975, 3.4, 2), (1, .2, 2)]
@@ -25,15 +30,16 @@ def turned(skin, foot, top, shape, us, vs, sides=12, size=1.):
     skin.grid(rows, tex, lambda i, j, p: (p - axis(shape[i][0])) * (1, 1, 0) + (0, 0, .3 if i == len(shape) - 1 else 0))
 
 
-def seat(skin):
+def seat(skin, top_at, edge_at):
+    a, b, c, d = top_at; e, f, g, h = edge_at
     xs = np.array([-21, -19.8, -14, -6, 0, 6, 14, 19.8, 21.]); ys = np.array([-27, -25.6, -18, -8, 2, 12, 22, 27, 28.]); edge = lambda v, lo, hi: np.clip(min(v - lo, hi - v) / 1.3, 0, 1)
     top = [[(x * (1.03 - .05 * (y + 27) / 55), y, 50.6 - 1.5 * (1 - edge(x, -21, 21)) - 1.5 * (1 - edge(y, -27, 28)) - 1.7 * np.exp(-((x / 12) ** 2 + ((y + 2) / 15) ** 2))) for x in xs] for y in ys]
-    skin.grid(top, [[(.23 + .23 * (x + 21) / 42, .44 + .23 * (28 - y) / 55) for x in xs] for y in ys], lambda i, j, p: (0, 0, 1))
+    skin.grid(top, [[(a + (b - a) * (x + 21) / 42, c + (d - c) * (28 - y) / 55) for x in xs] for y in ys], lambda i, j, p: (0, 0, 1))
     ring = [top[0][k] for k in range(9)] + [top[k][8] for k in range(1, 9)] + [top[8][k] for k in range(7, -1, -1)] + [top[k][0] for k in range(7, -1, -1)]; ring = np.array(ring); mid = np.array([0, 0, 45]); along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ring[:, :2], axis=0), axis=1))]); rows, tex = [], []
-    for z, out, u in ((None, 0, .60), (47.2, .8, .625), (44, .6, .65), (41.4, -1.2, .68)):
+    for z, out, u in ((None, 0, e), (47.2, .8, e + (f - e) * .3125), (44, .6, e + (f - e) * .625), (41.4, -1.2, f)):
         r = ring.copy(); r[:, :2] += np.array([detail.unit(np.array([x / 21, y / 27]) ** 5) for x, y in ring[:, :2]]) * out
         if z is not None: r[:, 2] = z
-        rows.append(r); tex.append([(u, .12 + .54 * abs((s / 97.) % 2 - 1)) for s in along])
+        rows.append(r); tex.append([(u, g + (h - g) * abs((s / 97.) % 2 - 1)) for s in along])
     skin.grid(rows, tex, lambda i, j, p: (p - mid) * (1, 1, 0))
 
 
@@ -64,15 +70,15 @@ def stool(skin):
 
 
 def make(content, name):
-    if name != 'Furniture06':
-        m = bmd.load(find(os.path.join(content, MAP), name + '.bmd')); {'Furniture03': table, 'Furniture04': half_table, 'Furniture07': stool}[name](Skin(m.meshes[0], np.array(detail.pose(m)[0]))); return m
-    m = bmd.load(find(os.path.join(content, MAP), 'Furniture06.bmd')); B = np.array(detail.pose(m)[0]); q, back = m.meshes; skin = Skin(q, B)
-    for x in (-16.3, 16.3): turned(skin, (x, 25, 0), (x, 25, 111.5), POST, (.55, .64), (.2, .9)); turned(skin, (x, -20, 0), (x, -20, 42), LEG, (.14, .18), (.7, .33))
-    seat(skin)
+    old = TWIN.get(name, name); folder = os.path.join(content, DEVIAS if name in TWIN else MAP); m = bmd.load(find(os.path.join(folder), name + '.bmd')); B = np.array(detail.pose(m)[0])
+    if old != 'Furniture06': {'Furniture03': table, 'Furniture04': half_table, 'Furniture07': stool}[old](Skin(m.meshes[0], B)); return m
+    q, back = m.meshes; B[1, 3] += 2.744 * (name == 'Object41'); skin = Skin(q, B); post, leg, top, side, rail = CHAIR[name]       # the chair of Devias stands a little further back
+    for x in (-16.3, 16.3): turned(skin, (x, 25, 0), (x, 25, 111.5), POST, post[:2], post[2:]); turned(skin, (x, -20, 0), (x, -20, 42), LEG, leg[:2], leg[2:])
+    seat(skin, top, side)
     xs = np.linspace(-13.5, 13.5, 8); arch = lambda x: 3.4 * (1 - (x / 13.5) ** 2)                     # the rail over the back, and a low one under it
-    for z, high, lift, v in ((95, 6, arch, .02), (57.5, 4, lambda x: 0, .02)):
+    for z, high, lift in ((95, 6, arch), (57.5, 4, lambda x: 0)):
         section = [(21.9, 0), (21.3, .25), (21.3, .8), (22.2, 1), (27.4, 1), (28.2, .8), (28.2, .2), (27.4, 0), (21.9, 0)]
-        rows = [[(x, y, z + lift(x) * (.4 + .6 * h) + high * h) for x in xs] for y, h in section]; tex = [[(.74 + .24 * k / 8, v + .07 * (x + 13) / 26) for x in xs] for k in range(9)]
+        rows = [[(x, y, z + lift(x) * (.4 + .6 * h) + high * h) for x in xs] for y, h in section]; tex = [[(rail[0] + (rail[1] - rail[0]) * k / 8, rail[2] + (rail[3] - rail[2]) * (x + 13) / 26) for x in xs] for k in range(9)]
         mid = lambda x: np.array([x, 24.8, z + lift(x) * .7 + high / 2]); skin.grid(np.transpose(rows, (1, 0, 2)), np.transpose(tex, (1, 0, 2)), lambda i, j, p: p - mid(p[0]))
     card = Skin(back, B)
     for y, way in ((23.4, -1), (26.4, 1)): card.grid([[(-13.5, y, 97), (0, y, 99.5), (13.5, y, 97)], [(-13.5, y, 60), (0, y, 60), (13.5, y, 60)]], [[(0, 0), (.5, 0), (1, 0)], [(0, 1), (.5, 1), (1, 1)]], lambda i, j, p: (0, way, .15))
@@ -80,6 +86,7 @@ def make(content, name):
 
 
 if __name__ == '__main__':
-    content, out = sys.argv[1:3]; folder = os.path.join(out, MAP); os.makedirs(folder, exist_ok=True)
-    for name in sys.argv[3:] or ('Furniture03', 'Furniture04', 'Furniture06', 'Furniture07'):
+    content, out = sys.argv[1:3]
+    for name in sys.argv[3:] or ('Furniture03', 'Furniture04', 'Furniture06', 'Furniture07', 'Object41', 'Object42'):
+        folder = os.path.join(out, DEVIAS if name in TWIN else MAP); os.makedirs(folder, exist_ok=True)
         m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])

@@ -80,12 +80,13 @@ def under(g, row):
         q.f[k] = (f[0], f[1], tuple(t), *f[3:])
 
 
-def shingles(r, g, thick=5.4):
+def shingles(r, g, thick=5.4, table=None, other=None, seam=347):
+    table, other = table or SHINGLES, OTHER if other is None else other
     M, n, S = g['M'], g['n'], g['shape']; u0, v0, u1, v1 = S.bounds; size = np.linalg.norm(M[1])       # units in one height of the picture
     if M[1][2] > 0: print('  upside down'); return 0
     count = 0
     for j in range(int(np.floor(v0)) - 1, int(np.ceil(v1)) + 1):
-        for row, (a, b, seams) in enumerate(SHINGLES):
+        for row, (a, b, seams) in enumerate(table):
             for i in range(int(np.floor(u0)) - 1, int(np.ceil(u1)) + 1):
                 for k, left in enumerate(seams):
                     right = seams[k + 1] if k + 1 < len(seams) else seams[0] + 620
@@ -103,13 +104,13 @@ def shingles(r, g, thick=5.4):
                     def dark(p, q):
                         flat = abs(p[1] - q[1]) < .01
                         return ((p[0], gap), (q[0], gap)) if flat and p[1] > (top + low) / 2 else ((i + left * PX, p[1]), (i + left * PX, q[1]))
-                    o = OTHER.get((row, k)); shift = ((SHINGLES[o[0]][2][o[1]] - left) * PX, (SHINGLES[o[0]][0] - a) * PX) if o else (0, 0)
+                    o = other.get((row, k)); shift = ((table[o[0]][2][o[1]] - left) * PX, (table[o[0]][0] - a) * PX) if o else (0, 0)
                     [r.plate(g, c, h, moved, dark, thick, shift) for c in muri.convex(cell, S)]; count += 1
-    under(g, 347)
+    under(g, seam)
     return count
 
 
-def caps(r, all_, wide=15., long=30., thick=4.):
+def caps(r, all_, wide=15., long=30., thick=4., table=None):
     """Bent shingles over the sloping corners between two sides of the roof."""
     count = 0
     for x, a in enumerate(all_):
@@ -127,7 +128,7 @@ def caps(r, all_, wide=15., long=30., thick=4.):
                 if s @ far < 0: side[k] = -s
             num = int(round(length / long)); step = length / num
             for k in reversed(range(num)):
-                s0 = k * step; s1 = (k + 1) * step + rg.uniform(3, 7); h0, h1 = 1.6, thick * 1.5 + rg.uniform(0, 1.6); row = SHINGLES[rg.integers(1, 5)]; i = rg.integers(0, 5); cu = (row[2][i] + 4) * PX, (row[2][i + 1] - 4) * PX; cv = (row[0] + 5) * PX, (row[1] - 7) * PX; bone = a['bone']; turn = rg.normal(0, 1.2)
+                s0 = k * step; s1 = (k + 1) * step + rg.uniform(3, 7); h0, h1 = 1.6, thick * 1.5 + rg.uniform(0, 1.6); row = (table or SHINGLES)[rg.integers(1, 5)]; i = rg.integers(0, len(row[2]) - 1); cu = (row[2][i] + 4) * PX, (row[2][i + 1] - 4) * PX; cv = (row[0] + 5) * PX, (row[1] - 7) * PX; bone = a['bone']; turn = rg.normal(0, 1.2)
                 P = lambda s, h: up + line * s + mid * (h * 1.25)
                 for z, (g, d) in enumerate(zip((a, b), side)):
                     w = wide * rg.uniform(.9, 1.1) + (turn if z else -turn); e = lambda s, h: up + line * s + d * w + g['n'] * h * .85

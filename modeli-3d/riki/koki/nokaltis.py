@@ -1,4 +1,5 @@
-"""nokaltis.py <Content> <out Content>: the dead trees of Lorencia (Tree03, Tree04, Tree05) and of Noria (Object25, Object29, Object30).
+"""nokaltis.py <Content> <out Content>: the dead trees of Lorencia (Tree03, Tree04, Tree05) and of Noria (Object25, Object29, Object30)
+and Devias (Object75).
 
 The trunk and the boughs keep the line of the old model, but they are round and knotty, not five-sided,
 and every bare bough now ends in fine twigs.  Places, sizes and the game's own bark stay.
@@ -11,7 +12,7 @@ import bmd, detail
 from celms import Skin
 from ozols import MAP, find
 unit = detail.unit
-place = lambda name: os.path.join('map', '03-Noria', 'objects') if name.startswith('Object') else MAP
+place = lambda name: os.path.join('map', '02-Devias' if name == 'Object75' else '03-Noria', 'objects') if name.startswith('Object') else MAP
 
 
 def rounded(P, T, F, bark, light=None):
@@ -100,6 +101,6 @@ def wood(q, B, name, boughs=14):
 
 if __name__ == '__main__':
     content, out = sys.argv[1:3]
-    for name in sys.argv[3:] or ('Tree03', 'Tree04', 'Tree05', 'Object25', 'Object29', 'Object30'):
+    for name in sys.argv[3:] or ('Tree03', 'Tree04', 'Tree05', 'Object25', 'Object29', 'Object30', 'Object75'):
         folder = os.path.join(out, place(name)); os.makedirs(folder, exist_ok=True)
         m, tips, twigs = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes], 'ends', tips, 'twigs', twigs)
