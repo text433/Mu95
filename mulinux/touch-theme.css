@@ -1,0 +1,56 @@
+/* The touch HUD uses the existing button texture and the V3 icon palette. */
+body.touch {
+  --iron: linear-gradient(#302e2a, #171617 65%, #0c0b0c);
+  --rim: #917343;
+  --ivory: #f0dfb8;
+  --amber: #ebbf69;
+}
+body.touch.ingame.points #tbar [data-key="KeyC"] { display: none; }
+body.touch.ingame.baropen:not(.menu):not(.points) #tbar { right: 22vh; }
+#bagbtn img { height: 5.4vh; width: 5.4vh; }
+#herobtn img { height: 6.7vh; width: 6.7vh; }
+body.touch #ptabs button, body.touch .pbtn:not(.go):not(.on):not(.shut),
+body.touch #textbar button:not(.on) {
+  color: var(--ivory); border-color: var(--rim); background: var(--iron);
+  border-radius: calc(3 * var(--u)); box-shadow: inset 0 0 0 1px #080708, 0 1px 3px #0009;
+}
+body.touch #ptabs button.on {
+  color: #ffe5a7; border-color: var(--amber); background: linear-gradient(#5b4221,#291c10);
+  box-shadow: inset 3px 0 var(--amber), inset 0 0 8px #120900;
+}
+#ptabs button img { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+body.touch #social button {
+  display: flex; align-items: center; justify-content: flex-start;
+  padding-inline: 3vh; color: var(--ivory); text-shadow: 0 1px 2px #000;
+}
+#social button[data-tap]::before, #pclose::before, #pcard .shut::before {
+  content: ""; display: block; width: 5.1vh; height: 5.1vh; margin-right: 1.2vh;
+  background: center / contain no-repeat;
+}
+#social button[data-tap="KeyP"]::before { background-image: url(touch/ui-team.png); }
+#social button[data-tap="KeyG"]::before { background-image: url(touch/ui-guild.png); }
+body.touch #pclose, body.touch #pcard .shut { font-size: 0; padding: 0; }
+#pclose::before, #pcard .shut::before { margin: 0; background-image: url(touch/ui-close.png); }
+body.touch #social, body.touch #skillpick, body.touch #talk, body.touch #pcard {
+  border-color: var(--rim); background-color: rgba(13,12,13,.96);
+  color: var(--ivory); box-shadow: inset 0 0 0 2px #070608, 0 3px 10px #0009;
+}
+body.touch #notes div { border-radius: 2px; color: var(--ivory); box-shadow: 0 1px 3px #0007; }
+#notes div.exp { border-color: #efc668; }
+#notes div.item { border-color: #679fe6; }
+#notes div.warn { border-color: #d76638; }
+#notes div.info { border-color: #b6ad98; }
+body.touch #lootlist button:not(.chosen):not(.talk) { background-color: #100e0de0; color: var(--ivory); }
+body.touch #lootlist button.talk { border: 1px solid var(--rim); }
+body.touch #skillpick .grid button.current { border-color: var(--amber); }
+body.touch #tbar button:active, body.touch #padtoggle:active, body.touch #social button:active,
+body.touch #ptabs button:active, body.touch .pbtn:active { filter: brightness(1.25); }
+#menu .panel { background: linear-gradient(160deg,#201e1c,#0f0d0c 55%); border-color:#90703f; box-shadow: inset 0 0 0 3px #090808,0 6px 22px #000b; }
+#menu h1 { color: #f1d399; text-shadow: 0 2px 3px #000; }
+#menu h2, #menu .sub, #menu .note { color: #d9c196; }
+#menu select, #menu input[type=text] { border-color:#79623f; color:#f1ddba; background-color:#121112; }
+#menu #play:not(:disabled) { background:linear-gradient(#e7c883,#af8140); color:#1b1006; border-color:#f6d590; }
+body.touch #pzen::before {
+  background: url(touch/mu-zen.png) center / contain no-repeat;
+  border-radius: 0; box-shadow: none;
+}

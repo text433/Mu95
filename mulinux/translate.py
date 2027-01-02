@@ -105,6 +105,12 @@ def main():
         return 1
     for old, new in TEXTS:
         page = page.replace(old, new)
+    # Reuse the same artwork for the permanent shortcuts and the menu.
+    from pathlib import Path
+    for icon in ('inventory', 'character'):
+        page = page.replace(f'touch/mu-{icon}.png', f'touch/menu-{icon}.png')
+    theme = Path(__file__).with_name('touch-theme.css').read_text(encoding='utf-8')
+    page = page.replace('</style>', '\n' + theme + '\n</style>', 1)
     with open(path, 'w', encoding='utf-8', newline='') as f:
         f.write(page)
     print('%d texts replaced' % len(TEXTS))
