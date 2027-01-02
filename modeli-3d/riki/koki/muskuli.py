@@ -22,10 +22,10 @@ def relief(im, fine, broad, gain):
     return np.tanh((wide(fine) - wide(broad)) / gain)
 
 
-def swell(q, B, H, deep, limit, times, soft=(), sharp=.35):
-    """Cuts the edges longer than limit (on one bone, or between the bones of `soft`) and moves the points along their normals by deep * H."""
+def swell(q, B, H, deep, limit, times, soft=(), sharp=.35, flat=None, tile=False):
+    """Cuts the edges longer than limit (on one bone, or between the bones of `soft`) and moves the points along their normals by deep * H; flat: an edge where H is smaller stays whole; tile: the picture repeats."""
     h, w = H.shape
-    def at(t): x, y = np.clip(t[0] * w - .5, 0, w - 1.001), np.clip(t[1] * h - .5, 0, h - 1.001); a, b = int(x), int(y); f, g = x - a, y - b; return (H[b, a] * (1 - f) + H[b, a + 1] * f) * (1 - g) + (H[b + 1, a] * (1 - f) + H[b + 1, a + 1] * f) * g
+    def at(t): t = t % 1 if tile else t; x, y = np.clip(t[0] * w - .5, 0, w - 1.001), np.clip(t[1] * h - .5, 0, h - 1.001); a, b = int(x), int(y); f, g = x - a, y - b; return (H[b, a] * (1 - f) + H[b, a + 1] * f) * (1 - g) + (H[b + 1, a] * (1 - f) + H[b + 1, a + 1] * f) * g
     P, bone, known, faces = [], [], {}, []
     def weld(p, b):
         k = (b, *np.round(p, 1))
@@ -36,15 +36,15 @@ def swell(q, B, H, deep, limit, times, soft=(), sharp=.35):
         if np.linalg.norm(n) > 1e-4: faces.append((v, [np.array(q.t[i][:2], float) for i in f[2][:3]], 1 if n @ way > 0 else -1))
     for _ in range(times):
         half, new = {}, []
-        def mid(a, b):
+        def mid(a, b, s, t):
             k = (min(a, b), max(a, b))
             if k not in half:
                 same = bone[a] == bone[b] or bone[a] in soft and bone[b] in soft
-                half[k] = len(P) if same and np.linalg.norm(P[a] - P[b]) > limit else None
+                half[k] = len(P) if same and np.linalg.norm(P[a] - P[b]) > limit and (flat is None or max(abs(at(s * (1 - f) + t * f)) for f in (0, .25, .5, .75, 1)) > flat) else None
                 if half[k] is not None: P.append((P[a] + P[b]) / 2); bone.append(bone[k[0]])
             return half[k]
         for v, t, s in faces:
-            m = [mid(v[i], v[(i + 1) % 3]) for i in range(3)]; e = [(t[i] + t[(i + 1) % 3]) / 2 for i in range(3)]; V, E = list(zip(v, t)), list(zip(m, e)); put = lambda *c: new.append(([x[0] for x in c], [x[1] for x in c], s)); k = sum(x is not None for x in m)
+            m = [mid(v[i], v[(i + 1) % 3], t[i], t[(i + 1) % 3]) for i in range(3)]; e = [(t[i] + t[(i + 1) % 3]) / 2 for i in range(3)]; V, E = list(zip(v, t)), list(zip(m, e)); put = lambda *c: new.append(([x[0] for x in c], [x[1] for x in c], s)); k = sum(x is not None for x in m)
             if k == 0: put(*V)
             elif k == 3: put(V[0], E[0], E[2]); put(E[0], V[1], E[1]); put(E[2], E[1], V[2]); put(*E)
             elif k == 1: i = [x is not None for x in m].index(True); put(V[i], E[i], V[i - 1]); put(E[i], V[(i + 1) % 3], V[i - 1])

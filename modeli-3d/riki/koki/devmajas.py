@@ -68,8 +68,8 @@ def soften(g, B):
     g['soft'] = own
 
 
-def prism(r, g, cell, h, less, dome=0., flat=.9):
-    """A raised piece over a part of the picture; its edge is worn off by `less`, but not where the wall ends."""
+def prism(r, g, cell, h, less, dome=0., flat=.9, plain=False):
+    """A raised piece over a part of the picture; its edge is worn off by `less`, but not where the wall ends; plain: as few triangles on top as it can have."""
     S = g['shape']; M, n = g['M'], g['n']; size = np.array([np.linalg.norm(M[0]), np.linalg.norm(M[1])]); cell = cell.intersection(S); done = 0; rim = unary_union([a.exterior for a in getattr(S, 'geoms', [S])])
     for c in getattr(cell, 'geoms', [cell]):
         if c.geom_type != 'Polygon' or c.area * size[0] * size[1] < 12: continue
@@ -80,7 +80,9 @@ def prism(r, g, cell, h, less, dome=0., flat=.9):
             A = np.array([way[k - 1], way[k]]); d = np.array([0 if on[k - 1] else less, 0 if on[k] else less]); m = np.linalg.solve(A, d) if abs(np.linalg.det(A)) > .25 else way[k] * d.max(); i.append((w[k] + m * min(1, 2.2 * less / max(np.linalg.norm(m), 1e-6))) / size)
         i = np.array(i); own = g.get('soft', lambda t: n); at = lambda t, z: np.array([*t, 1]) @ M + own(t) * (z / max(own(t) @ n, .6)); mid = i.mean(0); wide = lambda t: unit((t - mid) @ M[:2]); q = r.q; cap = [r.point(g['bone'], at(t, h), own(t) + wide(t) * (.3 if dome else 0), t) for t in i]; top = r.point(g['bone'], at(mid, h + dome), n, mid)
         add = lambda *k: q.f.append((*zip(*(k if np.cross(P(k[1]) - P(k[0]), P(k[2]) - P(k[0])) @ n > 0 else k[::-1])), b'')); R, O = r.B[g['bone']][:3, :3], r.B[g['bone']][:3, 3]; P = lambda k: R @ q.v[k[0]][2:5] + O
-        if dome or c.area > .995 * c.convex_hull.area:
+        if plain and not dome and c.area > .995 * c.convex_hull.area:
+            for k in range(1, len(o) - 1): add(cap[0], cap[k], cap[k + 1])
+        elif dome or c.area > .995 * c.convex_hull.area:
             for k in range(len(o)): l = (k + 1) % len(o); add(cap[k], cap[l], top)
         else:                                                # a board with a piece cut out of it for the window
             know = {tuple(t): k for t, k in zip(o, cap)}
