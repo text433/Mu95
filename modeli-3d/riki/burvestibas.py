@@ -193,8 +193,64 @@ def jointspirit01(c):
     rng = np.random.default_rng(103); B = np.stack([up(c[..., i], 1024, 128, soft=.5) for i in range(3)], -1); w = streaks(1024, 128, rng, 0, 8, 200, .9, 2.5); return same(B * np.exp(.55 * (1 - np.sqrt(w * w + .02) / .95))[..., None], c)
 
 
-TABLE = {f.__name__.lower(): f for f in (fire01, fire02, fire03, fire04, flame01, smoke01, lightning, jointthunder01, jointspirit01, poundingball, motion_blur, motion_blur_r, motion_blur_r2, spark, thunder01, typhoon)}
-PLACE = {'typhoon': 'effect/model/Storm01'}        # the others are in effect/sprite
+def rays(h, w, cy, cx, arms, core, halo=.10):
+    """A sparkle drawn by formula: each arm (angle, length, width, light) is a needle that grows thin and fades towards its tip."""
+    y, x = np.mgrid[0:h, 0:w] + .5; y -= cy; x -= cx; r = np.hypot(x, y); T = halo * np.exp(-r / (core * 3.2)) * np.clip(1 - r / (min(h, w) * .48), 0, 1) ** 1.5 + np.exp(-(r / core) ** 2)
+    for t, far, wide, l in arms:
+        c, q = np.cos(t), np.sin(t); u = x * c + y * q; v = np.abs(y * c - x * q); k = np.clip(1 - u / far, 0, 1) * (u > -core); T = T + l * k ** 1.15 * np.exp(-(v / (wide * (.16 + .84 * k ** 1.6))) ** 1.5)
+    return T
+
+
+def edge(n, k=10):
+    """Black at the border, so that no square shows in the game."""
+    i = np.clip((np.minimum(np.arange(n), np.arange(n)[::-1])) / k, 0, 1); return np.minimum(i[:, None], i[None])
+
+
+def shiny01(c):
+    """The white sparkle of every jewel, joint and aura: four long needles, four short ones between them."""
+    n = 256; rg = np.random.default_rng(61); P = np.pi / 2; arms = [(i * P, n * .5, 9.5, 1.15) for i in range(4)] + [(i * P + P / 2, n * .20, 4.5, .55) for i in range(4)] + [(a, n * rg.uniform(.12, .26), 1.3, .30) for a in rg.uniform(0, 2 * np.pi, 22)]
+    return same(np.clip(rays(n, n, n * .5, n * .5, arms, 15, .30), 0, 1.3)[..., None] * np.ones(3), c) * edge(n)[..., None]
+
+
+def shiny03(c):
+    """The violet one: a bright pillar across a long blue beam with threads."""
+    h, w = 64, 512; base = np.stack([up(c[..., i], w, h, .8) for i in range(3)], -1); rg = np.random.default_rng(62); g = nd.gaussian_filter(rg.standard_normal((h, w)), (.7, 60)); g /= g.std(); x = np.abs(np.arange(w) + .5 - w / 2) / (w / 2); y = np.abs(np.arange(h) + .5 - h / 2) / (h / 2)
+    beam = np.exp(-(y[:, None] / (.07 + .26 * np.exp(-x[None] * 6))) ** 2) * np.clip(1 - x[None], 0, 1) ** .7
+    pillar = np.exp(-(x[None] / .022) ** 2) * np.clip(1 - y[:, None], 0, 1) ** .6; return same(np.clip(base * (.55 * np.exp(.42 * g))[..., None] + beam[..., None] * np.array([.30, .12, .95]) * .6 + pillar[..., None] * np.array([.80, .55, 1.]), 0, 1), c)
+
+
+def nskill(c):
+    """Three waves: a sharp front edge, threads of light that trail behind it."""
+    n = 256; base = np.stack([up(c[..., i], n, None, .5) for i in range(3)], -1); L = light(base); rg = np.random.default_rng(63); y, x = np.mgrid[0:n, 0:n] + .5; bow = x + 88 * np.abs((y - n / 2) / (n / 2)) ** 1.75; g = nd.gaussian_filter1d(rg.standard_normal(1200), 1.5); g /= g.std(); f = nd.gaussian_filter1d(rg.standard_normal(1200), .8); f /= f.std()
+    t = np.interp(bow, np.arange(1200) * .5, g); v = np.interp((y - n / 2) * (1 + .004 * x) + n, np.arange(1200) * .5, f); front = np.clip(L - np.roll(L, -4, 1), 0, 1); front = nd.gaussian_filter(front, .8) / (front.max() + 1e-6)
+    return same(np.clip(base * np.exp(.34 * t + .10 * v)[..., None] * 1.05 + front[..., None] * np.array([.55, .85, 1.]) * .75, 0, 1), c)
+
+
+def ring(n, r, wide, seed, turns=3, threads=26, far=2.6):
+    """A ring of light: a sharp line and threads that wind around it; r and wide are parts of the picture."""
+    rg = np.random.default_rng(seed); a = np.linspace(0, 2 * np.pi, 361); L = []
+    for i in range(threads):
+        q = sum(rg.normal(0, 1) / k * np.sin(k * a + rg.uniform(0, 7)) for k in range(1, 6)) * wide * n * rg.uniform(.3, far) * .5; R = r * n + q; s0 = rg.integers(0, 360); k = rg.integers(60, 240); m = np.arange(s0, s0 + k) % 360; fade = np.sin(np.linspace(0, np.pi, k))
+        P = np.stack([n / 2 + R[m] * np.sin(a[m]), n / 2 + R[m] * np.cos(a[m])], 1)
+        for b0 in range(0, k - 6, 6): L.append((P[b0:b0 + 7], .8, .55 * fade[b0] * rg.uniform(.5, 1)))
+    y, x = np.mgrid[0:n, 0:n] + .5; d = np.hypot(x - n / 2, y - n / 2) - r * n
+    return np.maximum(trace((n, n), L), np.exp(-(d / (wide * n * .28)) ** 2)) + .22 * np.exp(-np.abs(d) / (wide * n * 2.2))
+
+
+def curer(c):
+    """The green ring of healing and of the elf's gifts."""
+    n = 256; T = ring(n, .366, .020, 71, threads=70, far=3.2) * edge(n, 16); return same(T[..., None] * np.array([.05, .72, .22]) * 1.1 + np.clip(T - .8, 0, 1)[..., None] * np.array([.5, .5, .5]), c)
+
+
+def sou01(c):
+    """The circle under a hero who appears: two rings, threads that wind between them, the old wisps of light."""
+    n = 256; base = np.stack([up(c[..., i], n, None, .6) for i in range(3)], -1); y, x = np.mgrid[0:n, 0:n] + .5; d = np.hypot(x - n / 2, y - n / 2) / n; inside = np.clip((d - .222) / .01, 0, 1) * np.clip((.424 - d) / .01, 0, 1)
+    T = ring(n, .433, .020, 72, threads=50) + ring(n, .213, .016, 73, threads=26) + .8 * inside * ring(n, .325, .030, 75, threads=90, far=4.5) * (1 - np.exp(-((d - .325) / .012) ** 2)); T = T * edge(n, 8); g = nd.gaussian_filter(np.random.default_rng(76).standard_normal((n, n)), (9, .8)); g /= g.std()
+    return same(np.clip(T[..., None] * np.array([.0, .78, .95]) + np.clip(T - .85, 0, 1)[..., None] * .8 + base * (inside * np.exp(.5 * g))[..., None] * 1.1, 0, 1), c)
+
+
+TABLE = {f.__name__.lower(): f for f in (fire01, fire02, fire03, fire04, flame01, smoke01, lightning, jointthunder01, jointspirit01, poundingball, motion_blur, motion_blur_r, motion_blur_r2, spark, thunder01, typhoon, shiny01, shiny03, nskill, curer, sou01)}
+PLACE = {'typhoon': 'effect/model/Storm01', 'curer': 'effect/model/Protect01', 'sou01': 'effect/model/Magiccircle01'}        # the others are in effect/sprite
 if __name__ == '__main__':
     content, out = sys.argv[1:3]
     for k in map(str.lower, sys.argv[3:] or TABLE):

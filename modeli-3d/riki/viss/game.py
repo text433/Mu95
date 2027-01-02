@@ -14,7 +14,7 @@ from mufiles import read, write
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import bmd
 MOST = 256
-FIRES = {'fire01', 'fire02', 'fire04', 'flame01', 'lightning', 'jointthunder01', 'jointspirit01', 'thunder01', 'spark', 'typhoon'}        # effect/sprite and Storm01, riki/burvestibas.py
+FIRES = {'fire01', 'fire02', 'fire04', 'flame01', 'lightning', 'jointthunder01', 'jointspirit01', 'thunder01', 'spark', 'typhoon', 'shiny03'}        # effect/sprite and Storm01, riki/burvestibas.py
 
 
 def work(job):
