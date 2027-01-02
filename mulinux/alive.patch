@@ -1,5 +1,5 @@
 diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
-index f519e2d..18fe880 100644
+index f519e2d..22ef997 100644
 --- a/client/CMakeLists.txt
 +++ b/client/CMakeLists.txt
 @@ -72,6 +72,7 @@ set(MU_SOURCES
@@ -18,7 +18,15 @@ index f519e2d..18fe880 100644
      src/game/item/Item_LegacyHelpers.cpp
      src/ui/UI_DialogInterface.cpp
      src/game/item/Item_Durability.cpp
-@@ -406,6 +408,7 @@ set(MU_SOURCES
+@@ -384,6 +386,7 @@ set(MU_SOURCES
+     src/render/text/TextAtlas.cpp
+     src/render/text/UniBreak.c
+     src/render/text/Utf8Proc.c
++    src/render/Texture/Grain.cpp
+     src/render/Texture/Texture.cpp
+     src/render/Trail_Render.cpp
+     src/render/Weather.cpp
+@@ -406,6 +409,7 @@ set(MU_SOURCES
      src/render/Camera3D.cpp
      src/ui/OptionsMenu.cpp
      src/ui/MoveList.cpp
@@ -26,6 +34,14 @@ index f519e2d..18fe880 100644
      src/ui/Chat_InputTick.cpp
      src/ui/Chat_Send.cpp
      src/ui/UI_SkillHotkeys.cpp
+@@ -620,6 +624,7 @@ set(MU_HEADERS
+     src/net/NetText.h
+     src/render/text/TextShaper.h
+     src/render/text/TextAtlas.h
++    src/render/Texture/Grain.h
+     src/render/Texture/Texture.h
+     src/scenes/Scene.h
+     src/scenes/v097/Scene_CharSelect.h
 diff --git a/client/src/app/core/Runtime_Medium.cpp b/client/src/app/core/Runtime_Medium.cpp
 index c7c91b9..99d2573 100644
 --- a/client/src/app/core/Runtime_Medium.cpp
@@ -751,7 +767,7 @@ index b1d01bf..0a4cf31 100644
      float wind[2] = {};
      float wet = 0.0f;                             // 0 dry .. 1 puddles
 diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
-index bbeda6c..ddbd69d 100644
+index bbeda6c..bcf3511 100644
 --- a/client/src/render/Gfx.cpp
 +++ b/client/src/render/Gfx.cpp
 @@ -75,13 +75,26 @@ void ResetState() {
@@ -790,7 +806,15 @@ index bbeda6c..ddbd69d 100644
      };
      GfxDevice::Weather(params);
  }
-@@ -511,6 +524,20 @@ void SetSnowCover(int percent) {
+@@ -505,12 +518,28 @@ void SetShadowCasting(bool enabled) {
+     BufferedDraw::Flush();
+     GfxDevice::ShadowCasting(enabled);
+ }
++void SetTextureGrain(Texture texture, int kind) { GfxDevice::TextureGrain(texture, kind); }
++void SetGrained(bool enabled) { GfxDevice::Grained(enabled); }
+ void SetSnowCover(int percent) {
+     static int current = 0;
+     if (percent == current) return;
      BufferedDraw::Flush();
      GfxDevice::SnowCover(current = percent);
  }
@@ -812,7 +836,7 @@ index bbeda6c..ddbd69d 100644
      static bool current = false;
      if (roof == current) return;
 diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
-index 33b5c20..f63243b 100644
+index 33b5c20..e5d00d2 100644
 --- a/client/src/render/Gfx.h
 +++ b/client/src/render/Gfx.h
 @@ -35,6 +35,7 @@ void Disable(Cap cap);
@@ -823,10 +847,13 @@ index 33b5c20..f63243b 100644
  void DepthFunc(Compare function);
  void DepthMask(bool write);
  void AlphaFunc(Compare function, float reference);
-@@ -124,6 +125,17 @@ void EndShadowScene();
+@@ -124,6 +125,20 @@ void EndShadowScene();
  void SetShadowCasting(bool enabled);
  // Snow on what is drawn from here on (render/Winter.h): 0 none, 100 where it faces up, 200 all over.
  void SetSnowCover(int percent);
++// The material of a picture (Grain::Kind, render/Texture/Grain.h), and whether its grain is shown.
++void SetTextureGrain(Texture texture, int kind);
++void SetGrained(bool enabled);
 +// How the wind moves what is drawn from here on (render/Breeze.h).
 +enum class Sway { None, Tree, Bush, Cloth, Grass };
 +void SetSway(Sway kind);
@@ -841,7 +868,7 @@ index 33b5c20..f63243b 100644
  // What is drawn from here on lies under a roof: no rain wets it.
  void SetSheltered(bool roof);
  // Marca los objetos del mapa: donde el agua se redibuja (Noria, Devias) los
-@@ -229,7 +241,6 @@ struct WeatherLook {
+@@ -229,7 +244,6 @@ struct WeatherLook {
      int falling = 0;                              // 1 rain, 2 snow, 3 sand
      int drops = 0;
      float time = 0.0f, wind[2] = {};
@@ -879,7 +906,7 @@ index cb3307e..beec433 100644
          // La base es la del registro: IDA `RenderParty` (0x4EF160 L435) usa
          // `v4 = 36 * row + Party`:
 diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
-index 74b340f..f9be5af 100644
+index 74b340f..68b079f 100644
 --- a/client/src/render/Render_Frame.cpp
 +++ b/client/src/render/Render_Frame.cpp
 @@ -207,6 +207,7 @@
@@ -890,7 +917,15 @@ index 74b340f..f9be5af 100644
  #include "render/XmasLights.h"
  #include "render/DayWeather.h"
  #include "render/ShadowLight.h"
-@@ -664,10 +665,10 @@ void Render_Scene3D(void)
+@@ -634,6 +635,7 @@ void Render_Scene3D(void)
+     ShadowLight::SetDirection(weather.toSun);
+     // DESVIACION: sombras proyectadas (opción). Lo que se dibuja hasta
+     // EndShadowScene proyecta y recibe sombra; centradas en el héroe.
++    Gfx::SetGrained(gUserSettings.ModelReliefScale() > 0.0f);
+     Gfx::BeginShadowScene(camPos);
+     {
+         Gfx::SceneLight light;
+@@ -664,10 +666,10 @@ void Render_Scene3D(void)
          look.time = effectTime;
          std::memcpy(look.wind, weather.wind, sizeof(look.wind));
          look.shafts = gUserSettings.GetEconomy() >= 2 ? 0.0f : weather.shafts;
@@ -903,7 +938,7 @@ index 74b340f..f9be5af 100644
      }
  
      // ── 6. 3D render passes ──────────────────────────────────────────────────
-@@ -721,11 +722,13 @@ void Render_Scene3D(void)
+@@ -721,11 +723,13 @@ void Render_Scene3D(void)
      // (peces, mariposas).
      RenderFishs(0, 0, 0, 0);                    // RenderFishs
      RenderBugs();                              // RenderBugs
@@ -917,7 +952,7 @@ index 74b340f..f9be5af 100644
      CheckSprites();                              // CheckSprites — faltaba (mark sprites antes de BeginSprite)
      // DESVIACION: niebla por profundidad (opción). Atlans bajo el agua; el resto,
      // una bruma suave hacia el color de fondo (el de la niebla del server, si hay).
-@@ -777,8 +780,10 @@ void Render_Scene3D(void)
+@@ -777,8 +781,10 @@ void Render_Scene3D(void)
          SkillEffects_RenderAll();
      }
      XmasLights::Render(worldId);
@@ -1039,6 +1074,557 @@ index 5aca557..6600704 100644
                  float (*L)[3] = TER_LIGHT;
                  // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
                  const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+diff --git a/client/src/render/Texture/Grain.cpp b/client/src/render/Texture/Grain.cpp
+new file mode 100644
+index 0000000..be220ea
+--- /dev/null
++++ b/client/src/render/Texture/Grain.cpp
+@@ -0,0 +1,165 @@
++#include "render/Texture/Grain.h"
++#include <algorithm>
++#include <cmath>
++#include <string>
++
++namespace Grain {
++namespace {
++struct Entry { const char* name; uint8_t kind; };
++constexpr Entry Table[] = {
++#include "render/Texture/Grain.inc"
++};
++
++constexpr int N = Size, Count = N * N;
++using Layer = std::vector<float>;
++
++float Hash(uint32_t x, uint32_t y, uint32_t seed) {
++    uint32_t n = x * 374761393u + y * 668265263u + seed * 1274126177u;
++    n = (n ^ (n >> 13)) * 1103515245u;
++    n = (n ^ (n >> 15)) * 2246822519u;
++    return float((n ^ (n >> 16)) & 0xFFFF) / 65535.0f;
++}
++float Step(float from, float to, float x) {
++    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
++    return t * t * (3.0f - 2.0f * t);
++}
++int Wrap(int i, int n) { i %= n; return i < 0 ? i + n : i; }
++
++// Soft noise with fx times fy bumps over the whole picture.
++struct Noise {
++    int fx, fy;
++    std::vector<float> at;
++    Noise(int fx, int fy, uint32_t seed) : fx(fx), fy(fy), at(size_t(fx) * fy) {
++        for (int j = 0; j < fy; ++j)
++            for (int i = 0; i < fx; ++i) at[size_t(j) * fx + i] = Hash(uint32_t(i), uint32_t(j), seed);
++    }
++    float operator()(float x, float y) const {
++        const float u = x * fx / N, v = y * fy / N, fu = std::floor(u), fv = std::floor(v);
++        float a = u - fu, b = v - fv;
++        a *= a * (3.0f - 2.0f * a); b *= b * (3.0f - 2.0f * b);
++        const int i0 = Wrap(int(fu), fx), j0 = Wrap(int(fv), fy), i1 = i0 + 1 == fx ? 0 : i0 + 1, j1 = j0 + 1 == fy ? 0 : j0 + 1;
++        const float* p = at.data() + size_t(j0) * fx; const float* q = at.data() + size_t(j1) * fx;
++        return (p[i0] * (1.0f - a) + p[i1] * a) * (1.0f - b) + (q[i0] * (1.0f - a) + q[i1] * a) * b;
++    }
++};
++
++// Round pits of uneven size, one in some of the f times f cells.
++void Pits(Layer& out, int f, uint32_t seed, float small, float large, float share, float depth) {
++    const float cell = float(N) / f;
++    for (int j = 0; j < f; ++j)
++        for (int i = 0; i < f; ++i) {
++            const auto h = [&](uint32_t k) { return Hash(uint32_t(i), uint32_t(j), seed + k); };
++            if (h(3) >= share) continue;
++            const float cx = (i + 0.2f + 0.6f * h(0)) * cell, cy = (j + 0.2f + 0.6f * h(1)) * cell, r = (small + (large - small) * h(2)) * cell;
++            for (int y = int(std::floor(cy - r)); y <= int(std::ceil(cy + r)); ++y)
++                for (int x = int(std::floor(cx - r)); x <= int(std::ceil(cx + r)); ++x) {
++                    float& o = out[size_t(Wrap(y, N)) * N + Wrap(x, N)];
++                    o = std::max(o, depth * (1.0f - Step(r * 0.55f, r, std::hypot(x - cx, y - cy))));
++                }
++        }
++}
++
++// How steep the height h is here, seen with light from above left; reach: how wide to look.
++float Lit(const Layer& h, int x, int y, int reach) {
++    const int x0 = Wrap(x - reach, N), x1 = Wrap(x + reach, N), y0 = Wrap(y - reach, N), y1 = Wrap(y + reach, N);
++    return h[size_t(y1) * N + x1] - h[size_t(y0) * N + x0];
++}
++
++// Turns a layer into bytes round 128; strength: how far they stray.
++void Store(const Layer& from, float strength, int channel, std::vector<uint8_t>& out) {
++    double sum = 0.0, squares = 0.0;
++    for (const float v : from) { sum += v; squares += double(v) * v; }
++    const double mean = sum / Count, spread = std::sqrt(std::max(squares / Count - mean * mean, 1e-12));
++    for (int i = 0; i < Count; ++i)
++        out[size_t(i) * 4 + channel] = uint8_t(std::clamp((0.5 + (from[i] - mean) / spread * strength) * 255.0 + 0.5, 0.0, 255.0));
++}
++
++template <class Value> Layer Make(Value value) {
++    Layer out(Count);
++    for (int y = 0; y < N; ++y)
++        for (int x = 0; x < N; ++x) out[size_t(y) * N + x] = value(x, y);
++    return out;
++}
++
++void MakeStone(std::vector<uint8_t>& out) {
++    const Noise bendX(20, 20, 11), bendY(20, 20, 12), patches(10, 10, 13), n1(24, 24, 1), n2(56, 56, 2), n3(128, 128, 3), n4(256, 256, 4), chips(18, 18, 5);
++    const Noise w1(16, 16, 47), w2(64, 64, 48), w3(16, 16, 49), w4(64, 64, 50), line(7, 7, 40), where(7, 7, 41);
++    Layer pit(Count, 0.0f), crack(Count), base(Count);
++    Pits(pit, 14, 20, 0.10f, 0.34f, 0.55f, 1.0f); Pits(pit, 34, 30, 0.08f, 0.40f, 0.4f, 0.8f); Pits(pit, 80, 35, 0.10f, 0.45f, 0.3f, 0.6f);
++    Layer height = Make([&](int xi, int yi) {
++        const float x = float(xi), y = float(yi), bx = x + (bendX(x, y) - 0.5f) * 30.0f, by = y + (bendY(x, y) - 0.5f) * 30.0f;
++        const float rough = Step(0.3f, 0.7f, patches(x, y));
++        const float n = 0.7f * n1(bx, by) + 0.6f * n2(bx, by) + (0.25f + 0.55f * rough) * n3(x, y) + (0.2f + 0.35f * rough) * n4(x, y);
++        const float chip = 1.0f - std::fabs(2.0f * chips(bx, by) - 1.0f);
++        const float cx = x + (w1(x, y) - 0.5f) * 46.0f + (w2(x, y) - 0.5f) * 9.0f, cy = y + (w3(x, y) - 0.5f) * 46.0f + (w4(x, y) - 0.5f) * 9.0f;
++        const size_t i = size_t(yi) * N + xi;
++        base[i] = n;
++        crack[i] = (1.0f - Step(0.0f, 0.03f, std::fabs(line(cx, cy) - 0.5f))) * Step(0.42f, 0.62f, where(x, y));
++        return n + 0.5f * chip * chip * chip - 0.8f * pit[i] - 0.9f * crack[i];
++    });
++    Store(Make([&](int x, int y) {
++        const size_t i = size_t(y) * N + x;
++        return 0.8f * Lit(height, x, y, 1) + 0.7f * Lit(height, x, y, 2) - 0.45f * pit[i] - 0.7f * crack[i] + 0.9f * base[i];
++    }), 0.17f, 0, out);
++}
++
++void MakeWood(std::vector<uint8_t>& out) {
++    const Noise bend(5, 3, 60), bend2(14, 5, 61), f1(48, 3, 50), f2(112, 5, 51), f3(256, 9, 52), split(40, 3, 53), where(24, 6, 54), dust(256, 64, 55);
++    Layer fibre(Count), line(Count);
++    Layer height = Make([&](int xi, int yi) {
++        const float x = float(xi), y = float(yi), b = x + (bend(x, y) - 0.5f) * 12.0f + (bend2(x, y) - 0.5f) * 5.0f;
++        const size_t i = size_t(yi) * N + xi;
++        fibre[i] = 0.5f * f1(b, y) + 0.6f * f2(b, y) + 0.6f * f3(b, y);
++        line[i] = (1.0f - Step(0.0f, 0.07f, std::fabs(split(b, y) - 0.5f))) * Step(0.35f, 0.65f, where(x, y));
++        return fibre[i] - 0.55f * line[i];
++    });
++    Store(Make([&](int x, int y) {
++        const size_t row = size_t(y) * N, i = row + x;
++        return 0.7f * (height[row + Wrap(x + 1, N)] - height[row + Wrap(x - 1, N)]) + 0.9f * fibre[i] - 0.6f * line[i] + 0.25f * dust(float(x), float(y));
++    }), 0.17f, 1, out);
++}
++
++void MakeEarth(std::vector<uint8_t>& out) {
++    const Noise n1(40, 40, 70), n2(96, 96, 71), n3(200, 200, 72), n4(256, 256, 73);
++    Layer grit(Count, 0.0f);
++    Pits(grit, 72, 80, 0.08f, 0.2f, 0.35f, 1.0f);
++    const Layer height = Make([&](int xi, int yi) { const float x = float(xi), y = float(yi); return 0.5f * n1(x, y) + 0.6f * n2(x, y) + 0.7f * n3(x, y) + 0.5f * n4(x, y); });
++    Store(Make([&](int x, int y) { const size_t i = size_t(y) * N + x; return Lit(height, x, y, 1) + 0.5f * height[i] + 0.9f * grit[i]; }), 0.15f, 2, out);
++}
++} // namespace
++
++int KindOf(const char* path) {
++    if (!path) return None;
++    std::string at(path);
++    for (char& c : at) c = c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c == '\\' ? '/' : c;
++    const size_t file = at.rfind('/') + 1, dot = at.rfind('.');
++    if (!file || dot == std::string::npos || dot < file) return None;
++    const std::string name = at.substr(file, dot - file);
++    const bool holes = at.compare(dot, 4, ".ozt") == 0 || at.compare(dot, 4, ".tga") == 0;
++    const auto in = [&](const char* folder) {      // the place behind "/folder/", 0 when the path does not lead there
++        const std::string want = std::string(folder) + "/";
++        const size_t i = at.find(want);
++        return i == std::string::npos || (i && at[i - 1] != '/') ? size_t(0) : i + want.size();
++    };
++    if (const size_t map = in("map")) {
++        // ".../map/02-Devias/objects/Titel_a03.OZJ" is "02o/titel_a03" in the table; a picture with holes keeps its ".ozt".
++        const size_t folder = at.find('/', map) + 1;
++        if (!folder || folder + 1 >= file || at.find('/', folder) != file - 1) return None;
++        const std::string key = at.substr(map, 2) + at[folder] + "/" + name + (holes ? ".ozt" : "");
++        const auto it = std::lower_bound(std::begin(Table), std::end(Table), key, [](const Entry& e, const std::string& k) { return e.name < k; });
++        return it != std::end(Table) && key == it->name ? it->kind : None;
++    }
++    // Who wears and who is hunted: all but skin, hair, wings and what glows ("_r").
++    if (holes || (name.size() > 2 && name.compare(name.size() - 2, 2, "_r") == 0)) return None;
++    for (const char* not_ : {"skin", "hair", "eye", "face", "wing", "light", "fire", "scroll", "text", "jewel", "effect", "snow"})
++        if (name.find(not_) != std::string::npos) return None;
++    if (in("monster") || in("npc")) return Hide;
++    return in("item") || in("set") || in("player") ? Armor : None;
++}
++
++std::vector<uint8_t> Picture() {
++    std::vector<uint8_t> out(size_t(Count) * 4, 128);
++    MakeStone(out); MakeWood(out); MakeEarth(out);
++    return out;
++}
++} // namespace Grain
+diff --git a/client/src/render/Texture/Grain.h b/client/src/render/Texture/Grain.h
+new file mode 100644
+index 0000000..2aa5bb0
+--- /dev/null
++++ b/client/src/render/Texture/Grain.h
+@@ -0,0 +1,16 @@
++#pragma once
++#include <cstdint>
++#include <vector>
++
++// A fine grain over the pictures of the maps, the monsters and the armor.  The pictures of 0.97k are 32 to 256 pixels wide, so a wall close to the
++// camera was a blur.  Every stone, board and snow field now also shows pores, cracks and fibres of its own material, which
++// only make it lighter and darker in turn: the color of the picture stays.  The shader (rhi/WebGPU/Renderer.cpp,
++// fn grained) lays them on; which picture is of what is in Grain.inc, made by modeli-3d/riki/viss/faktura.py.
++namespace Grain {
++enum Kind : int { None = 0, Stone = 1, Wood = 2, WoodAcross = 3, Earth = 4, Snow = 5, Iron = 6, Hide = 7, Armor = 8 };
++// The material of the picture at this path, None for what has to stay smooth: faces, leaves, wings, light.
++int KindOf(const char* path);
++constexpr int Size = 512;
++// Red: stone, green: wood, blue: earth and snow; 128 leaves the picture as it is.  It repeats without a seam.
++std::vector<uint8_t> Picture();
++}
+diff --git a/client/src/render/Texture/Grain.inc b/client/src/render/Texture/Grain.inc
+new file mode 100644
+index 0000000..702b86d
+--- /dev/null
++++ b/client/src/render/Texture/Grain.inc
+@@ -0,0 +1,322 @@
++// Made by modeli-3d/riki/viss/faktura.py; sorted by name.
++{"00o/angel_stone_statue", 1},
++{"00o/bookshelf", 2},
++{"00o/bridge_01", 1},
++{"00o/c_wall04", 1},
++{"00o/c_wall05", 1},
++{"00o/c_wall06", 1},
++{"00o/chair2.ozt", 2},
++{"00o/copra_gate", 1},
++{"00o/desk_big", 2},
++{"00o/drum", 2},
++{"00o/fire_light_01.ozt", 6},
++{"00o/grave_01", 1},
++{"00o/grave_02", 1},
++{"00o/horse_drawn_01", 2},
++{"00o/jar_01", 4},
++{"00o/joint", 1},
++{"00o/notice", 3},
++{"00o/reagon_waterspout", 1},
++{"00o/ship01", 3},
++{"00o/ship03", 2},
++{"00o/steel", 6},
++{"00o/steel_barred_a.ozt", 6},
++{"00o/steel_barred_b", 6},
++{"00o/ston01", 1},
++{"00o/ston02", 1},
++{"00o/stone_statue01", 1},
++{"00o/stone_statue02", 1},
++{"00o/streetlight", 2},
++{"00o/tile_01", 1},
++{"00o/tile_02", 6},
++{"00o/tile_03", 1},
++{"00o/tile_house01", 1},
++{"00o/tile_ston01", 1},
++{"00o/tile_ston04", 1},
++{"00o/tile_ston05", 1},
++{"00o/tile_ston06", 2},
++{"00o/tile_ston07.ozt", 3},
++{"00o/tile_windows01", 2},
++{"00o/tile_wood01", 1},
++{"00o/tile_wood02", 3},
++{"00o/tile_wood03", 2},
++{"00o/tileground03", 2},
++{"00o/tombstone", 1},
++{"00o/tombstone_big", 1},
++{"00o/treasure_chest", 3},
++{"00o/tree", 2},
++{"00o/tree_01", 2},
++{"00o/tree_02", 3},
++{"00o/tree_03", 2},
++{"00o/tree_04", 4},
++{"00o/tub", 2},
++{"00o/well", 1},
++{"00t/tilegrass01", 4},
++{"00t/tilegrass02", 4},
++{"00t/tileground01", 1},
++{"00t/tileground02", 1},
++{"00t/tileground03", 1},
++{"00t/tilerock01", 1},
++{"00t/tilerock02", 4},
++{"00t/tilewood01", 3},
++{"01o/bons", 4},
++{"01o/deep_dragon", 1},
++{"01o/deep_wall01", 1},
++{"01o/deep_wall02", 1},
++{"01o/deep_wall03", 1},
++{"01o/deep_wall04", 1},
++{"01o/deep_wall05", 1},
++{"01o/deep_wall06", 1},
++{"01o/deep_wall07", 1},
++{"01o/deep_wall08", 1},
++{"01o/deep_wall09", 1},
++{"01o/deep_wall10", 1},
++{"01o/deep_wall11", 1},
++{"01o/deep_wall12", 1},
++{"01o/tilerock01", 1},
++{"01o/wire_netting01", 6},
++{"01o/wood01", 2},
++{"01t/tilegrass01", 1},
++{"01t/tilegrass02", 4},
++{"01t/tileground01", 1},
++{"01t/tileground02", 1},
++{"01t/tileground03", 1},
++{"01t/tilerock01", 1},
++{"01t/tilerock02", 1},
++{"01t/tilewood01", 1},
++{"02o/badge_02.ozt", 4},
++{"02o/blockhead", 1},
++{"02o/bookshelf", 2},
++{"02o/bridge01", 2},
++{"02o/chair", 2},
++{"02o/desk", 3},
++{"02o/desk_big", 2},
++{"02o/drum", 3},
++{"02o/drum2", 3},
++{"02o/drums", 2},
++{"02o/fireplace_down.ozt", 1},
++{"02o/house_stone_out", 1},
++{"02o/ice01", 5},
++{"02o/ice_block01", 5},
++{"02o/ice_block07", 5},
++{"02o/show_ston01", 5},
++{"02o/sky", 1},
++{"02o/snotice", 3},
++{"02o/snotice02", 3},
++{"02o/snotice03", 3},
++{"02o/snow_ston", 1},
++{"02o/snowmachine2", 3},
++{"02o/sston", 1},
++{"02o/stree", 2},
++{"02o/ti01", 1},
++{"02o/ti02", 1},
++{"02o/ti03", 2},
++{"02o/ti05", 1},
++{"02o/ti06", 1},
++{"02o/tile_02", 6},
++{"02o/tile_wood04", 2},
++{"02o/titel_a03", 1},
++{"02o/titel_a04", 1},
++{"02o/titel_a05", 1},
++{"02o/titel_a06", 1},
++{"02o/titel_b01", 1},
++{"02o/titel_b03", 1},
++{"02o/titel_b04", 1},
++{"02o/titel_b05", 1},
++{"02o/titel_b06", 1},
++{"02o/treasure_chest", 3},
++{"02o/tree_03", 2},
++{"02o/wall_door01", 2},
++{"02o/wall_door02", 1},
++{"02o/wall_door03", 2},
++{"02t/tilegrass01", 5},
++{"02t/tilegrass02", 5},
++{"02t/tileground01", 1},
++{"02t/tileground02", 2},
++{"02t/tileground03", 1},
++{"02t/tilerock01", 5},
++{"02t/tilerock02", 1},
++{"02t/tilerock03", 1},
++{"02t/tilerock04", 1},
++{"02t/tilerock05", 4},
++{"02t/tilerock06", 1},
++{"02t/tilerock07", 1},
++{"02t/tilewood01", 5},
++{"03o/flower7", 2},
++{"03o/htht01", 2},
++{"03o/ston001", 2},
++{"03o/treea00", 2},
++{"03o/treea02", 4},
++{"03o/wood001", 2},
++{"03o/wood002", 2},
++{"03o/wood01", 3},
++{"03t/tilegrass01", 4},
++{"03t/tileground01", 4},
++{"03t/tileground03", 4},
++{"03t/tilerock01", 1},
++{"03t/tilerock02", 4},
++{"03t/tilerock03", 1},
++{"03t/tilerock04", 1},
++{"03t/tilewood01", 1},
++{"04o/bons", 4},
++{"04o/d_003", 4},
++{"04o/re_02", 4},
++{"04o/re_04", 1},
++{"04o/re_05", 1},
++{"04o/re_07", 1},
++{"04o/re_08", 1},
++{"04o/t17", 1},
++{"04o/t18", 1},
++{"04o/t19", 1},
++{"04o/taa01.ozt", 1},
++{"04o/taa02.ozt", 1},
++{"04o/taa03.ozt", 1},
++{"04t/tilegrass01", 1},
++{"04t/tilegrass02", 1},
++{"04t/tileground01", 1},
++{"04t/tileground03", 1},
++{"04t/tilerock01", 1},
++{"04t/tilerock02", 1},
++{"04t/tilerock03", 1},
++{"04t/tilerock04", 1},
++{"04t/tilewood01", 1},
++{"05o/ship01", 3},
++{"05o/ship03", 2},
++{"05o/ston00", 1},
++{"05o/ston03", 1},
++{"05o/ston033", 1},
++{"05o/tileground03", 2},
++{"05o/wood01", 2},
++{"05o/wood02", 3},
++{"05o/wood03", 4},
++{"05o/wood04", 2},
++{"05o/wood05", 1},
++{"05o/wooda", 3},
++{"05t/tilegrass01", 4},
++{"05t/tilegrass012", 4},
++{"05t/tilegrass02", 4},
++{"05t/tilegrass023", 1},
++{"05t/tileground01", 1},
++{"05t/tileground011", 1},
++{"05t/tileground012", 1},
++{"05t/tilerock01", 1},
++{"05t/tilerock012", 1},
++{"05t/tilerock02", 1},
++{"05t/tilerock022", 1},
++{"05t/tilerock03", 1},
++{"05t/tilerock04", 1},
++{"05t/tilewood01", 1},
++{"06o/au_02", 1},
++{"06o/au_04", 1},
++{"06o/au_05", 1},
++{"06o/au_07", 1},
++{"06o/au_09", 1},
++{"06o/au_10", 1},
++{"06o/au_11", 1},
++{"06o/notice", 3},
++{"06t/tilegrass01", 4},
++{"06t/tilegrass02", 4},
++{"06t/tileground03", 4},
++{"06t/tilerock01", 1},
++{"06t/tilerock02", 1},
++{"06t/tilerock03", 1},
++{"06t/tilerock04", 1},
++{"06t/tilewood01", 4},
++{"07o/bons", 4},
++{"07o/sea01", 1},
++{"07o/ston00", 1},
++{"07o/ston033", 1},
++{"07o/wood01", 2},
++{"07o/wood02", 3},
++{"07o/wood03", 4},
++{"07o/wood04", 2},
++{"07o/wood05", 1},
++{"07o/wooda", 3},
++{"07t/tilegrass01", 4},
++{"07t/tilegrass02", 1},
++{"07t/tileground01", 1},
++{"07t/tileground03", 1},
++{"07t/tilerock01", 1},
++{"07t/tilerock02", 1},
++{"07t/tilerock03", 1},
++{"07t/tilerock04", 1},
++{"07t/tilewood01", 4},
++{"08o/casket", 2},
++{"08o/col", 1},
++{"08o/col2", 1},
++{"08o/face", 1},
++{"08o/face2", 1},
++{"08o/finger", 1},
++{"08o/finger1", 1},
++{"08o/gaer", 1},
++{"08o/gearb", 1},
++{"08o/hand1", 1},
++{"08o/sf", 4},
++{"08o/sf2", 4},
++{"08o/statue", 1},
++{"08o/statue2", 1},
++{"08o/ston", 1},
++{"08o/ston2", 1},
++{"08o/stond", 1},
++{"08o/test12", 1},
++{"08o/test16", 1},
++{"08o/test17", 1},
++{"08o/test18", 2},
++{"08o/test2", 2},
++{"08o/test22", 1},
++{"08o/test23", 1},
++{"08o/test24", 1},
++{"08o/test37", 1},
++{"08t/tilegrass01", 4},
++{"08t/tilegrass02", 4},
++{"08t/tileground01", 1},
++{"08t/tileground02", 1},
++{"08t/tileground03", 1},
++{"08t/tilerock01", 1},
++{"08t/tilerock02", 1},
++{"08t/tilerock03", 1},
++{"08t/tilerock04", 1},
++{"08t/tilewater01", 4},
++{"08t/tilewood01", 1},
++{"09o/bacc00", 1},
++{"09o/bacc01", 1},
++{"09t/tilegrass01", 1},
++{"09t/tilegrass02", 1},
++{"09t/tileground01", 1},
++{"09t/tileground03", 1},
++{"09t/tilerock01", 1},
++{"09t/tilerock02", 1},
++{"09t/tilerock03", 1},
++{"09t/tilerock04", 1},
++{"09t/tilewood01", 4},
++{"10t/tilegrass01", 4},
++{"11o/br001", 1},
++{"11o/bro01", 1},
++{"11o/doorc01", 2},
++{"11o/ju01", 1},
++{"11o/king01", 1},
++{"11o/pant01", 1},
++{"11o/wcd", 2},
++{"11o/woodc01", 2},
++{"11t/tilegrass01", 1},
++{"11t/tilegrass02", 1},
++{"11t/tileground02", 1},
++{"11t/tileground03", 1},
++{"11t/tilerock01", 1},
++{"11t/tilerock02", 2},
++{"11t/tilerock03", 1},
++{"11t/tilerock04", 1},
++{"11t/tilewater01", 4},
++{"11t/tilewood01", 1},
++{"17o/so_sc03", 6},
++{"17t/tilegrass01", 1},
++{"17t/tilegrass02", 1},
++{"17t/tileground01", 1},
++{"17t/tileground02", 1},
++{"17t/tileground03", 1},
++{"17t/tilerock01", 1},
++{"17t/tilerock02", 1},
++{"17t/tilerock03", 1},
++{"17t/tilerock04", 1},
++{"17t/tilerock05", 1},
++{"17t/tilewood01", 1},
+diff --git a/client/src/render/Texture/Texture.cpp b/client/src/render/Texture/Texture.cpp
+index c926320..4d57fb9 100644
+--- a/client/src/render/Texture/Texture.cpp
++++ b/client/src/render/Texture/Texture.cpp
+@@ -85,12 +85,14 @@
+ #include <chrono>
+ #include <climits>
+ #include "render/Gfx.h"
++#include "render/Texture/Grain.h"
+ #include "render/ResourceTables.h"
+ #include "render/BufferedDraw.h"
+ #include "render/RenderState.h"
+ #include "platform/Text.h"
+ #include "platform/IWindow.h"
+ #include "platform/IFileSystem.h"
++#include "platform/ContentLayers.h"
+ #include "Texture.h"
+ 
+ #include "ImageCodec.h"
+@@ -679,6 +681,10 @@ void UploadHD(int id, unsigned handle, const char* fullPath, int width, int heig
+     if (id < 0) return;
+     if (s_hdGeneration.size() <= size_t(id)) s_hdGeneration.resize(size_t(id) + 1, 0);
+     ++s_hdGeneration[size_t(id)];
++    // The code still asks for "Data\Object3\x.OZJ"; the table knows the folder that it stands for ("map/02-Devias/objects").
++    int grain = Grain::KindOf(fullPath);
++    if (!grain) for (const auto& place : Platform::ContentLayers::Candidates(fullPath)) if ((grain = Grain::KindOf(place.path.c_str()))) break;
++    Gfx::SetTextureGrain(handle, grain);
+     HDJob job;
+     // El archivo lo abre y lo lee el hilo de carga (ReadHD), que lo cierra
+     // enseguida: los trabajos en cola no tienen archivos abiertos (el CRT tiene
 diff --git a/client/src/render/Weather.cpp b/client/src/render/Weather.cpp
 index e3572a0..d08a134 100644
 --- a/client/src/render/Weather.cpp
@@ -1386,45 +1972,57 @@ index 4f89938..0b2b087 100644
 +{14002,12630,243,2,1},{14049,12611,243,2,1},{14100,12604,243,2,1},{14151,12611,243,2,1},{14198,12630,243,2,1},{14239,12661,243,2,1},{14270,12702,243,2,1},{14289,12749,243,2,1},
 +{14296,12800,243,2,1},
 diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
-index 98d9e81..5b8efef 100644
+index 98d9e81..1de3c15 100644
 --- a/client/src/rhi/GL/ShadowMap.cpp
 +++ b/client/src/rhi/GL/ShadowMap.cpp
-@@ -410,6 +410,8 @@ void ShadowScene(bool begin, const float* focus, float shadowStrength) {
+@@ -410,6 +410,10 @@ void ShadowScene(bool begin, const float* focus, float shadowStrength) {
  }
  void ShadowCasting(bool enabled) { ShadowMapGL::casting = enabled; }
  void SnowCover(int) {}
++void TextureGrain(Gfx::Texture, int) {}
++void Grained(bool) {}
 +void Sway(int) {}
 +void Breeze(const float*) {}
  void Sheltered(bool) {}
  void Weather(const float*) {}
  void Atmosphere(int mode, const float* color, float density, float start) {
 diff --git a/client/src/rhi/GfxDevice.h b/client/src/rhi/GfxDevice.h
-index f991357..d777396 100644
+index f991357..7fb97d7 100644
 --- a/client/src/rhi/GfxDevice.h
 +++ b/client/src/rhi/GfxDevice.h
-@@ -19,6 +19,8 @@
+@@ -19,6 +19,10 @@
      X(void, PostProcess, (bool antialias, float sharpen, float brightness), (antialias, sharpen, brightness))     X(bool, SupportsShadowMaps, (), ())     X(void, ShadowScene, (bool begin, const float* focus, float strength), (begin, focus, strength)) \
      X(void, ShadowCasting, (bool enabled), (enabled)) \
      X(void, SnowCover, (int percent), (percent)) \
++    X(void, TextureGrain, (Gfx::Texture texture, int kind), (texture, kind)) \
++    X(void, Grained, (bool enabled), (enabled)) \
 +    X(void, Sway, (int kind), (kind)) \
 +    X(void, Breeze, (const float* params), (params)) \
      X(void, Sheltered, (bool roof), (roof)) \
      X(void, Weather, (const float* params), (params)) \
      X(void, MapObjects, (bool active), (active)) \
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 7710cae..9f545bf 100644
+index 7710cae..e1e1f41 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
-@@ -43,7 +43,7 @@ struct Uniforms {
+@@ -14,6 +14,7 @@
+ #include "render/RenderState.h"
+ #include "render/Skinning.h"
+ #include "render/ShadowLight.h"
++#include "render/Texture/Grain.h"
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdint>
+@@ -43,7 +44,7 @@ struct Uniforms {
      flags: vec4i,     // textured, texEnv, alphaFunction, fog
      params: vec4f,    // alphaReference, fogStart, fogEnd, fogDensity
      fogColor: vec4f,
 -    extra: vec4i,     // [2] = under a roof, [3] = snow in percent
-+    extra: vec4i,     // [1] = how the wind moves it (Gfx::Sway), [2] = under a roof, [3] = snow in percent
++    extra: vec4i,     // [0] = the grain of its material (Grain::Kind), [1] = how the wind moves it (Gfx::Sway), [2] = under a roof, [3] = snow in percent
  };
  // Datos por dibujo en tablas: cada dibujo lleva su índice en instance_index
  // (firstInstance) a drawTable, que da su fila de uniforms y de skin. El grupo 0
-@@ -64,7 +64,9 @@ struct Shadow { lightViewProj: mat4x4f, inverseView: mat4x4f, params: vec4f,
+@@ -64,10 +65,14 @@ struct Shadow { lightViewProj: mat4x4f, inverseView: mat4x4f, params: vec4f,
                  // Sun and weather (Gfx::Weather): light of the sky, w = on; towards the sun, w = relief of
                  // the ground; wetness, rain, lightning, strength of the cloud shadows; where the clouds are,
                  // w = night.
@@ -1435,7 +2033,12 @@ index 7710cae..9f545bf 100644
  @group(2) @binding(0) var<uniform> shadow: Shadow;
  @group(2) @binding(1) var shadowMap: texture_depth_2d;
  @group(2) @binding(2) var shadowSampler: sampler_comparison;
-@@ -82,7 +84,8 @@ struct VertexOut {
++@group(2) @binding(3) var grain: texture_2d<f32>;      // render/Texture/Grain.h
++@group(2) @binding(4) var grainSampler: sampler;
+ struct VertexOut {
+     @builtin(position) position: vec4f,
+     @location(0) color: vec4f,
+@@ -82,7 +87,8 @@ struct VertexOut {
      @location(8) @interpolate(flat) viewLight: vec4f,   // w = strength of the relief
      @location(9) cloud: f32,                     // light left by the clouds that pass over this place
  };
@@ -1445,7 +2048,7 @@ index 7710cae..9f545bf 100644
  fn cloudHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
  fn cloudNoise(p: vec2f) -> f32 {
      let i = floor(p); let f = fract(p);
-@@ -91,17 +94,59 @@ fn cloudNoise(p: vec2f) -> f32 {
+@@ -91,17 +97,59 @@ fn cloudNoise(p: vec2f) -> f32 {
  }
  fn cloudLight(world: vec3f) -> f32 {
      if (shadow.skyLight.w < 0.5 || shadow.weather.w <= 0.0) { return 1.0; }
@@ -1508,7 +2111,7 @@ index 7710cae..9f545bf 100644
      let position = vec4f(p, 1.0);
      var clip = uniformTable[row].mvp * position;
      // Las matrices son de OpenGL (z de -1 a 1); WebGPU usa z de 0 a 1.
-@@ -148,6 +193,7 @@ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
+@@ -148,6 +196,7 @@ fn skinPosition(p0: vec3f, b: i32) -> vec3f {
      var out: VertexOut;
      let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
      var p = skinPosition(p0, i32(bone));
@@ -1516,7 +2119,7 @@ index 7710cae..9f545bf 100644
      if ((skinTable[skinRow].flags & 2u) != 0u) {
          // Sombra proyectada de BMD__RenderBodyShadow.
          let l = p - skinTable[skinRow].shadowOrigin.xyz;
-@@ -197,7 +243,8 @@ struct CasterOut {
+@@ -197,7 +246,8 @@ struct CasterOut {
  @vertex fn vs_skin_caster(@location(0) p0: vec3f, @location(1) bone: f32, @location(2) normal: vec4f, @location(3) uv2: vec2f, @builtin(instance_index) id: u32) -> CasterOut {
      var out: CasterOut;
      let ids = drawTable[id]; row = ids.x; skinRow = ids.y; out.slot = ids.x;
@@ -1526,7 +2129,15 @@ index 7710cae..9f545bf 100644
      out.position = shadow.lightViewProj * vec4f(worldOf(vec4f(p, 1.0)), 1.0);
      out.color = clamp(skinTable[skinRow].color, vec4f(0.0), vec4f(1.0));
      var uvs = skinTable[skinRow].uv;
-@@ -336,8 +383,10 @@ fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover
+@@ -329,15 +379,17 @@ fn snowNoise(p: vec2f) -> f32 {
+     let f = fract(p) * fract(p) * (3.0 - 2.0 * fract(p));
+     return mix(mix(snowHash(i), snowHash(i + vec2f(1.0, 0.0)), f.x), mix(snowHash(i + vec2f(0.0, 1.0)), snowHash(i + vec2f(1.0, 1.0)), f.x), f.y);
+ }
+-fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover: f32) -> vec3f {
++fn snowCover(c: vec3f, albedo: vec3f, light: vec3f, world: vec3f, up: f32, cover: f32, dust: f32) -> vec3f {
+     let patches = snowNoise(world.xy / 170.0) * 0.6 + snowNoise(world.xy / 47.0) * 0.28 + snowNoise(world.xy / 11.0) * 0.12;
+     let level = dot(albedo, vec3f(0.299, 0.587, 0.114));
+     // The snow lies in the hollows of the picture first, so that stones and boards still show.
      let lies = smoothstep(0.0, 0.3, min(cover, 1.0) * 1.35 - patches - level * 0.35);
      let faces = max(smoothstep(0.3, 0.7, up + (patches - 0.5) * 0.5), clamp(cover - 1.0, 0.0, 1.0) * 0.8);
      let shine = 0.12 + 0.92 * dot(light, vec3f(0.299, 0.587, 0.114));
@@ -1534,12 +2145,12 @@ index 7710cae..9f545bf 100644
 -    return mix(c, snow, lies * faces * 0.94);
 +    // Trees and plants (more than 100 percent): it lies on the needles and leaves, and the dark between them stays dark.
 +    let leaf = select(1.0, smoothstep(0.02, 0.21, level), cover > 1.0);
-+    let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2) * (0.66 + 0.34 * leaf);
++    let snow = mix(vec3f(shine), light, 0.35) * vec3f(0.86, 0.92, 1.0) * (0.8 + level * 0.35 + (patches - 0.5) * 0.2) * (0.66 + 0.34 * leaf) * dust;
 +    return mix(c, snow, lies * faces * 0.94 * (0.38 + 0.62 * leaf));
  }
  // Rings of the raindrops: in every cell one drop after the other, each at a place of its own.
  fn dropRings(p: vec2f, time: f32) -> vec2f {
-@@ -366,6 +415,13 @@ fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, gr
+@@ -366,6 +418,13 @@ fn skyLight(c0: vec3f, albedo: vec3f, in: VertexOut, s: Texel, normal: vec3f, gr
          let k = 1.0 + shadow.toSun.w * (dot(bent, shadow.toSun.xyz) - dot(n, shadow.toSun.xyz));
          c *= clamp(k, 0.65, 1.4);
      }
@@ -1553,7 +2164,67 @@ index 7710cae..9f545bf 100644
      c *= shadow.skyLight.rgb * in.cloud;
      var out = Sunlit(c, n, 0.0);
      if (sheltered) { return out; }
-@@ -525,6 +581,11 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
+@@ -461,6 +520,7 @@ override LIT = true;
+ override SNOW = true;
+ override SURFACE = true;   // relief or shine
+ override FOG = true;
++override GRAIN = true;
+ struct Texel { t: vec4f, c: vec4f, faceNormal: vec3f, uv: vec2f, uvDx: vec2f, uvDy: vec2f, viewDx: vec3f, viewDy: vec3f, step: vec2f, lod: f32, worldDx: vec3f, worldDy: vec3f };
+ fn texel(in: VertexOut) -> Texel {
+     // Normal de la superficie desde las derivadas (control uniforme: va antes de todo).
+@@ -490,9 +550,39 @@ fn texel(in: VertexOut) -> Texel {
+     }
+     return Texel(t, c, faceNormal, uv, uvDx, uvDy, viewDx, viewDy, max(footprint, 1.0) / size, log2(max(footprint, 1.0)), worldDx, worldDy);
+ }
++// The grain at a place given in texels (or in units of the world), around 0.  It is as large as the eye can see it: of its sizes, each twice the
++// one before, the two whose texels come closest to a pixel are mixed.  So a small picture on a large wall and a large one on a small box get the same
++// pores.  From very far only its even mipmaps are left and nothing changes.
++fn grainAt(p: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
++    let size = clamp(-log2(max(max(length(dx), length(dy)), 1e-6)) + 0.2, -1.6, 2.5);
++    let k = floor(size); let w = size - k; let a = exp2(k) / 512.0; let b = a * 2.0;
++    let fine = textureSampleGrad(grain, grainSampler, p * b, dx * b, dy * b).rgb - 0.502;
++    let rough = textureSampleGrad(grain, grainSampler, p * a, dx * a, dy * a).rgb - 0.502;
++    return mix(rough, fine, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
++}
++// The pores, cracks and fibres of the material, finer than the picture, and the picture itself a little crisper.
++fn grained(s: Texel, kind: i32) -> f32 {
++    let many = vec2f(textureDimensions(tex, 0));
++    var at = s.uv * many; var dx = s.uvDx * many; var dy = s.uvDy * many;
++    if (kind == 3) { at = at.yx; dx = dx.yx; dy = dy.yx; }
++    let g = grainAt(at, dx, dy);
++    var bump = g.r * 0.95;
++    var crisp = 0.6;
++    if (kind == 2 || kind == 3) { bump = g.g * 1.1; }
++    else if (kind == 4) { bump = g.b * 0.7; crisp = 0.5; }
++    else if (kind == 5) { bump = g.b * 0.3; crisp = 0.4; }
++    else if (kind == 6) { bump = g.r * 0.5; }
++    else if (kind == 7) { bump = g.b * 0.45; crisp = 0.5; }
++    else if (kind == 8) { bump = g.r * 0.25; crisp = 0.5; }
++    let here = dot(s.t.rgb, vec3f(0.299, 0.587, 0.114)) + 0.06;
++    let round = textureLevel(s.uv, s.lod + 2.0) + 0.06;
++    // On what is light it shows more, so it gets less.
++    return clamp(1.0 + crisp / (1.0 + s.lod) * (here / round - 1.0), 0.6, 1.5) * (1.0 + bump * (1.1 - 0.6 * here));
++}
+ fn shade(in: VertexOut, s: Texel) -> vec4f {
+     let t = s.t;
+     var c = s.c;
++    if (GRAIN && uniformTable[row].extra.x != 0) { c = vec4f(c.rgb * grained(s, uniformTable[row].extra.x), c.a); }
+     var near = vec2f(0.0);
+     if (SURFACE && (in.viewLight.w > 0.0 || in.viewPosition.w > 0.0)) { near = pictureSlope(s.uv, s.step, s.lod); }
+     if (SURFACE && in.viewLight.w > 0.0) {
+@@ -505,7 +595,10 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
+     if (SNOW) {
+         var up = in.normal.z * inverseSqrt(max(dot(in.normal, in.normal), 1e-12));
+         if (dot(in.normal, in.normal) < 1e-6) { up = abs(s.faceNormal.z) * inverseSqrt(max(dot(s.faceNormal, s.faceNormal), 1e-12)); }
+-        c = vec4f(snowCover(c.rgb, t.rgb, in.color.rgb, in.world, up, f32(uniformTable[row].extra.w) * 0.01), c.a);
++        // Loose snow is not smooth: small heaps and crystals, as fine as those on the snow of the pictures.
++        var dust = 1.0;
++        if (GRAIN) { dust += grainAt(in.world.xy, s.worldDx.xy, s.worldDy.xy).b * 0.4; }
++        c = vec4f(snowCover(c.rgb, t.rgb, in.color.rgb, in.world, up, f32(uniformTable[row].extra.w) * 0.01, dust), c.a);
+     }
+     // DESVIACION: sombras proyectadas (opción), antes de la niebla.
+     if (SHADOWS && shadow.params.x > 0.5) {
+@@ -525,6 +618,11 @@ fn shade(in: VertexOut, s: Texel) -> vec4f {
          }
          c = vec4f(sceneLight(c.rgb, albedo, in.world, n, wet), c.a);
      }
@@ -1565,16 +2236,16 @@ index 7710cae..9f545bf 100644
      if (FOG) {
          let fog = uniformTable[row].flags.w;
          let d = in.fogDistance;
-@@ -571,7 +632,7 @@ struct Uniforms {
+@@ -571,7 +669,7 @@ struct Uniforms {
      int32_t flags[4];
      float params[4];
      float fogColor[4];
 -    int32_t extra[4];   // [3]: snow in percent; the rest are features of the pipeline
-+    int32_t extra[4];   // [1]: Gfx::Sway; [2]: under a roof; [3]: snow in percent
++    int32_t extra[4];   // [0]: Grain::Kind; [1]: Gfx::Sway; [2]: under a roof; [3]: snow in percent
  };
  struct Skin {
      int32_t paletteBase; uint32_t flags; float shine, relief;
-@@ -587,6 +648,7 @@ struct ShadowUniform {
+@@ -587,6 +685,7 @@ struct ShadowUniform {
      float lightGrid[4];
      uint32_t lightCells[256][2];
      float skyLight[4], toSun[4], weather[4], clouds[4];   // Gfx::Weather
@@ -1582,15 +2253,29 @@ index 7710cae..9f545bf 100644
  };
  constexpr uint32_t ShadowSize = ShadowLight::Size;
  constexpr uint64_t PostUniformSize = 80;   // struct Post del shader del posproceso
-@@ -772,6 +834,7 @@ struct State {
+@@ -619,7 +718,7 @@ struct TextureSlot {
+ // Clase de vértice del pipeline, en los bits altos de PipelineKey::topology.
+ enum Kind : uint8_t { Immediate = 0, Resident = 1 };
+ // What the fragment shader of a pipeline contains (the override constants of the shader).
+-enum Feature : uint8_t { AlphaTest = 1, Bicubic = 2, Shadows = 4, Lit = 8, Snow = 16, Relief = 32, Fog = 64 };
++enum Feature : uint8_t { AlphaTest = 1, Bicubic = 2, Shadows = 4, Lit = 8, Snow = 16, Relief = 32, Fog = 64, Grained = 128 };
+ struct PipelineKey {
+     uint8_t topology = 0, blend = 0, src = 0, dst = 0, depthTest = 0, depthFunc = 0, depthWrite = 0, cull = 0, features = 0;
+     uint64_t Value() const {
+@@ -772,6 +871,12 @@ struct State {
      bool shadowScene = false, shadowFrame = false, shadowCasting = true;
      bool mapObjects = false;   // ver Gfx::SetMapObjects
      int snowCover = 0;         // see Gfx::SetSnowCover
++    bool grained = true;       // see Gfx::SetTextureGrain
++    std::vector<uint8_t> grains;             // by texture: its Grain::Kind
++    WGPUTexture grainTexture = nullptr;
++    WGPUTextureView grainView = nullptr;
++    WGPUSampler grainSampler = nullptr;
 +    int sway = 0;              // see Gfx::SetSway
      bool sheltered = false;    // see Gfx::SetSheltered
      float shadowStrength = 0.5f;
      ShadowUniform shadow{};
-@@ -794,9 +857,9 @@ struct State {
+@@ -794,9 +899,9 @@ struct State {
          // sol + lluvia, color del sol + tiempo.
          float sky0[4], sky1[4], sun[4], sunColor[4];
          // Gfx::Weather, see the shader.
@@ -1602,18 +2287,40 @@ index 7710cae..9f545bf 100644
      } atmosphere{};
      float postFx[12]{};      // efectos de cámara del próximo PostProcess
      int atmosphereViewport[4]{};
-@@ -1187,8 +1250,8 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
+@@ -1106,14 +1211,14 @@ WGPURenderPipeline Pipeline(const PipelineKey& key) {
+     fragment.targetCount = 1;
+     fragment.targets = &target;
+     static const struct { const char* name; uint8_t feature; } switches[] = {
+-        {"BICUBIC", Bicubic}, {"SHADOWS", Shadows}, {"LIT", Lit}, {"SNOW", Snow}, {"SURFACE", Relief}, {"FOG", Fog}};
+-    WGPUConstantEntry constants[6];
+-    for (int i = 0; i < 6; ++i) {
++        {"BICUBIC", Bicubic}, {"SHADOWS", Shadows}, {"LIT", Lit}, {"SNOW", Snow}, {"SURFACE", Relief}, {"FOG", Fog}, {"GRAIN", Grained}};
++    WGPUConstantEntry constants[7];
++    for (int i = 0; i < 7; ++i) {
+         constants[i] = WGPU_CONSTANT_ENTRY_INIT;
+         constants[i].key = View(switches[i].name);
+         constants[i].value = key.features & switches[i].feature ? 1.0 : 0.0;
+     }
+-    fragment.constantCount = 6;
++    fragment.constantCount = 7;
+     fragment.constants = constants;
+ 
+     // Sin depth test, OpenGL tampoco escribe profundidad.
+@@ -1187,9 +1292,11 @@ WGPURenderPipeline CasterPipeline(uint8_t topology) {
      return pipeline;
  }
  
 -// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, and a roof above.
 -constexpr int SheltersBit = 1 << 16;
-+// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, a roof above, and the wind.
-+constexpr int SheltersBit = 1 << 16, SwayShift = 17;
++// What the current state receives: bit 0 the shadows, bit 1 the lights, then the snow in percent, a roof above, the wind, and the material of the picture.
++constexpr int SheltersBit = 1 << 16, SwayShift = 17, GrainShift = 24;
  int SnowIn(int receives) { return (receives & (SheltersBit - 1)) >> 2; }
++// The material of a picture, set when it was loaded.
++int GrainOf(Gfx::Texture texture) { return texture < g.grains.size() ? g.grains[texture] : 0; }
  int Receives() {
      const auto& state = RenderState::Get();
-@@ -1198,7 +1261,10 @@ int Receives() {
+     const bool additive = state.caps[RenderState::CapIndex(Cap::Blend)] && state.blendDestination == Gfx::Factor::One;
+@@ -1198,7 +1305,10 @@ int Receives() {
      // aditivo). Los efectos semitransparentes no: son quads que ya brillan
      // solos, y con luz encima se les ve el borde del quad.
      const bool lit = g.shadowScene && state.caps[RenderState::CapIndex(Cap::DepthTest)] && state.depthWrite && !additive;
@@ -1621,19 +2328,98 @@ index 7710cae..9f545bf 100644
 +    // Of a flag only the cloth, which has holes in its picture, and not the pole.
 +    const int sway = g.sway == int(Gfx::Sway::Cloth) && !state.caps[RenderState::CapIndex(Cap::AlphaTest)] ? 0 : g.sway;
 +    return (receiver ? 1 : 0) | (lit ? 2 : 0) | (g.shadowScene ? g.snowCover : 0) << 2 | (g.sheltered ? SheltersBit : 0) |
-+        (g.shadowScene ? sway : 0) << SwayShift;
++        (g.shadowScene ? sway : 0) << SwayShift | (g.shadowScene && g.grained ? GrainOf(state.texture) : 0) << GrainShift;
  }
  // Bicúbico sólo en lo 3D (depth test).
  bool BicubicState() { return Gfx::TextureBicubic() && RenderState::Get().caps[RenderState::CapIndex(Cap::DepthTest)]; }
-@@ -1220,6 +1286,7 @@ uint32_t UniformOffset() {
+@@ -1220,6 +1330,8 @@ uint32_t UniformOffset() {
      u.flags[3] = !s.caps[RenderState::CapIndex(Cap::Fog)] ? 0 : s.fogMode == Gfx::FogMode::Linear ? 1 : s.fogMode == Gfx::FogMode::Exp ? 2 : 3;
      u.params[0] = s.alphaReference; u.params[1] = s.fogStart; u.params[2] = s.fogEnd; u.params[3] = s.fogDensity;
      std::memcpy(u.fogColor, s.fogColor, sizeof(u.fogColor));
-+    u.extra[1] = receives >> SwayShift;
++    u.extra[0] = receives >> GrainShift;
++    u.extra[1] = receives >> SwayShift & ((1 << (GrainShift - SwayShift)) - 1);
      u.extra[2] = receives & SheltersBit ? 1 : 0;
      u.extra[3] = SnowIn(receives);
      // Set anew, but to the same: the draw can go on in the one before.
-@@ -2051,8 +2118,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+@@ -1247,7 +1359,8 @@ PipelineKey StateKey(uint8_t topology) {
+     const int receives = Receives();
+     key.features = uint8_t((s.caps[RenderState::CapIndex(Cap::AlphaTest)] && AlphaCode(s.alphaFunction) ? AlphaTest : 0) |
+                            (BicubicState() ? Bicubic : 0) | (receives & 1 ? Shadows : 0) | (receives & 2 ? Lit : 0) |
+-                           (SnowIn(receives) ? Snow : 0) | (s.caps[RenderState::CapIndex(Cap::Fog)] ? Fog : 0));
++                           (SnowIn(receives) ? Snow : 0) | (s.caps[RenderState::CapIndex(Cap::Fog)] ? Fog : 0) |
++                           (receives >> GrainShift ? Grained : 0));
+     return key;
+ }
+ // Proyecta sombra: dentro de la escena, opaco o con alpha test (escribe
+@@ -1421,7 +1534,8 @@ bool CreateObjects() {
+ 
+     // Grupo 2: sombras. El pipeline normal lee el mapa; el del pase de
+     // sombras sólo el uniform (el mapa es su destino).
+-    WGPUBindGroupLayoutEntry shadowEntries[3] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
++    WGPUBindGroupLayoutEntry shadowEntries[5] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
++                                                 WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+     shadowEntries[0].binding = 0;
+     shadowEntries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+     shadowEntries[0].buffer.type = WGPUBufferBindingType_Uniform;
+@@ -1433,8 +1547,15 @@ bool CreateObjects() {
+     shadowEntries[2].binding = 2;
+     shadowEntries[2].visibility = WGPUShaderStage_Fragment;
+     shadowEntries[2].sampler.type = WGPUSamplerBindingType_Comparison;
++    shadowEntries[3].binding = 3;
++    shadowEntries[3].visibility = WGPUShaderStage_Fragment;
++    shadowEntries[3].texture.sampleType = WGPUTextureSampleType_Float;
++    shadowEntries[3].texture.viewDimension = WGPUTextureViewDimension_2D;
++    shadowEntries[4].binding = 4;
++    shadowEntries[4].visibility = WGPUShaderStage_Fragment;
++    shadowEntries[4].sampler.type = WGPUSamplerBindingType_Filtering;
+     WGPUBindGroupLayoutDescriptor sd = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+-    sd.entryCount = 3; sd.entries = shadowEntries;
++    sd.entryCount = 5; sd.entries = shadowEntries;
+     g.shadowLayout = wgpuDeviceCreateBindGroupLayout(GetDevice(), &sd);
+     sd.entryCount = 1;
+     g.casterLayout = wgpuDeviceCreateBindGroupLayout(GetDevice(), &sd);
+@@ -1458,12 +1579,27 @@ bool CreateObjects() {
+     smp.compare = WGPUCompareFunction_LessEqual;
+     g.shadowSampler = wgpuDeviceCreateSampler(GetDevice(), &smp);
+     g.shadowBuffer = CreateBuffer(sizeof(ShadowUniform), WGPUBufferUsage_Uniform);
+-    WGPUBindGroupEntry shadowGroup[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++    g.grainTexture = NewTexture(Grain::Size, Grain::Size);
++    g.grainView = wgpuTextureCreateView(g.grainTexture, nullptr);
++    {
++        auto picture = Grain::Picture();
++        Write(g.grainTexture, 0, 0, Grain::Size, Grain::Size, picture);
++        WriteMipmaps(g.grainTexture, Grain::Size, Grain::Size, std::move(picture));
++    }
++    WGPUSamplerDescriptor gsd = WGPU_SAMPLER_DESCRIPTOR_INIT;
++    gsd.addressModeU = gsd.addressModeV = WGPUAddressMode_Repeat;
++    gsd.magFilter = gsd.minFilter = WGPUFilterMode_Linear;
++    gsd.mipmapFilter = WGPUMipmapFilterMode_Linear;
++    g.grainSampler = wgpuDeviceCreateSampler(GetDevice(), &gsd);
++    WGPUBindGroupEntry shadowGroup[5] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
++                                         WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++    shadowGroup[3].binding = 3; shadowGroup[3].textureView = g.grainView;
++    shadowGroup[4].binding = 4; shadowGroup[4].sampler = g.grainSampler;
+     shadowGroup[0].binding = 0; shadowGroup[0].buffer = g.shadowBuffer; shadowGroup[0].size = sizeof(ShadowUniform);
+     shadowGroup[1].binding = 1; shadowGroup[1].textureView = g.shadowView;
+     shadowGroup[2].binding = 2; shadowGroup[2].sampler = g.shadowSampler;
+     WGPUBindGroupDescriptor gd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+-    gd.layout = g.shadowLayout; gd.entryCount = 3; gd.entries = shadowGroup;
++    gd.layout = g.shadowLayout; gd.entryCount = 5; gd.entries = shadowGroup;
+     g.shadowGroup = wgpuDeviceCreateBindGroup(GetDevice(), &gd);
+     gd.layout = g.casterLayout; gd.entryCount = 1;
+     g.casterGroup = wgpuDeviceCreateBindGroup(GetDevice(), &gd);
+@@ -1511,6 +1647,10 @@ void ReleaseObjects() {
+     if (g.simLayout) wgpuBindGroupLayoutRelease(g.simLayout);
+     if (g.simModule) wgpuShaderModuleRelease(g.simModule);
+     if (g.shadowGroup) wgpuBindGroupRelease(g.shadowGroup);
++    if (g.grainSampler) wgpuSamplerRelease(g.grainSampler);
++    if (g.grainView) wgpuTextureViewRelease(g.grainView);
++    if (g.grainTexture) wgpuTextureRelease(g.grainTexture);
++    g.grainSampler = nullptr; g.grainView = nullptr; g.grainTexture = nullptr; g.grains.clear();
+     if (g.casterGroup) wgpuBindGroupRelease(g.casterGroup);
+     if (g.shadowBuffer) wgpuBufferRelease(g.shadowBuffer);
+     if (g.shadowSampler) wgpuSamplerRelease(g.shadowSampler);
+@@ -2051,8 +2191,8 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
                      sky0: vec4f, sky1: vec4f, sun: vec4f, sunColor: vec4f,
                      // Weather (Gfx::Weather): what falls around focus (w = 1 rain, 2 snow, 3 sand) and how
                      // much of it, wind; color of the light + strength of the rays; mist, overcast, night,
@@ -1644,7 +2430,7 @@ index 7710cae..9f545bf 100644
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -2145,34 +2212,20 @@ fn distanceAt(p: vec2i) -> f32 {
+@@ -2145,34 +2285,20 @@ fn distanceAt(p: vec2i) -> f32 {
  @fragment fn fs_corners(@builtin(position) position: vec4f) -> @location(0) vec4f {
      let p = vec2i(position.xy);
      let here = distanceAt(p);
@@ -1688,7 +2474,7 @@ index 7710cae..9f545bf 100644
  }
  // Mist that lies low and drifts, and the rays of the low sun through it.
  @fragment fn fs_air(@builtin(position) position: vec4f) -> @location(0) vec4f {
-@@ -2201,8 +2254,7 @@ fn puffs(world: vec3f) -> f32 {
+@@ -2201,8 +2327,7 @@ fn puffs(world: vec3f) -> f32 {
      let haze = select(vec3f(0.80, 0.84, 0.90), vec3f(0.86, 0.70, 0.48), a.focus.w > 2.5);
      let color = a.light.rgb * mix(haze, vec3f(0.58, 0.64, 0.80), a.air.z);
      let air = vec4f(color * mist + a.light.rgb * vec3f(1.0, 0.86, 0.62) * rays * 0.20, mist);
@@ -1698,7 +2484,7 @@ index 7710cae..9f545bf 100644
  }
  // Rain, snow and sand: every instance is one drop, whose place follows from its number, the
  // time and the wind alone. They fill a box that goes with the hero, yet hang still in the world.
-@@ -3883,7 +3935,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3883,7 +4008,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
      g.atmosphere.sky0[3] = 0.0f;
@@ -1707,7 +2493,7 @@ index 7710cae..9f545bf 100644
      g.shadow.skyLight[3] = 0.0f;
      // Sin Lighting() en el cuadro, la luz queda como la del 0.97k.
      g.shadow.lighting[0] = 0.0f; g.shadow.lighting[1] = 0.0f; g.shadow.lighting[2] = 1.0f;
-@@ -3897,7 +3949,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3897,7 +4022,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      std::memcpy(g.atmosphere.viewProj, viewProj, sizeof(viewProj));
      {
          const float* projection = RenderState::Top(Gfx::Matrix::Projection);
@@ -1716,7 +2502,7 @@ index 7710cae..9f545bf 100644
          g.atmosphere.lens[3] = projection[5];
      }
      std::memcpy(g.atmosphere.camera, &g.shadow.inverseView[12], 3 * sizeof(float));
-@@ -4015,8 +4067,6 @@ void Weather(const float* params) {
+@@ -4015,8 +4140,6 @@ void Weather(const float* params) {
      g.atmosphere.air[0] = params[25]; g.atmosphere.air[1] = params[26];
      g.atmosphere.air[2] = params[15]; g.atmosphere.air[3] = params[27];
      std::memcpy(g.atmosphere.sun, params + 4, 3 * sizeof(float));
@@ -1725,15 +2511,28 @@ index 7710cae..9f545bf 100644
  }
  void Sky(const float* params) {
      if (!g.ready || !g.shadowScene) return;
-@@ -4032,6 +4082,8 @@ void PostEffects(const float* params) {
+@@ -4032,6 +4155,13 @@ void PostEffects(const float* params) {
  void ShadowCasting(bool enabled) { g.shadowCasting = enabled; }
  void MapObjects(bool active) { g.mapObjects = active; }
  void SnowCover(int percent) { g.snowCover = percent; }
++void TextureGrain(Texture texture, int kind) {
++    if (kind && g.grains.size() <= texture) g.grains.resize(texture + 64, 0);
++    if (texture < g.grains.size()) g.grains[texture] = uint8_t(kind);
++}
++void Grained(bool enabled) { g.grained = enabled; }
 +void Sway(int kind) { g.sway = kind; }
 +void Breeze(const float* params) { std::memcpy(g.shadow.breeze, params, sizeof(g.shadow.breeze) + sizeof(g.shadow.walkers)); }
  void Sheltered(bool roof) { g.sheltered = roof; }
  // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
  void PostProcess(bool antialias, float sharpen, float brightness) {
+@@ -4067,6 +4197,7 @@ void DeleteTexture(Texture texture) {
+     if (it == g.textures.end()) return;
+     if (it->second.usedFrame == g.frame) ::WebGPU::Retire(it->second);
+     else ::WebGPU::Destroy(it->second);
++    TextureGrain(texture, 0);
+     g.textures.erase(it);
+ }
+ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
 diff --git a/client/src/ui/EventTimer.cpp b/client/src/ui/EventTimer.cpp
 index 0c6eee9..2612314 100644
 --- a/client/src/ui/EventTimer.cpp

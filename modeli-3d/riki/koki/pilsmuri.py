@@ -32,9 +32,9 @@ def soft(r, g, high, rg, cells=8):
             for t in ((k[j][i], k[j][i + 1], k[j + 1][i + 1]), (k[j][i], k[j + 1][i + 1], k[j + 1][i])): r.q.f.append((*zip(*(t if right else t[::-1])), b''))
 
 
-def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLACE):
+def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLACE, firm=0):
     """Cuts the edges of a mesh in two (those longer than `limit`), `times` times, and lifts the points: what differs from the plain stone stands
-    out, its light parts more, or what `height` tells from the picture (0..1).  `worn` is how far the sharp edges are pressed in."""
+    out, its light parts more, or what `height` tells from the picture (0..1).  `worn` is how far the sharp edges are pressed in, `firm` how much of the lift they do not get."""
     im = mufiles.read(find(os.path.join(content, place), q.file.rsplit('.', 1)[0] + '.OZJ')).convert('RGB').resize((128, 128)); g = lambda r: (lambda x: np.exp(-(x / r) ** 2 / 2) / np.exp(-(x / r) ** 2 / 2).sum())(np.arange(-int(3 * r), int(3 * r) + 1)); wide = lambda a, r: blur(np.pad(a, 24, mode='wrap'), g(r))[24:-24, 24:-24]
     if height: H = deep * height(np.asarray(im, float), wide)
     else: L = np.asarray(im.convert('L'), float); plain = np.median(L); body = np.clip(wide(abs(L - plain), 4.5) / 26 - .35, 0, 1); H = deep * body * (.75 + np.clip(wide(L - plain, 1.3) / 45, -1, 1) * .55)
@@ -73,8 +73,8 @@ def carved(content, q, B, deep, times=3, limit=0, height=None, worn=0, place=PLA
     for v, t, *_ in faces:
         for i, x in zip(v, t): h[i] += at(x); hits[i] += 1
     h = h / np.maximum(hits, 1)
-    if worn:
-        way = [[] for _ in P]; [way[i].append(n) for v, _, n, _ in faces for i in v]; h -= worn * np.array([min((a @ b for a in w for b in w), default=1) < .7 for w in way])
+    if worn or firm:
+        way = [[] for _ in P]; [way[i].append(n) for v, _, n, _ in faces for i in v]; sharp = np.array([min((a @ b for a in w for b in w), default=1) < .7 for w in way]); h = h * (1 - firm * sharp) - worn * sharp
     Q = P + np.array(N) * (h * free)[:, None]; F = []; near = [[] for _ in Q]
     for k, (v, t, n, _) in enumerate(faces): c = np.cross(Q[v[1]] - Q[v[0]], Q[v[2]] - Q[v[0]]); F.append(c if c @ n > 0 else -c); [near[i].append(k) for i in v]
     q.v, q.n, q.t, q.f = [], [], [], []; known = {}

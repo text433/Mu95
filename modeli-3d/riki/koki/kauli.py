@@ -1,8 +1,9 @@
-"""kauli.py <Content> <out Content> [Object47 Object48]: the skulls (Object47) and the bones (Object48) on the floors of the Dungeon.
+"""kauli.py <Content> <out Content> [map/model ...]: the skulls, the bones and the skeletons of the Dungeon, Lost Tower and Atlans (MODELS).
 
-A skull was a smooth egg with a face painted on it and a bone was a square stick.  Now the eyes, the nose and the temples are hollow, the brow,
-the cheekbones and the jaw stand out, and they stand where the old picture shows them.  Every bone has its round head and its two knuckles, and the
-hands have five fingers with joints.  Places, sizes, turns and the picture stay.
+All of them are put together from the same few old pieces.  A skull was a smooth egg with a face painted on it and a bone was a square stick.  Now the
+eyes, the nose and the temples are hollow, the brow, the cheekbones and the jaw stand out, and they stand where the old picture shows them.  Every bone
+has its round head and its two knuckles, and the hands have five fingers with joints.  The chest was a box with ribs painted on it; now it is twelve
+ribs, the breastbone and the spine.  Places, sizes, turns, movements and the picture stay.
 """
 import os, sys
 import numpy as np
@@ -14,7 +15,7 @@ from celms import Skin
 from ozols import find
 from zimes import smooth
 unit = detail.unit
-HOME = os.path.join('map', '01-Dungeon', 'objects')
+MODELS = {'01-Dungeon': (19, 32, 33, 44, 45, 46, 47, 48, 54), '04-LostTower': (17, 18, 35, 36, 37, 38, 39), '07-Atlans': (36, 37, 38)}
 
 
 # ---- the skull: h up, f to the front, z to the side; the middle of the old skull is 0
@@ -50,11 +51,9 @@ def head():
     T = np.stack([.589 + .0138 * u, .318 + .01216 * (8.9 - P[..., 0])], -1); back = (P[..., 1] < -3.4) & (P[..., 0] > -6); T[back] = np.c_[.589 + .010 * u[back], .300 + .0035 * (11 - P[..., 0][back])]; return P, T
 
 
-def skulls(m, B):
-    q = m.meshes[0]; P = np.array([B[:3] @ [*v[2:5], 1] for v in q.v]); old = [P[sorted({i for x in f for i in x[0][:3]})] for f in pieces(q, P)]; s = Skin(q, B); shape, tex = head()
-    for p in old:
-        up = unit(p[[5, 6]].mean(0) - p[[34, 36]].mean(0)); side = unit(p[30] - p[21]); front = np.cross(side, up); front *= np.sign(front @ (p[5] - p[10])); c = p.mean(0); M = np.array([up, front, side])
-        core = lambda i, j, x: x - c - M.T @ [np.clip(shape[i, j, 0], -10, 4), .5, 0]; s.grid(c + shape @ M, tex, core)
+def one_skull(s, p, shape, tex):
+    up = unit(p[[5, 6]].mean(0) - p[[34, 36]].mean(0)); side = unit(p[30] - p[21]); front = np.cross(side, up); front *= np.sign(front @ (p[5] - p[10])); c = p.mean(0); M = np.array([up, front, side])
+    core = lambda i, j, x: x - c - M.T @ [np.clip(shape[i, j, 0], -10, 4), .5, 0]; s.grid(c + shape @ M, tex, core)
 
 
 # ---- bones
@@ -83,21 +82,59 @@ def hand(s, wrist, knuckle, tip, wide, r):
     a = wrist - wide * .3; b = a + (tip - knuckle) * .42 - wide * .42 + (knuckle - wrist) * .3; finger(s, [a, (a + b) / 2 - wide * .12, b], r * 1.1, .62, 7)
 
 
-def bones(m, B):
-    q = m.meshes[0]; P = np.array([B[:3] @ [*v[2:5], 1] for v in q.v]); old = []
-    for f in pieces(q, P): i = sorted({k for x in f for k in x[0][:3]}); uv = {a: q.t[c][0] for x in f for a, c in zip(x[0][:3], x[2][:3])}; old.append((P[i], min(uv.values())))
-    s = Skin(q, B)
-    for k, (p, u) in enumerate(old):
-        mean = lambda *i: p[list(i)].mean(0); flip = (-1) ** k
-        if len(p) == 18 and u < .8: a, b = p[0], mean(13, 14, 15, 16); long_bone(s, a, b + unit(b - a) * 3, 4.9, (.735, .825), (.49, .03), flip=flip)
+def vertebrae(s, a, b, r=2.9):
+    """The neck and the small of the back."""
+    d = unit(b - a); n = 2 * max(2, int(round(np.linalg.norm(b - a) / 4))) + 1; x = unit(np.cross(d, (.2, .9, .1))); y = np.cross(d, x); t = np.arange(8) / 7 * 2 * np.pi; z = np.linspace(0, 1, n); mid = a + (b - a) * z[:, None]
+    s.grid([[c + (x * np.cos(k) + y * np.sin(k)) * (r, r * .66)[i % 2] for k in t] for i, c in enumerate(mid)], [[(.785 + .028 * np.cos(k), .12 + .34 * v) for k in t] for v in z], lambda i, j, p: p - mid[i])
+
+
+def chest(s, p):
+    """p: the points of the old box; up the spine, to the side and to the front."""
+    c = p.mean(0); up = unit(p[[10, 28]].mean(0) - p[[0, 5]].mean(0)); side = p[29] - p[27]; side = unit(side - up * (side @ up)); front = np.cross(up, side); front *= np.sign(front @ (p[18] - p[7])); at = lambda u, l, f: c + up * u + side * l + front * f
+    wide = lambda u: np.interp(u, (-14, -6, 3, 12, 20), (12.5, 17.0, 18.6, 17.0, 10.5)); deep = lambda u: np.interp(u, (-14, -4, 5, 14, 20), (8.0, 12.5, 13.6, 10.5, 7.5))
+    def rod(line, r, sides=5, v=(.16, .42)):
+        line = np.array(line); r = np.broadcast_to(r, len(line)); along = np.gradient(line, axis=0); t = np.arange(sides + 1) / sides * 2 * np.pi; rows, tex = [], []
+        for k, (q, d, e) in enumerate(zip(line, along, r)): x = unit(np.cross(unit(d), up if abs(unit(d) @ up) < .9 else front)); y = np.cross(unit(d), x); rows.append(q + (np.cos(t)[:, None] * x * .7 + np.sin(t)[:, None] * y) * e); tex.append(np.c_[.785 + .028 * np.sin(t), np.full(sides + 1, np.interp(k, (0, len(line) - 1), v))])
+        s.grid(rows, tex, lambda i, j, x: x - line[i])
+    for k, u in enumerate(np.linspace(17.5, -11.5, 6)):      # the ribs run down to the front; the last two end free
+        a = np.linspace(.10, (.97 if k < 4 else .74 if k == 4 else .6) * np.pi, 10)
+        for e in (-1, 1): rod([at(u + 3.5 - 7.5 * x / np.pi, e * wide(u) * np.sin(x) ** .8, -9.5 * np.cos(x) if x < np.pi / 2 else -deep(u) * np.cos(x)) for x in a], np.r_[1.5, np.full(8, 1.3), 1.15 if k < 4 else .4])
+    rod([at(u, 0, deep(u) + .3) for u in (16, 14, 9, 4, -1, -5, -8)], [1.2, 3.2, 2.2, 2.4, 2.5, 1.8, .3], 6)      # the breastbone
+    z = np.linspace(24, -19, 23); rod([at(u, 0, -9.8 + 1.6 * np.sin(u / 9)) for u in z], [(2.9, 1.9)[i % 2] for i in range(len(z))], 7, (.1, .48))     # the spine
+    for e in (-1, 1): rod([at(15, e * 2.5, 9.8), at(17, e * 8, 9.0), at(18, e * 13.5, 4.5), at(17.5, e * 17.5, -.5)], (1.3, 1.1, 1.1, 1.6))     # the collarbones
+
+
+def bones(q, B):
+    """Every loose piece of the mesh is known by how many points it has."""
+    old = list(q.v), list(q.n), list(q.t); P = np.array([B[v[0]][:3] @ [*v[2:5], 1] for v in q.v]); todo = []; shape, tex = head()
+    for f in pieces(q, P): i = sorted({k for x in f for k in x[0][:3]}); uv = {a: q.t[c][0] for x in f for a, c in zip(x[0][:3], x[2][:3])}; todo.append((i, P[i], min(uv.values()), f))
+    s = Skin(q, B[q.v[0][0]], q.v[0][0])
+    def on(*ids): b = [old[0][i][0] for i in ids]; s.bone = max(sorted(set(b)), key=b.count); s.R, s.o = B[s.bone][:3, :3], B[s.bone][:3, 3]
+    for k, (ids, p, u, f) in enumerate(todo):
+        mean = lambda *i: p[list(i)].mean(0); flip = (-1) ** k; on(*ids); part = lambda a, b: on(*ids[a:b])
+        if len(p) == 42: one_skull(s, p, shape, tex)
+        elif len(p) == 33: chest(s, p)
+        elif len(p) == 18 and u < .8: a, b = p[0], mean(13, 14, 15, 16); long_bone(s, a, b + unit(b - a) * 3, 4.9, (.735, .825), (.49, .03), flip=flip)
         elif len(p) == 18: a, b = p[0], mean(13, 14, 15, 16); long_bone(s, a, b + unit(b - a) * 2.5, 4.3, (.90, .985), (.51, .02), flip=flip)
-        elif len(p) == 20: w, far = mean(6, 7, 8, 9), p[19]; long_bone(s, far, w, 5.4, (.745, .84), (.48, .77), flip=flip); hand(s, w, mean(0, 1, 2), mean(3, 4, 5), (p[1] - p[0]) * .9, 1.45)
-        else: w, far = mean(4, 5, 7, 9), p[19]; long_bone(s, far, w, 4.6, (.90, .985), (.46, .61), flip=flip); hand(s, w, mean(3, 6, 8, 10), mean(0, 1, 2), (p[6] - p[10]) * 1.35, 1.25)
+        elif len(p) == 20: part(11, 20); w, far = mean(6, 7, 8, 9), p[19]; long_bone(s, far, w, 5.4, (.745, .84), (.48, .77), flip=flip); part(0, 6); hand(s, w, mean(0, 1, 2), mean(3, 4, 5), (p[1] - p[0]) * .9, 1.45)
+        elif len(p) == 23: part(11, 20); w, far = mean(4, 5, 7, 9), p[19]; long_bone(s, far, w, 4.6, (.90, .985), (.46, .61), flip=flip); part(0, 4); hand(s, w, mean(3, 6, 8, 10), mean(0, 1, 2), (p[6] - p[10]) * 1.35, 1.25)
+        elif len(p) == 8: a, b = mean(0, 3, 5, 7), mean(1, 2, 4, 6); vertebrae(s, a - (b - a) * .12, b + (b - a) * .12)
+        else:                                                # the hips stay
+            new = {}
+            for x in f:
+                for i, j, t in zip(*(y[:3] for y in x[:3])):
+                    if (i, j, t) not in new: on(i); new[i, j, t] = s.point(P[i], s.R @ old[1][j][2:5], old[2][t][:2])
+                q.f.append((tuple(new[y] for y in zip(*(y[:3] for y in x[:3]))),) * 3 + (b'',))
 
 
-def make(content, name): m = bmd.load(find(os.path.join(content, HOME), name + '.bmd')); {'Object47': skulls, 'Object48': bones}[name](m, np.array(detail.pose(m)[0])); return m
+def make(content, place, name):
+    m = bmd.load(find(os.path.join(content, 'map', place, 'objects'), name + '.bmd')); B = [np.array(b) for b in detail.pose(m)]
+    for q in m.meshes:
+        if q.file.lower().startswith('bons'): bones(q, B)
+    return m
 
 
 if __name__ == '__main__':
-    content, out = sys.argv[1:3]; folder = os.path.join(out, HOME); os.makedirs(folder, exist_ok=True)
-    for name in sys.argv[3:] or ('Object47', 'Object48'): m = make(content, name); bmd.save(m, os.path.join(folder, name + '.bmd')); print(name, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
+    content, out = sys.argv[1:3]
+    for what in sys.argv[3:] or ['%s/Object%02d' % (k, n) for k in MODELS for n in MODELS[k]]:
+        place, name = what.split('/'); m = make(content, place, name); folder = os.path.join(out, 'map', place, 'objects'); os.makedirs(folder, exist_ok=True); bmd.save(m, os.path.join(folder, name + '.bmd')); print(what, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
