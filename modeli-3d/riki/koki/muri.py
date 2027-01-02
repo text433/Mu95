@@ -32,7 +32,7 @@ def convex(cell, S):
     return out
 
 
-def stones(roof, g, deep=3.4, joint=2.4, worn=1.5, table=STONES, dark=(.45, 388.5 * PX)):
+def stones(roof, g, deep=3.4, joint=2.4, worn=1.5, table=STONES, dark=(.45, 388.5 * PX), flat=.55):
     """Every stone of the picture on the flat piece g, standing out by about `deep`."""
     S = g['shape']; u0, v0, u1, v1 = S.bounds; M, n = g['M'], g['n']; su, sv = np.linalg.norm(M[0]), np.linalg.norm(M[1]); count = 0
     for j in range(int(np.floor(v0)), int(np.ceil(v1))):
@@ -52,7 +52,7 @@ def stones(roof, g, deep=3.4, joint=2.4, worn=1.5, table=STONES, dark=(.45, 388.
                     for a in range(len(outer)):
                         b = (a + 1) % len(outer); out = np.cross(low[b] - low[a], n); out = out if out @ ((low[a] + low[b]) / 2 - mid) > 0 else -out
                         cut = np.abs(inner[[a, b]] - outer[[a, b]]).max() < 1e-6; back = [t + (c - t) / max(np.linalg.norm(c - t), 1e-6) * h * 4 / max(su, sv) if cut else t for t in outer[[b, a]]]       # the side where a stone is cut shows more stone, not a stretched line
-                        roof.face(np.array([top[a], top[b], low[b], low[a]]), [detail.unit(detail.unit(out) + .55 * n)] * 4, [inner[a], inner[b], *back], g['bone'])
+                        roof.face(np.array([top[a], top[b], low[b], low[a]]), [detail.unit(detail.unit(out) + flat * n)] * 4, [inner[a], inner[b], *back], g['bone'])
                 count += 1
     for k in g['faces']:                                    # the wall behind: all in the dark of a joint
         f = g['q'].f[k]; t = []
