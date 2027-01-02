@@ -58,7 +58,7 @@ def pointed(P, F, short=24):
         todo -= ring; out = set().union(*(near[a] for a in ring)) - ring; c = np.mean([at[a] for a in ring], 0); r = max(np.linalg.norm(at[a] - c) for a in ring)
         if not 3 <= len(ring) <= 9 or not out or r > short: continue
         d = c - np.array([at[a] for a in out]); way = (d / np.linalg.norm(d, axis=1)[:, None]).mean(0)
-        if np.linalg.norm(way) > .9: move.update({a: c + unit(way) * r * 2 for a in ring})
+        if np.linalg.norm(way) > .9 and way[2] > -.8: move.update({a: c + unit(way) * r * 2 for a in ring})
     return np.array([move.get(k, p) for k, p in zip(same, P)]), [(v, t) for v, t in F if len({(same[a] if same[a] not in move else tuple(move[same[a]])) for a in v}) == 3], len(set(map(tuple, move.values())))
 
 

@@ -1,5 +1,5 @@
 """akmeni.py <Content> <out Content>: the rocks of Noria (Object32, Object33, Object34), the ice cliffs of Devias (Object05, Object12) and its
-rocks under snow (Object06, Object07, Object10, Object11, Object69, Object70, Object71, Object74).
+rocks under snow (Object06, Object07, Object10, Object11, Object69, Object70, Object71, Object74), and the rocks of Tarkan (Object24, Object28, Object40, Object81).
 
 They were balls of a few dozen triangles.  Now every rock is broken: flat faces with worn edges, ledges that follow the dark cracks of its own
 picture and small chips.  The place, size and picture stay, and the bottom does not move.  A cliff is an open sheet: it breaks into slabs that stand
@@ -18,12 +18,13 @@ unit = detail.unit
 def gauss(r): x = np.arange(-int(3 * r), int(3 * r) + 1); g = np.exp(-(x / r) ** 2 / 2); return g / g.sum()
 
 
-NORIA, DEVIAS = (os.path.join('map', k, 'objects') for k in ('03-Noria', '02-Devias'))
+NORIA, DEVIAS, TARKAN = (os.path.join('map', k, 'objects') for k in ('03-Noria', '02-Devias', '08-Tarkan'))
 #        map, times cut in four, flat faces, how deep they cut, depth of the cracks; a cliff: number of slabs, how far they stand out
 ROCKS = [(NORIA, 'Object32', 2, 22, (.84, .96), 6.5), (NORIA, 'Object33', 2, 26, (.82, .96), 6.5), (NORIA, 'Object34', 2, 14, (.84, .96), 2.6),
          (DEVIAS, 'Object69', 2, 20, (.84, .97), 5.0), (DEVIAS, 'Object70', 2, 20, (.84, .97), 5.0), (DEVIAS, 'Object71', 2, 20, (.84, .97), 5.0),
          (DEVIAS, 'Object07', 2, 16, (.84, .97), 2.2), (DEVIAS, 'Object11', 2, 16, (.84, .97), 2.2), (DEVIAS, 'Object74', 2, 14, (.84, .97), 2.2), (DEVIAS, 'Object06', 2, 16, (.84, .97), 2.2), (DEVIAS, 'Object10', 2, 16, (.84, .97), 2.2),
-         (DEVIAS, 'Object05', 2, 46, 34., 12.), (DEVIAS, 'Object12', 2, 46, 34., 12.)]
+         (DEVIAS, 'Object05', 2, 46, 34., 12.), (DEVIAS, 'Object12', 2, 46, 34., 12.),
+         (TARKAN, 'Object28', 3, 30, (.78, .95), 5.), (TARKAN, 'Object24', 3, 30, (.78, .95), 5.), (TARKAN, 'Object40', 3, 30, (.78, .95), 5.), (TARKAN, 'Object81', 3, 30, (.78, .95), 5.)]
 
 
 def make(content, place, name, times, count, deep, crack):

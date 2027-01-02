@@ -111,7 +111,8 @@ def goblin_after(q, B, hold):
 
 # folder: how deep (None = on all bones that are not named), how long an edge may stay, how often it is cut, blur of the picture (fine, broad), grey steps for full height, bones of the trunk
 MONSTERS = {'20-Goblin': ({None: 1.35, 6: 3.0, 3: 2.1, 4: 2.1, 2: .9, 32: .7, 38: .7}, 5.0, 3, (2.2, 16.), 26., (2, 3, 4)),
-            '22-BeetleMonster': ({None: 2.9}, 7., 3, (2.2, 14.), 20., ()), '23-Hunter': ({None: 3.4}, 6., 3, (2., 12.), 22., ()), '24-ForestMonster': ({None: 3.8}, 8., 3, (2., 14.), 26., ())}
+            '22-BeetleMonster': ({None: 2.9}, 7., 3, (2.2, 14.), 20., ()), '23-Hunter': ({None: 3.4}, 6., 3, (2., 12.), 22., ()), '24-ForestMonster': ({None: 3.8}, 8., 3, (2., 14.), 26., ()),
+            '31-DeathCow': ({None: 4.2}, 8., 3, (2., 14.), 22., ()), '27-Devil': ({None: 2.8}, 7., 3, (2., 12.), 22., ())}
 
 
 def make(content, what):
