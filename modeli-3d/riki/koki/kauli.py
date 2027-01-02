@@ -88,14 +88,37 @@ def vertebrae(s, a, b, r=2.9):
     s.grid([[c + (x * np.cos(k) + y * np.sin(k)) * (r, r * .66)[i % 2] for k in t] for i, c in enumerate(mid)], [[(.785 + .028 * np.cos(k), .12 + .34 * v) for k in t] for v in z], lambda i, j, p: p - mid[i])
 
 
+def rods(s, up, front):
+    """Round sticks of bone along a line, a little flat."""
+    def rod(line, r, sides=5, v=(.16, .42), flat=.7):
+        line = np.array(line); r = np.broadcast_to(r, len(line)); along = np.gradient(line, axis=0); t = np.arange(sides + 1) / sides * 2 * np.pi; rows, tex = [], []
+        for k, (q, d, e) in enumerate(zip(line, along, r)): x = unit(np.cross(unit(d), up if abs(unit(d) @ up) < .9 else front)); y = np.cross(unit(d), x); rows.append(q + (np.cos(t)[:, None] * x * flat + np.sin(t)[:, None] * y) * e); tex.append(np.c_[.785 + .028 * np.sin(t), np.full(sides + 1, np.interp(k, (0, len(line) - 1), v))])
+        s.grid(rows, tex, lambda i, j, x: x - line[i])
+    return rod
+
+
+def hips(s, p):
+    """p: the points of the old hip box.  Two wings with a thick rim, the rings below them, and the sacrum."""
+    up = unit(p[[19, 21]].mean(0) - p[[18, 23]].mean(0)); side = p[17] - p[22]; side = unit(side - up * (side @ up)); front = np.cross(up, side); front *= np.sign(front @ (p[14] - p[7])); c = p[[17, 22, 18, 23, 19, 21]].mean(0); at = lambda u, l, f: c + up * u + side * l + front * f; rod = rods(s, up, front)
+    f = np.linspace(0, 1, 9); t = np.array([0, .3, .6, .85, 1.]); way = np.r_[t, t[::-1]]; out = np.r_[np.ones(5), -np.ones(5)]
+    for e in (-1, 1):
+        rows, tex = [], []
+        for x in f:
+            top = np.array([5 + 9.5 * np.sin(np.pi * (.14 + .68 * x)), np.interp(x, (0, .25, .6, 1), (3.6, 11.5, 17.5, 15.5)), np.interp(x, (0, .5, 1), (-7.5, -4, 6.5))]); low = np.array([np.interp(x, (0, .5, 1), (0, -4, -5)), np.interp(x, (0, 1), (4.2, 11.5)), np.interp(x, (0, 1), (-7, 3))]); row = []
+            for h, o in zip(way, out): q = low * (1 - h) + top * h; thick = .5 + .9 * h ** 4 + .9 * (1 - h) ** 2; q[1] += 1.6 * np.sin(np.pi * h) + o * thick * .9; q[2] -= o * thick * .45 * (1 - x); row.append(at(q[0] + (.5 if h == 1 else 0), e * q[1], q[2]))
+            rows.append(row + row[:1]); tex.append([(.776 - .022 * h, .18 + .2 * x) for h in way] + [(.776, .18 + .2 * x)])
+        s.grid(rows, tex, lambda i, j, x: x - np.mean(rows[i], 0))
+        rod([at(-3, e * 9, 1), at(-5, e * 12, 1), at(-5.5, e * 14.5, 1)], [3.6, 4.0, 3.2], 8, flat=1)                          # the socket
+        rod([at(-5, e * 11, 3), at(-6.5, e * 6.5, 6.5), at(-8.5, e * 1.2, 8)], [1.9, 1.5, 2.0], 6)
+        rod([at(-6, e * 11, -1), at(-11, e * 10, -2), at(-14.5, e * 7.5, 0), at(-12.5, e * 4, 5), at(-9.5, e * 1.2, 7.8)], [2.0, 1.9, 2.1, 1.4, 1.5], 6)
+    rod([at(8, 0, -6.5), at(5, 0, -7.5), at(2, 0, -8.3), at(-1, 0, -8.8), at(-4, 0, -8.6), at(-7, 0, -7.4), at(-10, 0, -5)], [2.4, 3.1, 2.8, 2.5, 2.0, 1.4, .3], 8, flat=1.9)
+
+
 def chest(s, p):
     """p: the points of the old box; up the spine, to the side and to the front."""
     c = p.mean(0); up = unit(p[[10, 28]].mean(0) - p[[0, 5]].mean(0)); side = p[29] - p[27]; side = unit(side - up * (side @ up)); front = np.cross(up, side); front *= np.sign(front @ (p[18] - p[7])); at = lambda u, l, f: c + up * u + side * l + front * f
     wide = lambda u: np.interp(u, (-14, -6, 3, 12, 20), (12.5, 17.0, 18.6, 17.0, 10.5)); deep = lambda u: np.interp(u, (-14, -4, 5, 14, 20), (8.0, 12.5, 13.6, 10.5, 7.5))
-    def rod(line, r, sides=5, v=(.16, .42)):
-        line = np.array(line); r = np.broadcast_to(r, len(line)); along = np.gradient(line, axis=0); t = np.arange(sides + 1) / sides * 2 * np.pi; rows, tex = [], []
-        for k, (q, d, e) in enumerate(zip(line, along, r)): x = unit(np.cross(unit(d), up if abs(unit(d) @ up) < .9 else front)); y = np.cross(unit(d), x); rows.append(q + (np.cos(t)[:, None] * x * .7 + np.sin(t)[:, None] * y) * e); tex.append(np.c_[.785 + .028 * np.sin(t), np.full(sides + 1, np.interp(k, (0, len(line) - 1), v))])
-        s.grid(rows, tex, lambda i, j, x: x - line[i])
+    rod = rods(s, up, front)
     for k, u in enumerate(np.linspace(17.5, -11.5, 6)):      # the ribs run down to the front; the last two end free
         a = np.linspace(.10, (.97 if k < 4 else .74 if k == 4 else .6) * np.pi, 10)
         for e in (-1, 1): rod([at(u + 3.5 - 7.5 * x / np.pi, e * wide(u) * np.sin(x) ** .8, -9.5 * np.cos(x) if x < np.pi / 2 else -deep(u) * np.cos(x)) for x in a], np.r_[1.5, np.full(8, 1.3), 1.15 if k < 4 else .4])
@@ -114,12 +137,13 @@ def bones(q, B):
         mean = lambda *i: p[list(i)].mean(0); flip = (-1) ** k; on(*ids); part = lambda a, b: on(*ids[a:b])
         if len(p) == 42: one_skull(s, p, shape, tex)
         elif len(p) == 33: chest(s, p)
+        elif len(p) == 24: hips(s, p)
         elif len(p) == 18 and u < .8: a, b = p[0], mean(13, 14, 15, 16); long_bone(s, a, b + unit(b - a) * 3, 4.9, (.735, .825), (.49, .03), flip=flip)
         elif len(p) == 18: a, b = p[0], mean(13, 14, 15, 16); long_bone(s, a, b + unit(b - a) * 2.5, 4.3, (.90, .985), (.51, .02), flip=flip)
         elif len(p) == 20: part(11, 20); w, far = mean(6, 7, 8, 9), p[19]; long_bone(s, far, w, 5.4, (.745, .84), (.48, .77), flip=flip); part(0, 6); hand(s, w, mean(0, 1, 2), mean(3, 4, 5), (p[1] - p[0]) * .9, 1.45)
         elif len(p) == 23: part(11, 20); w, far = mean(4, 5, 7, 9), p[19]; long_bone(s, far, w, 4.6, (.90, .985), (.46, .61), flip=flip); part(0, 4); hand(s, w, mean(3, 6, 8, 10), mean(0, 1, 2), (p[6] - p[10]) * 1.35, 1.25)
         elif len(p) == 8: a, b = mean(0, 3, 5, 7), mean(1, 2, 4, 6); vertebrae(s, a - (b - a) * .12, b + (b - a) * .12)
-        else:                                                # the hips stay
+        else:                                                # anything else stays
             new = {}
             for x in f:
                 for i, j, t in zip(*(y[:3] for y in x[:3])):
@@ -127,14 +151,18 @@ def bones(q, B):
                 q.f.append((tuple(new[y] for y in zip(*(y[:3] for y in x[:3]))),) * 3 + (b'',))
 
 
-def make(content, place, name):
-    m = bmd.load(find(os.path.join(content, 'map', place, 'objects'), name + '.bmd')); B = [np.array(b) for b in detail.pose(m)]
-    for q in m.meshes:
-        if q.file.lower().startswith('bons'): bones(q, B)
+WALK = ('effect/model/Skeleton01/Skeleton01', 'effect/model/Skeleton02/Skeleton02', 'effect/model/Skeleton03/Skeleton03')     # the skeletons that fight; their armour is rounded
+
+
+def make(content, what):
+    folder, name = os.path.split(what); m = bmd.load(find(os.path.join(content, folder), name + '.bmd')); bare = [q for q in m.meshes if q.file.lower().split('.')[0] in ('bons', 'bons2')] if what in WALK else [q for q in m.meshes if q.file.lower().startswith('bons')]
+    if what in WALK: rest = m.meshes; m.meshes = [q for q in rest if not any(q is x for x in bare)]; detail.refine(m); m.meshes = rest
+    B = [np.array(b) for b in detail.pose(m)]
+    for q in bare: bones(q, B)
     return m
 
 
 if __name__ == '__main__':
     content, out = sys.argv[1:3]
-    for what in sys.argv[3:] or ['%s/Object%02d' % (k, n) for k in MODELS for n in MODELS[k]]:
-        place, name = what.split('/'); m = make(content, place, name); folder = os.path.join(out, 'map', place, 'objects'); os.makedirs(folder, exist_ok=True); bmd.save(m, os.path.join(folder, name + '.bmd')); print(what, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
+    for what in sys.argv[3:] or [*('map/%s/objects/Object%02d' % (k, n) for k in MODELS for n in MODELS[k]), *WALK]:
+        m = make(content, what); os.makedirs(os.path.join(out, os.path.dirname(what)), exist_ok=True); bmd.save(m, os.path.join(out, what + '.bmd')); print(what, [(q.file, len(q.v), len(q.f)) for q in m.meshes])
