@@ -1874,7 +1874,7 @@ index 7db36ff..9992050 100644
      if (m_Count > RowsPerPage) {
          if (m_Page > 0) Text(Layout::PreviousX, footer, gClientText.Get(ClientTextId::PagePrevious), Layout::ButtonWidth);
 diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
-index 4c4ce36..567bad3 100644
+index 4c4ce36..a9600fb 100644
 --- a/client/src/ui/OptionsMenu.cpp
 +++ b/client/src/ui/OptionsMenu.cpp
 @@ -3,6 +3,8 @@
@@ -1966,7 +1966,7 @@ index 4c4ce36..567bad3 100644
      }
      GL_ResetState();
      BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
-@@ -185,10 +194,14 @@ void COptionsMenu::RenderSelector(float y, const char* text, bool canLeft, bool
+@@ -185,10 +194,19 @@ void COptionsMenu::RenderSelector(float y, const char* text, bool canLeft, bool
      RenderLabel((float)Layout::X, y, (float)Layout::Width, text);
      const float size = (float)Layout::Height;
      auto arrow = [&](float x, bool mirrored) {
@@ -1979,13 +1979,18 @@ index 4c4ce36..567bad3 100644
 +        EnableAlphaTest(true);
 +        BufferedDraw::Color3f(0.92f, 0.75f, 0.41f);
 +        const float side = size * 0.36f, left = x + (size - side) / 2;
-+        FillTriangle(mirrored ? left : left + side, y + (size - side) / 2, mirrored ? side : -side, side);
++        constexpr int Columns = 7;
++        for (int i = 0; i < Columns; ++i) {
++            const float tall = side * (Columns - i) / Columns;   // high at the base, a point at the tip
++            const float at = mirrored ? left + i * side / Columns : left + (Columns - 1 - i) * side / Columns;
++            GL_DrawRect(at, y + (size - tall) / 2, side / Columns, tall);
++        }
 +        GL_ResetState();
 +        BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
      };
      if (canLeft) arrow((float)Layout::X, false);
      if (canRight) arrow((float)(Layout::X + Layout::Width - Layout::Height), true);
-@@ -220,10 +233,10 @@ void COptionsMenu::RenderMusicControls(float y) const
+@@ -220,10 +238,10 @@ void COptionsMenu::RenderMusicControls(float y) const
      const float ix = x + (width - icon) / 2.0f, iy = y + (Layout::Height - icon) / 2.0f;
      EnableAlphaTest(true);
      if (gSound.IsMusicStoppedByUser()) {
@@ -1998,7 +2003,7 @@ index 4c4ce36..567bad3 100644
          GL_DrawRect(ix, iy, icon, icon);
      }
      GL_ResetState();
-@@ -249,6 +262,12 @@ void COptionsMenu::Render()
+@@ -249,6 +267,12 @@ void COptionsMenu::Render()
      const DWORD color = m_dwTextColor, back = m_dwBackColor;
      m_dwTextColor = 0xFFFFFFFFu;
      m_dwBackColor = 0;
@@ -2011,7 +2016,7 @@ index 4c4ce36..567bad3 100644
      switch (m_Page) {
      case PAGE_GENERAL: RenderGeneral(); break;
      case PAGE_ANTILAG: RenderAntilag(); break;
-@@ -262,6 +281,7 @@ void COptionsMenu::Render()
+@@ -262,6 +286,7 @@ void COptionsMenu::Render()
      case PAGE_ANTILAG_INTERFACE: RenderAntilagGroup(); break;
      default:           RenderMain(); break;
      }
