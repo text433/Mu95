@@ -40,7 +40,12 @@ def rounded(P, T, F, bark, light=None):
 
 
 def make(content, name):
-    rg = np.random.default_rng(sum(map(ord, name))); m = bmd.load(find(os.path.join(content, MAP), name + '.bmd')); B = np.array(detail.pose(m)[0]); q = m.meshes[0]
+    m = bmd.load(find(os.path.join(content, MAP), name + '.bmd')); return m, *wood(m.meshes[0], np.array(detail.pose(m)[0]), name)
+
+
+def wood(q, B, name, boughs=14):
+    """The trunk and its boughs: one mesh on one bone."""
+    rg = np.random.default_rng(sum(map(ord, name)))
     P = np.array([B[:3] @ [*v[2:5], 1] for v in q.v]); T = np.array([t[:2] for t in q.t], float); F = [(f[0][:3], f[2][:3]) for f in q.f]
     V, N, X, faces, same, out_ = rounded(P, T, F, 1.1, [(v, B[:3, :3] @ q.n[n][2:5]) for f in q.f for v, n in zip(f[0][:3], f[1][:3])])
     near = {}
@@ -69,9 +74,9 @@ def make(content, name):
     ends = np.array([t[0] for t in tips]); crown = [k for k in near if place[k][2] > max(p[2] for p in P) * .36 and np.linalg.norm(ends - place[k], axis=1).min() > 30]; rg.shuffle(crown); used = []
     for k in crown:                                         # boughs that grow out of the thick limbs
         p = place[k]; n = out_[k]
-        if len(used) >= 14 or n[2] < -.25 or any(np.linalg.norm(p - o) < 34 for o in used): continue
+        if len(used) >= boughs or n[2] < -.25 or any(np.linalg.norm(p - o) < 34 for o in used): continue
         run = max(((place[o] - p) for o in near[k] if o != k), key=np.linalg.norm); run = run if run[2] > 0 else -run; used.append(p); twig(p - n * 2.5, unit(n + unit(run) * .7 + np.array([0, 0, .25])), n, rg.uniform(34, 66), rg.uniform(1.7, 2.7))
-    return m, len(tips), count
+    return len(tips), count
 
 
 if __name__ == '__main__':

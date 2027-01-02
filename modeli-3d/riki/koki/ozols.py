@@ -66,10 +66,10 @@ def leaves(mask, colour, count, px, grow):
 POLYS, SHADOWS, TINT = [], [], []
 
 
-def paint(mask, colour, count, px, grow=1.):
+def paint(mask, colour, count, px, grow=1., draw=leaves):
     """-> RGBA array of the size of the mask."""
     POLYS.clear(); SHADOWS.clear()
-    im = leaves(mask, colour, count, px, grow); W = im.width
+    im = draw(mask, colour, count, px, grow); W = im.width
     shade = dict(SHADOWS)
     groups = {}
     for i, pts, c in POLYS: groups.setdefault(i, []).append((pts, c))
@@ -107,8 +107,8 @@ def same_mean(rgb, weight, mean):
     return np.clip(rgb * (mean / now), 0, 255)
 
 
-def leaf_picture(folder):
-    o = np.asarray(mufiles.read(find(folder, 'Tree_a.OZT')).convert('RGBA'), float)
+def leaf_picture(folder, name='Tree_a.OZT', vary=.3, size=LEAF, draw=leaves, count=1350):
+    o = np.asarray(mufiles.read(find(folder, name)).convert('RGBA'), float)
     mean = o[o[..., 3] > 100][:, :3].mean(0)
     big = np.asarray(Image.fromarray(o[..., 3].astype(np.uint8)).resize((SIZE, SIZE), Image.BICUBIC).filter(ImageFilter.GaussianBlur(5)), float) / 255
     w = o[..., 3:] / 255
@@ -118,16 +118,16 @@ def leaf_picture(folder):
     TINT[:] = [t / (t @ grey) * (mean @ grey) / mean for t in (lit[order[:n // 3]].mean(0), lit[order[-n // 4:]].mean(0))]     # shade is violet there, light is olive
     col = mean + (col - mean) * .8
     own = (col @ grey)[..., None] / (mean @ grey) * mean
-    col = own + (col - own) * .3          # the purple dots of the small original picture would turn whole leaves grey
-    px = LEAF * SIZE
-    clump = paint(big, col, 1350, px)
+    col = own + (col - own) * vary          # the purple dots of the small original picture would turn whole leaves grey
+    px = size * SIZE
+    clump = paint(big, col, count, px, draw=draw)
     sprigs = []
     yy, xx = np.mgrid[0:SIZE // 2, 0:SIZE // 2] / (SIZE / 2) - .5
     for k in range(4):                                      # small ones, of the same leaves
         r, t = np.hypot(xx, yy * 1.1), np.arctan2(yy, xx); ph = rg.uniform(0, 6.28, 3)
         m = (r < .30 + .055 * np.sin(3 * t + ph[0]) + .05 * np.sin(5 * t + ph[1]) + .03 * np.sin(8 * t + ph[2])).astype(float)
         part = col[SIZE // 4:SIZE * 3 // 4, SIZE // 4:SIZE * 3 // 4]
-        sprigs.append(paint(m, part, 300, px))
+        sprigs.append(paint(m, part, count * 2 // 9, px, draw=draw))
     right = np.concatenate([np.concatenate(sprigs[:2], 1), np.concatenate(sprigs[2:], 1)], 0)
     a = np.concatenate([clump, right], 1)
     a[..., :3] = same_mean(a[..., :3], a[..., 3], mean)
@@ -148,13 +148,13 @@ def bark_picture(folder, sharp):
     return same_mean(a, np.ones(a.shape[:2]), mean)
 
 
-def make(content, name):
+def make(content, name, leaf='ownoak.tga', bark='ownbark.jpg'):
     folder = os.path.join(content, MAP)
-    m = bmd.load(find(folder, name + '.bmd')); B = detail.pose(m); trunk, crown = m.meshes
+    m = bmd.load(find(folder, name + '.bmd')); B = detail.pose(m); trunk, crown = sorted(m.meshes, key=lambda q: q.file.lower().endswith('.tga'))
     # a trunk of four or five sides is meant to be round, so more is allowed than for other models
     detail.SHARP, detail.RIDGE = np.cos(np.radians([78, 110])); detail.ROUND, detail.BOX = np.radians([100, 130]); detail.BULGE = .2; detail.ROUNDS = 3
     mesh = detail.Mesh(trunk, B, 700.); mesh.refine(); mesh.store()
-    trunk.file = 'ownbark.jpg'
+    if bark: trunk.file = bark
     at = lambda v: B[v[0]][:3] @ [*v[2:5], 1]
     quads = []
     for i in range(0, len(crown.f), 1):
@@ -197,7 +197,7 @@ def make(content, name):
             x = detail.unit(rg.normal(size=3)); y = detail.unit(np.cross(x, detail.unit(rg.normal(size=3)) + nrm * .01)); r = .25 * (wide + high) / 2 * rg.uniform(1., 1.35)
             u0, v0 = .5 + .25 * (k % 2), .5 * (k // 2)
             put([p + (-x - y) * r, p + (x - y) * r, p + (-x + y) * r, p + (x + y) * r], [(u0, v0), (u0 + .25, v0), (u0, v0 + .5), (u0 + .25, v0 + .5)], bone, 1, [detail.unit(over(way, u, v) + .35 * (a * x + b * y)) for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1))])
-    crown.v, crown.n, crown.t, crown.f, crown.file = V, N, T, F, 'ownoak.tga'
+    crown.v, crown.n, crown.t, crown.f, crown.file = V, N, T, F, leaf
     return m
 
 
